@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ColorLens
@@ -72,16 +73,17 @@ fun FolderCard(
     isGridView: Boolean = true,
     isSelected: Boolean = false,
     isSelectionMode: Boolean = false,
+    showActionsMenu: Boolean = true,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
-    onTogglePin: () -> Unit,
-    onToggleExcludeRecents: () -> Unit,
-    onRename: () -> Unit,
+    onTogglePin: () -> Unit = {},
+    onToggleExcludeRecents: () -> Unit = {},
+    onRename: () -> Unit = {},
     onCopyMove: (() -> Unit)? = null,
-    onMapToCloud: () -> Unit,
-    onCustomize: () -> Unit,
+    onMapToCloud: () -> Unit = {},
+    onCustomize: () -> Unit = {},
     onShare: () -> Unit = {},
-    onDelete: () -> Unit,
+    onDelete: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showFolderMenu by remember { mutableStateOf(false) }
@@ -133,28 +135,30 @@ fun FolderCard(
                         onClick()
                         true
                     })
-                    add(CustomAccessibilityAction(pinFolderActionLabel) {
-                        onTogglePin()
-                        true
-                    })
-                    add(CustomAccessibilityAction(renameFolderActionLabel) {
-                        onRename()
-                        true
-                    })
-                    onCopyMove?.let { copyMove ->
-                        add(CustomAccessibilityAction(copyMoveFolderActionLabel) {
-                            copyMove()
+                    if (showActionsMenu) {
+                        add(CustomAccessibilityAction(pinFolderActionLabel) {
+                            onTogglePin()
+                            true
+                        })
+                        add(CustomAccessibilityAction(renameFolderActionLabel) {
+                            onRename()
+                            true
+                        })
+                        onCopyMove?.let { copyMove ->
+                            add(CustomAccessibilityAction(copyMoveFolderActionLabel) {
+                                copyMove()
+                                true
+                            })
+                        }
+                        add(CustomAccessibilityAction(customizeFolderActionLabel) {
+                            onCustomize()
+                            true
+                        })
+                        add(CustomAccessibilityAction(deleteFolderActionLabel) {
+                            onDelete()
                             true
                         })
                     }
-                    add(CustomAccessibilityAction(customizeFolderActionLabel) {
-                        onCustomize()
-                        true
-                    })
-                    add(CustomAccessibilityAction(deleteFolderActionLabel) {
-                        onDelete()
-                        true
-                    })
                 }
             }
             .combinedClickable(
@@ -250,7 +254,7 @@ fun FolderCard(
                             size = 26.dp
                         )
                     }
-                } else if (!isSelectionMode) {
+                } else if (!isSelectionMode && showActionsMenu) {
                     Box(
                         modifier = Modifier.size(48.dp),
                         contentAlignment = Alignment.Center
@@ -352,8 +356,20 @@ fun FolderCard(
                         )
                     }
                 }
+            } else if (!isSelectionMode && !isGridView) {
+                Box(
+                    modifier = Modifier.size(40.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    )
+                }
             } else {
-                Spacer(modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.size(if (isGridView) 4.dp else 24.dp))
             }
         }
         

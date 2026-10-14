@@ -55,7 +55,46 @@ fun FolderBreadcrumbsBar(
         if (relativePath.isEmpty()) listOf(rootFolderName) else listOf(rootFolderName) + relativePath.split('/').filter { it.isNotEmpty() }
     }
 
-    val isAtRoot = relativePath.isEmpty()
+    FolderBreadcrumbsBar(
+        pathSegments = pathSegments,
+        onSegmentClick = { index ->
+            if (index == 0) {
+                onNavigateTo(rootDirectory)
+            } else {
+                val targetSegments = pathSegments.subList(1, index + 1)
+                val targetRelative = targetSegments.joinToString("/")
+                onNavigateTo(File(rootDirectory, targetRelative))
+            }
+        },
+        onBackClick = {
+            val parentFile = currentDirectory.parentFile
+            if (parentFile != null && parentFile.absolutePath.startsWith(rootDirectory.absolutePath)) {
+                onNavigateTo(parentFile)
+            } else {
+                onNavigateTo(rootDirectory)
+            }
+        },
+        enabled = enabled,
+        showBackButton = showBackButton,
+        backgroundColor = backgroundColor,
+        modifier = modifier
+    )
+}
+
+/**
+ * Breadcrumb navigation bar showing an arbitrary list of folder segments.
+ */
+@Composable
+fun FolderBreadcrumbsBar(
+    pathSegments: List<String>,
+    onSegmentClick: (Int) -> Unit,
+    onBackClick: () -> Unit = {},
+    enabled: Boolean = true,
+    showBackButton: Boolean = true,
+    backgroundColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    modifier: Modifier = Modifier
+) {
+    val isAtRoot = pathSegments.size <= 1
 
     Surface(
         color = backgroundColor,
@@ -72,12 +111,7 @@ fun FolderBreadcrumbsBar(
                 IconButton(
                     onClick = {
                         if (enabled && !isAtRoot) {
-                            val parentFile = currentDirectory.parentFile
-                            if (parentFile != null && parentFile.absolutePath.startsWith(rootDirectory.absolutePath)) {
-                                onNavigateTo(parentFile)
-                            } else {
-                                onNavigateTo(rootDirectory)
-                            }
+                            onBackClick()
                         }
                     },
                     enabled = enabled && !isAtRoot,
@@ -114,13 +148,7 @@ fun FolderBreadcrumbsBar(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = enabled && !isLast) {
-                            if (index == 0) {
-                                onNavigateTo(rootDirectory)
-                            } else {
-                                val targetSegments = pathSegments.subList(1, index + 1)
-                                val targetRelative = targetSegments.joinToString("/")
-                                onNavigateTo(File(rootDirectory, targetRelative))
-                            }
+                            onSegmentClick(index)
                         }
                 ) {
                     Text(

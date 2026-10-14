@@ -1151,10 +1151,19 @@ fun DocumentHubScreen(
             val selectedDocs = currentDisplayNotes.filter { selectedNotePaths.contains(it.path) }
             val selectedFolderItems = folders.filter { selectedFolderPaths.contains(it.file.absolutePath) }
 
+            val totalItems = selectedDocs.size + selectedFolderItems.size
+            val copiedItemName = if (totalItems == 1) {
+                selectedDocs.firstOrNull()?.file?.name ?: selectedFolderItems.firstOrNull()?.name
+            } else {
+                "$totalItems items"
+            }
+
             dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserDialog(
                 mode = dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserMode.LOCAL,
                 title = "Select Destination",
+                itemBeingCopiedName = copiedItemName,
                 rootDirectory = repository.getRootNotesDirectory(),
+                pdfExportManager = pdfExportManager,
                 showCopyMoveActions = true,
                 onCopyAction = { destPath ->
                     val destFolder = File(destPath)
@@ -1202,7 +1211,9 @@ fun DocumentHubScreen(
                 mode = dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserMode.LOCAL,
                 title = stringResource(R.string.action_copy_move),
                 subtitle = "Copy or move \"${doc.title}\"",
+                itemBeingCopiedName = doc.file.name,
                 rootDirectory = repository.getRootNotesDirectory(),
+                pdfExportManager = pdfExportManager,
                 showCopyMoveActions = true,
                 onCopyAction = { destPath ->
                     val destFolder = File(destPath)
@@ -1238,7 +1249,9 @@ fun DocumentHubScreen(
                 mode = dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserMode.LOCAL,
                 title = stringResource(R.string.action_copy_move),
                 subtitle = "Copy or move \"${folderItem.name}\"",
+                itemBeingCopiedName = folderItem.name,
                 rootDirectory = repository.getRootNotesDirectory(),
+                pdfExportManager = pdfExportManager,
                 showCopyMoveActions = true,
                 onCopyAction = { destPath ->
                     val destFolder = File(destPath)
