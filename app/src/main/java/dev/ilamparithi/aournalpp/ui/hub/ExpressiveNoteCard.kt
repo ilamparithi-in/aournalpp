@@ -104,6 +104,7 @@ fun ExpressiveNoteCard(
     onShareXopp: (() -> Unit)? = null,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
+    onCopyMove: (() -> Unit)? = null,
     onDelete: () -> Unit,
     onRestore: (() -> Unit)? = null,
     thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current
@@ -143,7 +144,7 @@ fun ExpressiveNoteCard(
 
     val callbacks = remember(
         onClick, onLongClick, onOpenAs, onTogglePin, onShareExport, onExportPdf,
-        onSharePdf, onShareXopp, onRename, onDuplicate, onDelete, onRestore
+        onSharePdf, onShareXopp, onRename, onDuplicate, onCopyMove, onDelete, onRestore
     ) {
         NoteCardCallbacks(
             onClick = onClick,
@@ -156,6 +157,7 @@ fun ExpressiveNoteCard(
             onShareXopp = onShareXopp,
             onRename = onRename,
             onDuplicate = onDuplicate,
+            onCopyMove = onCopyMove,
             onDelete = onDelete,
             onRestore = onRestore
         )
@@ -343,6 +345,7 @@ fun ExpressiveNoteCard(
                                     onShareXopp = onShareXopp,
                                     onRename = onRename,
                                     onDuplicate = onDuplicate,
+                                    onCopyMove = onCopyMove,
                                     onDelete = onDelete
                                 )
                             }
@@ -500,6 +503,7 @@ fun ExpressiveNoteCard(
                             onShareXopp = onShareXopp,
                             onRename = onRename,
                             onDuplicate = onDuplicate,
+                            onCopyMove = onCopyMove,
                             onDelete = onDelete
                         )
                     }

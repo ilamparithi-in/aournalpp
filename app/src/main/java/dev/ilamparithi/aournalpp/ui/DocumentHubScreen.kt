@@ -216,9 +216,11 @@ fun DocumentHubScreen(
     // Dialog and UI interaction states
     var noteToRename by remember { mutableStateOf<NoteDocument?>(null) }
     var noteToDelete by remember { mutableStateOf<NoteDocument?>(null) }
+    var noteToCopyMove by remember { mutableStateOf<NoteDocument?>(null) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var folderToEdit by remember { mutableStateOf<FolderItem?>(null) }
     var folderToRename by remember { mutableStateOf<FolderItem?>(null) }
+    var folderToCopyMove by remember { mutableStateOf<FolderItem?>(null) }
     var showMoveToFolderDialog by remember { mutableStateOf(false) }
     var showEmptyTrashConfirmDialog by remember { mutableStateOf(false) }
     var showBatchDeletePermanentDialog by remember { mutableStateOf(false) }
@@ -534,6 +536,9 @@ fun DocumentHubScreen(
                 onRenameSubfolder = currentFolderItem?.let { folder ->
                     { folderToRename = folder }
                 },
+                onCopyMoveSubfolder = currentFolderItem?.let { folder ->
+                    { folderToCopyMove = folder }
+                },
                 onMapToCloudSubfolder = currentFolderItem?.let { folder ->
                     { folderToMapToCloud = folder }
                 },
@@ -699,6 +704,7 @@ fun DocumentHubScreen(
                                             }
                                         },
                                         onDeleteNote = { note -> noteToDelete = note },
+                                        onCopyMoveNote = { note -> noteToCopyMove = note },
                                         onRenameNote = { note -> noteToRename = note }
                                     )
                                     }
@@ -758,6 +764,7 @@ fun DocumentHubScreen(
                                             }
                                         },
                                         onRename = { folderToRename = folder },
+                                        onCopyMove = { folderToCopyMove = folder },
                                         onMapToCloud = { folderToMapToCloud = folder },
                                         onCustomize = { folderToEdit = folder },
                                         onShare = {
@@ -864,6 +871,7 @@ fun DocumentHubScreen(
                                                 }
                                             }
                                         },
+                                        onCopyMove = { noteToCopyMove = note },
                                         onDelete = { noteToDelete = note },
                                         onRestore = {
                                             scope.launch {
@@ -1186,6 +1194,82 @@ fun DocumentHubScreen(
                     }
                 },
                 onDismissRequest = { showMoveToFolderDialog = false }
+            )
+        }
+
+        noteToCopyMove?.let { doc ->
+            dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserDialog(
+                mode = dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserMode.LOCAL,
+                title = stringResource(R.string.action_copy_move),
+                subtitle = "Copy or move \"${doc.title}\"",
+                rootDirectory = repository.getRootNotesDirectory(),
+                showCopyMoveActions = true,
+                onCopyAction = { destPath ->
+                    val destFolder = File(destPath)
+                    scope.launch {
+                        val count = repository.copyNotesToFolder(listOf(doc), destFolder).getOrDefault(0)
+                        noteToCopyMove = null
+                        viewModel.loadContentNow()
+                        showUndoSnackbar("Copied \"${doc.title}\" to ${destFolder.name}") {}
+                    }
+                },
+                onMoveAction = { destPath ->
+                    val destFolder = File(destPath)
+                    val origFolder = doc.file.parentFile
+                    val origName = doc.file.name
+                    scope.launch {
+                        val count = repository.moveNotesToFolder(listOf(doc), destFolder).getOrDefault(0)
+                        noteToCopyMove = null
+                        viewModel.loadContentNow()
+                        showUndoSnackbar("Moved \"${doc.title}\" to ${destFolder.name}") {
+                            if (origFolder != null) {
+                                val currentFile = File(destFolder, origName)
+                                if (currentFile.exists()) currentFile.renameTo(File(origFolder, origName))
+                            }
+                        }
+                    }
+                },
+                onDismissRequest = { noteToCopyMove = null }
+            )
+        }
+
+        folderToCopyMove?.let { folderItem ->
+            dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserDialog(
+                mode = dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserMode.LOCAL,
+                title = stringResource(R.string.action_copy_move),
+                subtitle = "Copy or move \"${folderItem.name}\"",
+                rootDirectory = repository.getRootNotesDirectory(),
+                showCopyMoveActions = true,
+                onCopyAction = { destPath ->
+                    val destFolder = File(destPath)
+                    scope.launch {
+                        val count = repository.copyFoldersToFolder(listOf(folderItem.file), destFolder).getOrDefault(0)
+                        folderToCopyMove = null
+                        viewModel.loadContentNow()
+                        showUndoSnackbar("Copied \"${folderItem.name}\" to ${destFolder.name}") {}
+                    }
+                },
+                onMoveAction = { destPath ->
+                    val destFolder = File(destPath)
+                    val origFolder = folderItem.file.parentFile
+                    val origName = folderItem.file.name
+                    scope.launch {
+                        if (currentDirectory.canonicalPath == folderItem.file.canonicalPath) {
+                            val parentDir = currentDirectory.parentFile ?: repository.getRootNotesDirectory()
+                            viewModel.setCurrentDirectory(parentDir)
+                        }
+                        val count = repository.moveFoldersToFolder(listOf(folderItem.file), destFolder).getOrDefault(0)
+                        folderToCopyMove = null
+                        viewModel.loadContentNow()
+                        showUndoSnackbar("Moved \"${folderItem.name}\" to ${destFolder.name}") {
+                            if (origFolder != null) {
+                                val currentFile = File(destFolder, origName)
+                                if (currentFile.exists()) currentFile.renameTo(File(origFolder, origName))
+                            }
+                        }
+                    }
+                },
+                onDismissRequest = { folderToCopyMove = null }
             )
         }
 

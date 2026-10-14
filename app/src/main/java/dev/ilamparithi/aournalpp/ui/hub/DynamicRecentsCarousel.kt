@@ -49,6 +49,7 @@ fun DynamicRecentsCarousel(
     onShareXopp: ((NoteDocument) -> Unit)? = null,
     onOpenAsNote: ((NoteDocument) -> Unit)? = null,
     onDuplicate: ((NoteDocument) -> Unit)? = null,
+    onCopyMoveNote: ((NoteDocument) -> Unit)? = null,
     onDeleteNote: (NoteDocument) -> Unit,
     onRenameNote: (NoteDocument) -> Unit
 ) {
@@ -117,6 +118,7 @@ fun DynamicRecentsCarousel(
                 onShareXopp = onShareXopp?.let { { it(note) } },
                 onRename = { onRenameNote(note) },
                 onDuplicate = onDuplicate?.let { { it(note) } },
+                onCopyMove = onCopyMoveNote?.let { { it(note) } },
                 onDelete = { onDeleteNote(note) }
             )
         }

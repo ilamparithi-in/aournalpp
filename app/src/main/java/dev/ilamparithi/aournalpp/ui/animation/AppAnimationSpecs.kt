@@ -16,10 +16,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 
 object AppAnimationSpecs {
+    // -------------------------------------------------------------------------
+    // Google Material 3 Expressive Motion Physics Tokens
+    // -------------------------------------------------------------------------
+    // Fast Spatial: Component expansions, context menus, popups, chips, action items
+    const val FAST_SPATIAL_DAMPING = 0.6f
+    const val FAST_SPATIAL_STIFFNESS = 800f
+
+    // Default Spatial: Page slide transitions, broad container morphs (ADR 0017)
+    const val DEFAULT_SPATIAL_DAMPING = 0.8f
+    const val DEFAULT_SPATIAL_STIFFNESS = 380f
+
+    // Fast Effects: Non-oscillating, snappy opacity / alpha fades for small components
+    const val FAST_EFFECTS_DAMPING = 1.0f // Critical damping: zero alpha bounce
+    const val FAST_EFFECTS_STIFFNESS = 3800f
+
+    // Default Effects: Standard opacity / color fades
+    const val DEFAULT_EFFECTS_DAMPING = 1.0f
+    const val DEFAULT_EFFECTS_STIFFNESS = 1600f
+
     @Composable
     fun springDp(
-        dampingRatio: Float = 0.82f,
-        stiffness: Float = 380f,
+        dampingRatio: Float = DEFAULT_SPATIAL_DAMPING,
+        stiffness: Float = DEFAULT_SPATIAL_STIFFNESS,
         label: String = "dp"
     ): FiniteAnimationSpec<Dp> =
         if (LocalMotionPreferences.current.reduceAnimations) snap()
@@ -27,12 +46,22 @@ object AppAnimationSpecs {
 
     @Composable
     fun springFloat(
-        dampingRatio: Float = 0.78f,
-        stiffness: Float = 340f,
+        dampingRatio: Float = DEFAULT_SPATIAL_DAMPING,
+        stiffness: Float = DEFAULT_SPATIAL_STIFFNESS,
         label: String = "float"
     ): FiniteAnimationSpec<Float> =
         if (LocalMotionPreferences.current.reduceAnimations) snap()
         else spring(dampingRatio = dampingRatio, stiffness = stiffness)
+
+    @Composable
+    fun fastSpatialSpring(): FiniteAnimationSpec<Float> =
+        if (LocalMotionPreferences.current.reduceAnimations) snap()
+        else spring(dampingRatio = FAST_SPATIAL_DAMPING, stiffness = FAST_SPATIAL_STIFFNESS)
+
+    @Composable
+    fun fastEffectsSpring(): FiniteAnimationSpec<Float> =
+        if (LocalMotionPreferences.current.reduceAnimations) snap()
+        else spring(dampingRatio = FAST_EFFECTS_DAMPING, stiffness = FAST_EFFECTS_STIFFNESS)
 
     @Composable
     fun springColor(

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudSync
@@ -86,8 +87,8 @@ fun DocumentHubTopBar(
     onNewFolderClick: () -> Unit,
     onToggleShowHiddenFiles: () -> Unit,
     onEmptyTrashClick: () -> Unit,
-    onNavigateToSettings: () -> Unit,
-    onNavigateToLicenses: () -> Unit,
+    onNavigateToSettings: () -> Unit = {},
+    onNavigateToLicenses: () -> Unit = {},
     enabledFileTypes: Set<NoteFileType> = emptySet(),
     onToggleFileType: (NoteFileType) -> Unit = {},
     currentDirectory: File = File(""),
@@ -96,6 +97,7 @@ fun DocumentHubTopBar(
     onTogglePinSubfolder: (() -> Unit)? = null,
     onToggleExcludeRecentsSubfolder: (() -> Unit)? = null,
     onRenameSubfolder: (() -> Unit)? = null,
+    onCopyMoveSubfolder: (() -> Unit)? = null,
     onMapToCloudSubfolder: (() -> Unit)? = null,
     onCustomizeSubfolder: (() -> Unit)? = null,
     onDeleteSubfolder: (() -> Unit)? = null
@@ -228,23 +230,6 @@ fun DocumentHubTopBar(
                         onClick = {
                             showTopMenu = false
                             onEmptyTrashClick()
-                        }
-                    )
-                    AppMenuDefaults.InsetDivider()
-                    AppDropdownMenuItem(
-                        text = { Text(stringResource(R.string.pref_category_licenses)) },
-                        leadingIcon = { Icon(Icons.Default.Gavel, contentDescription = null) },
-                        onClick = {
-                            showTopMenu = false
-                            onNavigateToLicenses()
-                        }
-                    )
-                    AppDropdownMenuItem(
-                        text = { Text(stringResource(R.string.tab_settings)) },
-                        leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        onClick = {
-                            showTopMenu = false
-                            onNavigateToSettings()
                         }
                     )
                 }
@@ -388,6 +373,16 @@ fun DocumentHubTopBar(
                                         onRenameSubfolder?.invoke()
                                     }
                                 )
+                                if (onCopyMoveSubfolder != null) {
+                                    AppDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.action_copy_move)) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            onCopyMoveSubfolder.invoke()
+                                        }
+                                    )
+                                }
                                 AppDropdownMenuItem(
                                     text = { Text("Map to Cloud...") },
                                     leadingIcon = { Icon(Icons.Default.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
@@ -455,24 +450,6 @@ fun DocumentHubTopBar(
                                 onClick = {
                                     showTopMenu = false
                                     onOpenTrash()
-                                }
-                            )
-                            AppMenuDefaults.InsetDivider()
-
-                            AppDropdownMenuItem(
-                                text = { Text(stringResource(R.string.pref_category_licenses)) },
-                                leadingIcon = { Icon(Icons.Default.Gavel, contentDescription = null) },
-                                onClick = {
-                                    showTopMenu = false
-                                    onNavigateToLicenses()
-                                }
-                            )
-                            AppDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_settings)) },
-                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                onClick = {
-                                    showTopMenu = false
-                                    onNavigateToSettings()
                                 }
                             )
                         }

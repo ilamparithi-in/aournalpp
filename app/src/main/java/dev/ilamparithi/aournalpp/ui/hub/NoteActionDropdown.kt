@@ -1,6 +1,7 @@
 package dev.ilamparithi.aournalpp.ui.hub
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
@@ -36,6 +37,7 @@ fun NoteActionDropdown(
     onShareXopp: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
+    onCopyMove: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
     AppDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -116,6 +118,13 @@ fun NoteActionDropdown(
                 onClick = { onDismiss(); onDuplicate() }
             )
         }
+        if (onCopyMove != null) {
+            AppDropdownMenuItem(
+                text = { Text(stringResource(R.string.action_copy_move)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
+                onClick = { onDismiss(); onCopyMove() }
+            )
+        }
         if (onDelete != null) {
             AppMenuDefaults.InsetDivider()
             AppDropdownMenuItem(
@@ -143,6 +152,7 @@ fun StandardNoteActionDropdown(
     onShareXopp: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
+    onCopyMove: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) = NoteActionDropdown(
     expanded = expanded,
@@ -156,5 +166,6 @@ fun StandardNoteActionDropdown(
     onShareXopp = onShareXopp,
     onRename = onRename,
     onDuplicate = onDuplicate,
+    onCopyMove = onCopyMove,
     onDelete = onDelete
 )

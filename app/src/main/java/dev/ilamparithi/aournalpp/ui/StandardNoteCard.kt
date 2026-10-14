@@ -116,6 +116,7 @@ fun StandardNoteCard(
     onShareXopp: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
+    onCopyMove: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
     // State Flags
@@ -145,11 +146,11 @@ fun StandardNoteCard(
     } ?: MaterialTheme.colorScheme.primary
 
     val hasActions = onOpenAs != null || onTogglePin != null || onShareExport != null || onExportPdf != null || onSharePdf != null ||
-            onShareXopp != null || onRename != null || onDuplicate != null || onDelete != null
+            onShareXopp != null || onRename != null || onDuplicate != null || onCopyMove != null || onDelete != null
 
     val callbacks = remember(
         onClick, onLongClick, onOpenAs, onTogglePin, onShareExport, onExportPdf,
-        onSharePdf, onShareXopp, onRename, onDuplicate, onDelete, onRestore
+        onSharePdf, onShareXopp, onRename, onDuplicate, onCopyMove, onDelete, onRestore
     ) {
         NoteCardCallbacks(
             onClick = onClick,
@@ -162,6 +163,7 @@ fun StandardNoteCard(
             onShareXopp = onShareXopp,
             onRename = onRename,
             onDuplicate = onDuplicate,
+            onCopyMove = onCopyMove,
             onDelete = onDelete,
             onRestore = onRestore
         )
@@ -318,6 +320,7 @@ fun StandardNoteCard(
                         onShareXopp = onShareXopp,
                         onRename = onRename,
                         onDuplicate = onDuplicate,
+                        onCopyMove = onCopyMove,
                         onDelete = onDelete
                     )
                 }

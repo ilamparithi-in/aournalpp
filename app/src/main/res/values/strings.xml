@@ -42,6 +42,8 @@
     <string name="action_clear">Clear</string>
     <!-- Action to rename a file or folder -->
     <string name="action_rename">Rename</string>
+    <!-- Action to copy or move a file or folder -->
+    <string name="action_copy_move">Copy / Move\u2026</string>
     <!-- Action to export a note -->
     <string name="action_export">Export</string>
     <!-- Action to share a file or link -->
@@ -54,7 +56,7 @@
     <string name="action_refresh">Refresh</string>
     <!-- Action to open a document or folder -->
     <string name="action_open">Open</string>
-    <string name="action_open_as">Open as…</string>
+    <string name="action_open_as">Open as\u2026</string>
     <string name="action_duplicate">Duplicate</string>
     <!-- Action to browse filesystem or remote directories -->
     <string name="action_browse">Browse</string>

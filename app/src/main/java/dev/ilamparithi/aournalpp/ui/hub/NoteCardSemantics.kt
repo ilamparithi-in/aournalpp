@@ -21,6 +21,7 @@ data class NoteCardCallbacks(
     val onShareXopp: (() -> Unit)? = null,
     val onRename: (() -> Unit)? = null,
     val onDuplicate: (() -> Unit)? = null,
+    val onCopyMove: (() -> Unit)? = null,
     val onDelete: (() -> Unit)? = null,
     val onRestore: (() -> Unit)? = null
 )
@@ -43,6 +44,7 @@ fun rememberNoteAccessibilityActions(
     val shareActionLabel = stringResource(R.string.action_share_note)
     val renameActionLabel = stringResource(R.string.action_rename)
     val duplicateActionLabel = stringResource(R.string.action_duplicate)
+    val copyMoveActionLabel = stringResource(R.string.action_copy_move)
     val deleteActionLabel = stringResource(R.string.action_delete)
     val restoreActionLabel = stringResource(R.string.action_restore_note)
 
@@ -50,7 +52,7 @@ fun rememberNoteAccessibilityActions(
         note, isTrashMode, isSelectionMode,
         callbacks.onClick, callbacks.onOpenAs, callbacks.onTogglePin, callbacks.onShareExport,
         callbacks.onExportPdf, callbacks.onSharePdf, callbacks.onShareXopp,
-        callbacks.onRename, callbacks.onDuplicate, callbacks.onDelete, callbacks.onRestore
+        callbacks.onRename, callbacks.onDuplicate, callbacks.onCopyMove, callbacks.onDelete, callbacks.onRestore
     ) {
         buildList {
             add(CustomAccessibilityAction(openActionLabel) { callbacks.onClick(); true })
@@ -76,6 +78,9 @@ fun rememberNoteAccessibilityActions(
                 }
                 callbacks.onDuplicate?.let { duplicate ->
                     add(CustomAccessibilityAction(duplicateActionLabel) { duplicate(); true })
+                }
+                callbacks.onCopyMove?.let { copyMove ->
+                    add(CustomAccessibilityAction(copyMoveActionLabel) { copyMove(); true })
                 }
                 callbacks.onDelete?.let { delete ->
                     add(CustomAccessibilityAction(deleteActionLabel) { delete(); true })

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Delete
@@ -76,6 +77,7 @@ fun FolderCard(
     onTogglePin: () -> Unit,
     onToggleExcludeRecents: () -> Unit,
     onRename: () -> Unit,
+    onCopyMove: (() -> Unit)? = null,
     onMapToCloud: () -> Unit,
     onCustomize: () -> Unit,
     onShare: () -> Unit = {},
@@ -105,6 +107,7 @@ fun FolderCard(
         stringResource(R.string.action_pin_folder)
     }
     val renameFolderActionLabel = stringResource(R.string.action_rename_folder)
+    val copyMoveFolderActionLabel = stringResource(R.string.action_copy_move)
     val customizeFolderActionLabel = stringResource(R.string.action_customize_folder)
     val deleteFolderActionLabel = stringResource(R.string.action_delete_folder)
 
@@ -125,28 +128,34 @@ fun FolderCard(
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 this.contentDescription = a11yFolderDescription
-                customActions = listOf(
-                    CustomAccessibilityAction(openFolderActionLabel) {
+                customActions = buildList {
+                    add(CustomAccessibilityAction(openFolderActionLabel) {
                         onClick()
                         true
-                    },
-                    CustomAccessibilityAction(pinFolderActionLabel) {
+                    })
+                    add(CustomAccessibilityAction(pinFolderActionLabel) {
                         onTogglePin()
                         true
-                    },
-                    CustomAccessibilityAction(renameFolderActionLabel) {
+                    })
+                    add(CustomAccessibilityAction(renameFolderActionLabel) {
                         onRename()
                         true
-                    },
-                    CustomAccessibilityAction(customizeFolderActionLabel) {
+                    })
+                    onCopyMove?.let { copyMove ->
+                        add(CustomAccessibilityAction(copyMoveFolderActionLabel) {
+                            copyMove()
+                            true
+                        })
+                    }
+                    add(CustomAccessibilityAction(customizeFolderActionLabel) {
                         onCustomize()
                         true
-                    },
-                    CustomAccessibilityAction(deleteFolderActionLabel) {
+                    })
+                    add(CustomAccessibilityAction(deleteFolderActionLabel) {
                         onDelete()
                         true
-                    }
-                )
+                    })
+                }
             }
             .combinedClickable(
                 onClick = onClick,
@@ -298,6 +307,16 @@ fun FolderCard(
                                 onRename()
                             }
                         )
+                        if (onCopyMove != null) {
+                            AppDropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_copy_move)) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
+                                onClick = {
+                                    showFolderMenu = false
+                                    onCopyMove()
+                                }
+                            )
+                        }
                         AppDropdownMenuItem(
                             text = { Text("Map to Cloud...") },
                             leadingIcon = { Icon(Icons.Default.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
