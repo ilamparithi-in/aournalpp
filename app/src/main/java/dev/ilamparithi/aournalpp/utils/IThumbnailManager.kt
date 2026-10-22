@@ -15,12 +15,17 @@ import java.io.File
 interface IThumbnailManager {
     fun getCachedThumbnailFile(noteFile: File, lastModifiedMs: Long = 0L): File?
     fun getCachedThumbnail(noteFile: File, lastModifiedMs: Long = 0L): ImageBitmap?
+    fun getCachedEmbeddedPreview(noteFile: File, lastModifiedMs: Long = 0L): ImageBitmap? = null
     suspend fun getOrCreateThumbnailBitmap(
         context: Context,
         noteFile: File,
         pdfExportManager: PdfExportManager?,
         lastModifiedMs: Long = 0L
     ): ImageBitmap?
+    suspend fun getOrCreateEmbeddedPreviewBitmap(
+        noteFile: File,
+        lastModifiedMs: Long = 0L
+    ): ImageBitmap? = null
     suspend fun getOrCreateThumbnail(
         context: Context,
         noteFile: File,
@@ -33,6 +38,14 @@ interface IThumbnailManager {
         pdfExportManager: PdfExportManager?,
         scope: CoroutineScope
     )
+    fun prefetchRecentThumbnails(
+        context: Context,
+        notes: List<NoteDocument>,
+        pdfExportManager: PdfExportManager?,
+        scope: CoroutineScope
+    ) {
+        prefetchThumbnails(context, notes, pdfExportManager, scope)
+    }
 }
 
 /**

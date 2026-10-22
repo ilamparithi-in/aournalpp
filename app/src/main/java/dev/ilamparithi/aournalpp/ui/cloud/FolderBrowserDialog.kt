@@ -112,6 +112,7 @@ import dev.ilamparithi.aournalpp.ui.hub.FolderBreadcrumbsBar
 import dev.ilamparithi.aournalpp.ui.hub.FolderCard
 import dev.ilamparithi.aournalpp.ui.promptWidth
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
+import dev.ilamparithi.aournalpp.utils.ThumbnailManager
 import dev.ilamparithi.aournalpp.utils.a11yHeading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -245,6 +246,9 @@ fun FolderBrowserDialog(
                         localFolderCache[relPath] = Pair(scannedFolders, scannedNotes)
                         localFolders = scannedFolders
                         localNotes = scannedNotes
+                        if (scannedNotes.isNotEmpty()) {
+                            ThumbnailManager.prefetchThumbnails(context, scannedNotes, effectivePdfExportManager, this)
+                        }
                     } else {
                         localFolderCache[relPath] = Pair(emptyList(), emptyList())
                         localFolders = emptyList()

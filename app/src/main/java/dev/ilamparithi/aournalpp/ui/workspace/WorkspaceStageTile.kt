@@ -389,11 +389,12 @@ fun StagePane(
             if (!targetPath.isNullOrBlank()) {
                 val file = File(targetPath)
                 if (file.exists()) {
-                    val cached = ThumbnailManager.getCachedThumbnail(file)
+                    val lastMod = file.lastModified()
+                    val cached = ThumbnailManager.getCachedThumbnail(file, lastMod)
                     if (cached != null) {
                         bmp = cached.asAndroidBitmap()
                     } else {
-                        val created = ThumbnailManager.getOrCreateThumbnailBitmap(context, file, null)
+                        val created = ThumbnailManager.getOrCreateThumbnailBitmap(context, file, null, lastMod)
                         if (created != null) {
                             bmp = created.asAndroidBitmap()
                         }
@@ -402,9 +403,14 @@ fun StagePane(
             } else {
                 val doc = DocumentRepository.getInstance(context).findNoteDocumentByTitle(window.cleanTitle)
                 if (doc != null) {
-                    val thumb = ThumbnailManager.getOrCreateThumbnailBitmap(context, doc.file, null, doc.lastModifiedMs)
-                    if (thumb != null) {
-                        bmp = thumb.asAndroidBitmap()
+                    val cached = ThumbnailManager.getCachedThumbnail(doc.file, doc.lastModifiedMs)
+                    if (cached != null) {
+                        bmp = cached.asAndroidBitmap()
+                    } else {
+                        val thumb = ThumbnailManager.getOrCreateThumbnailBitmap(context, doc.file, null, doc.lastModifiedMs)
+                        if (thumb != null) {
+                            bmp = thumb.asAndroidBitmap()
+                        }
                     }
                 }
             }

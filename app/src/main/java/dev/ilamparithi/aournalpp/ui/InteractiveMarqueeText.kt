@@ -147,12 +147,11 @@ fun InteractiveMarqueeText(
                 }
             }
             .pointerInput(text) {
-                // Stylus / Mouse Hover or Touch Detection (non-consuming so parent Card clicks/gestures fire)
+                // Stylus / Mouse Hover Detection (non-consuming; ignores touch-drag scroll gestures)
                 awaitPointerEventScope {
                     while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val hasTouch = event.changes.any { it.pressed || it.positionChanged() }
-                        if (hasTouch || event.type == PointerEventType.Enter || event.type == PointerEventType.Move) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        if (event.type == PointerEventType.Enter && event.changes.none { it.pressed }) {
                             if (!isInteracted) {
                                 startMarqueeSequence()
                             }

@@ -515,26 +515,28 @@ fun OrganicCollageView(
                 ) {
                     cards.forEachIndexed { index, (cardNote, cardX, cardY, cardW, cardH, cardShape) ->
                         val liveNote = notesMap[cardNote.path] ?: notes.getOrNull(index) ?: cardNote
-                        Box(
-                            modifier = Modifier
-                                .offset(x = cardX.dp, y = cardY.dp)
-                                .size(cardW.dp, cardH.dp)
-                        ) {
-                            CollageCardView(
-                                note = liveNote,
-                                shape = cardShape,
-                                pdfExportManager = pdfExportManager,
-                                onClick = { onNoteClick(liveNote) },
-                                onOpenAs = onOpenAs?.let { { it(liveNote) } },
-                                onTogglePin = onTogglePin?.let { { it(liveNote) } },
-                                onShareExport = onShareExport?.let { { it(liveNote) } },
-                                onExportPdf = onExportPdf?.let { { it(liveNote) } },
-                                onSharePdf = onSharePdf?.let { { it(liveNote) } },
-                                onShareXopp = onShareXopp?.let { { it(liveNote) } },
-                                onRename = onRename?.let { { it(liveNote) } },
-                                onDuplicate = onDuplicate?.let { { it(liveNote) } },
-                                onDelete = onDelete?.let { { it(liveNote) } }
-                            )
+                        androidx.compose.runtime.key(liveNote.path) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = cardX.dp, y = cardY.dp)
+                                    .size(cardW.dp, cardH.dp)
+                            ) {
+                                CollageCardView(
+                                    note = liveNote,
+                                    shape = cardShape,
+                                    pdfExportManager = pdfExportManager,
+                                    onClick = { onNoteClick(liveNote) },
+                                    onOpenAs = onOpenAs?.let { { it(liveNote) } },
+                                    onTogglePin = onTogglePin?.let { { it(liveNote) } },
+                                    onShareExport = onShareExport?.let { { it(liveNote) } },
+                                    onExportPdf = onExportPdf?.let { { it(liveNote) } },
+                                    onSharePdf = onSharePdf?.let { { it(liveNote) } },
+                                    onShareXopp = onShareXopp?.let { { it(liveNote) } },
+                                    onRename = onRename?.let { { it(liveNote) } },
+                                    onDuplicate = onDuplicate?.let { { it(liveNote) } },
+                                    onDelete = onDelete?.let { { it(liveNote) } }
+                                )
+                            }
                         }
                     }
                 }

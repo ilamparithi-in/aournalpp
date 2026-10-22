@@ -1212,8 +1212,14 @@ private fun EnlargedContinueHeroSection(
 
     val thumbnailImage by produceState<ImageBitmap?>(
         initialValue = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs),
-        key1 = note.lastModifiedMs
+        key1 = note.path,
+        key2 = note.lastModifiedMs
     ) {
+        val cached = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
         value = ThumbnailManager.getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
     }
     val thumbnailFile = remember(thumbnailImage) { ThumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs) }
@@ -1472,26 +1478,28 @@ private fun NormalHomeGalleryView(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         rowNotes.forEach { note ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(240.dp)
-                            ) {
-                                CollageCardView(
-                                    note = note,
-                                    shape = RoundedCornerShape(18.dp),
-                                    pdfExportManager = pdfExportManager,
-                                    onClick = { onNoteClick(note) },
-                                    onOpenAs = onOpenAs?.let { { it(note) } },
-                                    onTogglePin = onTogglePin?.let { { it(note) } },
-                                    onShareExport = onShareExport?.let { { it(note) } },
-                                    onExportPdf = onExportPdf?.let { { it(note) } },
-                                    onSharePdf = onSharePdf?.let { { it(note) } },
-                                    onShareXopp = onShareXopp?.let { { it(note) } },
-                                    onRename = onRename?.let { { it(note) } },
-                                    onDuplicate = onDuplicate?.let { { it(note) } },
-                                    onDelete = onDelete?.let { { it(note) } }
-                                )
+                            androidx.compose.runtime.key(note.path) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(240.dp)
+                                    ) {
+                                        CollageCardView(
+                                            note = note,
+                                            shape = RoundedCornerShape(18.dp),
+                                            pdfExportManager = pdfExportManager,
+                                            onClick = { onNoteClick(note) },
+                                            onOpenAs = onOpenAs?.let { { it(note) } },
+                                            onTogglePin = onTogglePin?.let { { it(note) } },
+                                            onShareExport = onShareExport?.let { { it(note) } },
+                                            onExportPdf = onExportPdf?.let { { it(note) } },
+                                            onSharePdf = onSharePdf?.let { { it(note) } },
+                                            onShareXopp = onShareXopp?.let { { it(note) } },
+                                            onRename = onRename?.let { { it(note) } },
+                                            onDuplicate = onDuplicate?.let { { it(note) } },
+                                            onDelete = onDelete?.let { { it(note) } }
+                                        )
+                                    }
                             }
                         }
                         if (rowNotes.size == 1) {
@@ -1521,26 +1529,28 @@ private fun NormalHomeGalleryView(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         rowNotes.forEach { note ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(230.dp)
-                            ) {
-                                CollageCardView(
-                                    note = note,
-                                    shape = RoundedCornerShape(16.dp),
-                                    pdfExportManager = pdfExportManager,
-                                    onClick = { onNoteClick(note) },
-                                    onOpenAs = onOpenAs?.let { { it(note) } },
-                                    onTogglePin = onTogglePin?.let { { it(note) } },
-                                    onShareExport = onShareExport?.let { { it(note) } },
-                                    onExportPdf = onExportPdf?.let { { it(note) } },
-                                    onSharePdf = onSharePdf?.let { { it(note) } },
-                                    onShareXopp = onShareXopp?.let { { it(note) } },
-                                    onRename = onRename?.let { { it(note) } },
-                                    onDuplicate = onDuplicate?.let { { it(note) } },
-                                    onDelete = onDelete?.let { { it(note) } }
-                                )
+                            androidx.compose.runtime.key(note.path) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(230.dp)
+                                ) {
+                                    CollageCardView(
+                                        note = note,
+                                        shape = RoundedCornerShape(16.dp),
+                                        pdfExportManager = pdfExportManager,
+                                        onClick = { onNoteClick(note) },
+                                        onOpenAs = onOpenAs?.let { { it(note) } },
+                                        onTogglePin = onTogglePin?.let { { it(note) } },
+                                        onShareExport = onShareExport?.let { { it(note) } },
+                                        onExportPdf = onExportPdf?.let { { it(note) } },
+                                        onSharePdf = onSharePdf?.let { { it(note) } },
+                                        onShareXopp = onShareXopp?.let { { it(note) } },
+                                        onRename = onRename?.let { { it(note) } },
+                                        onDuplicate = onDuplicate?.let { { it(note) } },
+                                        onDelete = onDelete?.let { { it(note) } }
+                                    )
+                                }
                             }
                         }
                         if (rowNotes.size == 1) {

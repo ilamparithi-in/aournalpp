@@ -40,3 +40,14 @@ Accepted
 ## Backwards Compatibility
 - All Jetpack Compose Material 3 Expressive components, spring physics animations, and shape tokens are bundled directly in the APK and run across all supported Android versions down to `minSdk` (API 26 / Android 8.0 Oreo).
 - Dynamic system wallpaper colors (`dynamicColor`) activate on Android 12+ (API 31+), gracefully falling back to curated Material 3 Expressive palettes on Android 8–11.
+
+---
+
+## Amendments
+
+### Amendment (Decoupling System Back Gesture from Window Termination)
+- **Context**: As multi-window workflows and instant-resume capabilities evolved, triggering `Ctrl+Q` or terminating the X11 session on every Android system Back gesture created friction, inadvertently closed notes, and prevented instant session resume from the Document Hub.
+- **Decision Update (§ 5)**:
+  - **System Back Gesture (`handleSmartBackPress`)**: Now dismisses active modal/dialog popups if present. If no dialog is open, it calls `navigateBackToHome()`, returning to the Document Hub while keeping the X11 session alive in the background for instant resumption.
+  - **Explicit Window Close (`handleCloseWindow`)**: The `Ctrl+Q` close sequence and the 3-rapid-tap emergency force-close dialog trigger (3 presses within 2 seconds) were migrated from the system back gesture to the explicit Window Close button on the floating header and multi-window switcher gallery.
+

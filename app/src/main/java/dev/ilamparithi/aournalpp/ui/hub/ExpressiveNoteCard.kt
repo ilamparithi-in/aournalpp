@@ -115,32 +115,53 @@ fun ExpressiveNoteCard(
     val onDismissMenu = remember { { showMenu = false } }
 
     val thumbnailImage by produceState<ImageBitmap?>(
-        initialValue = thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs),
-        key1 = note.lastModifiedMs
+        initialValue = if (isGridView) (thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+            ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)) else null,
+        key1 = note.path,
+        key2 = note.lastModifiedMs,
+        key3 = isGridView
     ) {
-        value = thumbnailManager.getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
+        if (!isGridView) {
+            value = null
+            return@produceState
+        }
+        val cached = thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+            ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        if (note.fileType == NoteFileType.XOPP || note.fileType == NoteFileType.XOJ) {
+            val emb = thumbnailManager.getOrCreateEmbeddedPreviewBitmap(note.file, note.lastModifiedMs)
+            if (emb != null) {
+                value = emb
+            }
+        }
+        val loaded = thumbnailManager.getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
+        if (loaded != null) {
+            value = loaded
+        }
     }
 
     val listThumbnailImage by produceState<ImageBitmap?>(
-        initialValue = null,
-        key1 = note.lastModifiedMs,
-        key2 = isGridView
+        initialValue = if (!isGridView) thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs) else null,
+        key1 = note.path,
+        key2 = note.lastModifiedMs,
+        key3 = isGridView
     ) {
         if (!isGridView && (note.fileType == NoteFileType.XOPP || note.fileType == NoteFileType.XOJ)) {
-            val embedded = withContext(Dispatchers.IO) {
-                ThumbnailManager.extractEmbeddedXoppPreview(note.file)?.asImageBitmap()
-            }
-            if (embedded != null) {
-                value = embedded
+            val cachedEmb = thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
+            if (cachedEmb != null) {
+                value = cachedEmb
                 return@produceState
             }
+            value = thumbnailManager.getOrCreateEmbeddedPreviewBitmap(note.file, note.lastModifiedMs)
+        } else {
+            value = null
         }
-        value = null
     }
 
     val cardShape = RoundedCornerShape(16.dp)
-
-    var cardInteractionTimestamp by remember { mutableStateOf(0L) }
 
     val callbacks = remember(
         onClick, onLongClick, onOpenAs, onTogglePin, onShareExport, onExportPdf,
@@ -185,17 +206,6 @@ fun ExpressiveNoteCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .pointerInput(note.path) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val hasTouch = event.changes.any { it.pressed || it.positionChanged() }
-                        if (hasTouch || event.type == PointerEventType.Enter || event.type == PointerEventType.Move) {
-                            cardInteractionTimestamp = System.currentTimeMillis()
-                        }
-                    }
-                }
-            }
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 this.contentDescription = a11yNoteDescription
@@ -319,7 +329,6 @@ fun ExpressiveNoteCard(
                             text = note.title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            externalTrigger = cardInteractionTimestamp,
                             modifier = Modifier.weight(1f)
                         )
 
@@ -372,7 +381,6 @@ fun ExpressiveNoteCard(
                             text = note.lastModifiedFormatted,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            externalTrigger = cardInteractionTimestamp,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Text("•", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
@@ -425,7 +433,6 @@ fun ExpressiveNoteCard(
                             text = note.title,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            externalTrigger = cardInteractionTimestamp,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -448,7 +455,6 @@ fun ExpressiveNoteCard(
                             text = note.lastModifiedFormatted,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            externalTrigger = cardInteractionTimestamp,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Text("·", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)

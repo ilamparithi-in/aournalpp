@@ -183,8 +183,8 @@ class HomeViewModel @JvmOverloads constructor(
             )
         }
 
-        // Prefetch thumbnails on background dispatcher
-        ThumbnailManager.prefetchThumbnails(getApplication(), payload.notes, pdfExportManager, viewModelScope)
+        // Prefetch recent thumbnails on background dispatcher
+        ThumbnailManager.prefetchRecentThumbnails(getApplication(), payload.notes, pdfExportManager, viewModelScope)
 
         // Perform emergency save & autoload checks once or on session closed trigger
         if (checkEmergencyAndAutoload || !initialChecksDone) {

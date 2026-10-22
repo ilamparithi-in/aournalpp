@@ -35,19 +35,16 @@ fun Modifier.notesGridDragSelect(
             val downId = down.id
             val downPos = down.position
 
-            val initialList = notes()
-            val initialPathMap = initialList.mapIndexed { idx, doc -> doc.path to idx }.toMap()
-
-            fun findNotePathAt(point: Offset): String? {
+            fun findHitKeyAt(point: Offset): String? {
                 val rounded = point.round()
                 val match = lazyGridState.layoutInfo.visibleItemsInfo.find { itemInfo ->
                     itemInfo.size.toIntRect().contains(rounded - itemInfo.offset)
                 }
                 val key = match?.key as? String ?: return null
-                return if (initialPathMap.containsKey(key)) key else null
+                return if (!key.startsWith("recents_") && !key.startsWith("folders_")) key else null
             }
 
-            val hitPath = findNotePathAt(downPos) ?: continue
+            val hitKey = findHitKeyAt(downPos) ?: continue
 
             var isLongPressed = false
             val longPressTimeout = viewConfiguration.longPressTimeoutMillis
@@ -79,6 +76,19 @@ fun Modifier.notesGridDragSelect(
             }
 
             if (isLongPressed) {
+                val initialList = notes()
+                val initialPathMap = initialList.mapIndexed { idx, doc -> doc.path to idx }.toMap()
+                val hitPath = if (initialPathMap.containsKey(hitKey)) hitKey else continue
+
+                fun findNotePathAt(point: Offset): String? {
+                    val rounded = point.round()
+                    val match = lazyGridState.layoutInfo.visibleItemsInfo.find { itemInfo ->
+                        itemInfo.size.toIntRect().contains(rounded - itemInfo.offset)
+                    }
+                    val key = match?.key as? String ?: return null
+                    return if (initialPathMap.containsKey(key)) key else null
+                }
+
                 val activeSelection = isSelectionMode()
                 val isFirstEntry = !activeSelection
                 if (isFirstEntry) {

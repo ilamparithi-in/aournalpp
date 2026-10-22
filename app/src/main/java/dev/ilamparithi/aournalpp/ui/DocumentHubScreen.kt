@@ -55,6 +55,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -611,6 +612,7 @@ fun DocumentHubScreen(
                         }
 
                         val pageGridState = rememberSaveable(targetPath, saver = LazyGridState.Saver) { LazyGridState() }
+                        val recentsCarouselState = rememberCarouselState { recentNotes.size }
                         val isPageRoot = targetPath == repository.getRootNotesDirectory().canonicalPath
 
                         LaunchedEffect(autoScrollSpeed) {
@@ -647,58 +649,29 @@ fun DocumentHubScreen(
                                 )
                         ) {
                             // Dynamic Recents Carousel
-                            if (isPageRoot && !targetIsTrash && searchQuery.isBlank()) {
+                            if (isPageRoot && !targetIsTrash && searchQuery.isBlank() && recentNotes.isNotEmpty() && !isSelectionMode) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "recents_carousel_section") {
-                                     val reduceAnimations = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
-                                     val springSizeSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(
-                                         dampingRatio = 0.82f,
-                                         stiffness = 380f
-                                     )
-                                     val springOffsetSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
-                                         dampingRatio = 0.82f,
-                                         stiffness = 380f
-                                     )
-                                     dev.ilamparithi.aournalpp.ui.animation.AppAnimatedVisibility(
-                                         visible = recentNotes.isNotEmpty() && !isSelectionMode,
-                                         enter = if (reduceAnimations) androidx.compose.animation.fadeIn() else (
-                                             androidx.compose.animation.slideInVertically(
-                                                 initialOffsetY = { -it },
-                                                 animationSpec = springOffsetSpec
-                                             ) + androidx.compose.animation.expandVertically(
-                                                 animationSpec = springSizeSpec,
-                                                 expandFrom = androidx.compose.ui.Alignment.Top
-                                             ) + androidx.compose.animation.fadeIn()
-                                         ),
-                                         exit = if (reduceAnimations) androidx.compose.animation.fadeOut() else (
-                                             androidx.compose.animation.slideOutVertically(
-                                                 targetOffsetY = { -it },
-                                                 animationSpec = springOffsetSpec
-                                             ) + androidx.compose.animation.shrinkVertically(
-                                                 animationSpec = springSizeSpec,
-                                                 shrinkTowards = androidx.compose.ui.Alignment.Top
-                                             ) + androidx.compose.animation.fadeOut()
-                                         )
-                                     ) {
-                                        DynamicRecentsCarousel(
-                                            recentNotes = recentNotes,
-                                            pdfExportManager = pdfExportManager,
-                                            onOpenNote = { note -> openNoteWithPrecedence(note) },
-                                            onOpenAsNote = { note ->
-                                                noteForActionDialog = note.file
-                                            },
-                                            onTogglePin = { note ->
-                                                repository.togglePinNote(note.file.absolutePath)
-                                                viewModel.loadContent()
-                                            },
-                                            onShareExport = { note -> shareExportNote = note },
-                                            onDuplicate = { note ->
-                                                scope.launch {
-                                                    val result = repository.duplicateNote(note)
-                                                    if (result.isSuccess) {
-                                                        val duplicated = result.getOrNull()
-                                                        viewModel.loadContent()
-                                                        showUndoSnackbar("Duplicated note \"${note.title}\"") { duplicated?.delete() }
-                                                    } else {
+                                    DynamicRecentsCarousel(
+                                        recentNotes = recentNotes,
+                                        carouselState = recentsCarouselState,
+                                        pdfExportManager = pdfExportManager,
+                                        onOpenNote = { note -> openNoteWithPrecedence(note) },
+                                        onOpenAsNote = { note ->
+                                            noteForActionDialog = note.file
+                                        },
+                                        onTogglePin = { note ->
+                                            repository.togglePinNote(note.file.absolutePath)
+                                            viewModel.loadContent()
+                                        },
+                                        onShareExport = { note -> shareExportNote = note },
+                                        onDuplicate = { note ->
+                                            scope.launch {
+                                                val result = repository.duplicateNote(note)
+                                                if (result.isSuccess) {
+                                                    val duplicated = result.getOrNull()
+                                                    viewModel.loadContent()
+                                                    showUndoSnackbar("Duplicated note \"${note.title}\"") { duplicated?.delete() }
+                                                } else {
                                                     snackbarHostState.showSnackbar("Failed to duplicate note: ${result.exceptionOrNull()?.message}")
                                                 }
                                             }
@@ -707,7 +680,6 @@ fun DocumentHubScreen(
                                         onCopyMoveNote = { note -> noteToCopyMove = note },
                                         onRenameNote = { note -> noteToRename = note }
                                     )
-                                    }
                                 }
                             }
 

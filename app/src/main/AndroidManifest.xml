@@ -17,6 +17,7 @@
     <application
         android:name=".AournalppApplication"
         android:allowBackup="true"
+        android:largeHeap="true"
         android:requestLegacyExternalStorage="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"

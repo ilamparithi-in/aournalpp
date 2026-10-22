@@ -51,7 +51,8 @@ fun DynamicRecentsCarousel(
     onDuplicate: ((NoteDocument) -> Unit)? = null,
     onCopyMoveNote: ((NoteDocument) -> Unit)? = null,
     onDeleteNote: (NoteDocument) -> Unit,
-    onRenameNote: (NoteDocument) -> Unit
+    onRenameNote: (NoteDocument) -> Unit,
+    carouselState: androidx.compose.material3.carousel.CarouselState = rememberCarouselState { recentNotes.size }
 ) {
     if (recentNotes.isEmpty()) return
 
@@ -93,7 +94,7 @@ fun DynamicRecentsCarousel(
         }
 
         HorizontalMultiBrowseCarousel(
-            state = rememberCarouselState { recentNotes.size },
+            state = carouselState,
             preferredItemWidth = 230.dp,
             itemSpacing = 10.dp,
             contentPadding = PaddingValues(horizontal = 4.dp),
@@ -102,25 +103,27 @@ fun DynamicRecentsCarousel(
                 .height(185.dp)
         ) { page ->
             val note = recentNotes.getOrNull(page) ?: return@HorizontalMultiBrowseCarousel
-            StandardNoteCard(
-                note = note,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .maskClip(MaterialTheme.shapes.extraLarge),
-                shape = MaterialTheme.shapes.extraLarge,
-                pdfExportManager = pdfExportManager,
-                onClick = { onOpenNote(note) },
-                onOpenAs = onOpenAsNote?.let { { it(note) } },
-                onTogglePin = { onTogglePin(note) },
-                onShareExport = onShareExport?.let { { it(note) } },
-                onExportPdf = onExportPdf?.let { { it(note) } },
-                onSharePdf = onSharePdf?.let { { it(note) } },
-                onShareXopp = onShareXopp?.let { { it(note) } },
-                onRename = { onRenameNote(note) },
-                onDuplicate = onDuplicate?.let { { it(note) } },
-                onCopyMove = onCopyMoveNote?.let { { it(note) } },
-                onDelete = { onDeleteNote(note) }
-            )
+            androidx.compose.runtime.key(note.path) {
+                StandardNoteCard(
+                    note = note,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .maskClip(MaterialTheme.shapes.extraLarge),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    pdfExportManager = pdfExportManager,
+                    onClick = { onOpenNote(note) },
+                    onOpenAs = onOpenAsNote?.let { { it(note) } },
+                    onTogglePin = { onTogglePin(note) },
+                    onShareExport = onShareExport?.let { { it(note) } },
+                    onExportPdf = onExportPdf?.let { { it(note) } },
+                    onSharePdf = onSharePdf?.let { { it(note) } },
+                    onShareXopp = onShareXopp?.let { { it(note) } },
+                    onRename = { onRenameNote(note) },
+                    onDuplicate = onDuplicate?.let { { it(note) } },
+                    onCopyMove = onCopyMoveNote?.let { { it(note) } },
+                    onDelete = { onDeleteNote(note) }
+                )
+            }
         }
     }
 }

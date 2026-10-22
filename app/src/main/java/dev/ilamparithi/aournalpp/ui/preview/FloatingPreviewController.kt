@@ -154,7 +154,7 @@ fun Modifier.floatingPreviewLongPress(
     val haptics = LocalHapticFeedback.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
-    var boundsInWindow by remember { mutableStateOf(Rect.Zero) }
+    val coordsHolder = remember { object { var coords: androidx.compose.ui.layout.LayoutCoordinates? = null } }
 
     val screenWidthPx = remember(configuration.screenWidthDp, density) {
         with(density) { configuration.screenWidthDp.dp.toPx() }
@@ -168,9 +168,7 @@ fun Modifier.floatingPreviewLongPress(
 
     this
         .onGloballyPositioned { coordinates ->
-            if (coordinates.isAttached) {
-                boundsInWindow = coordinates.boundsInWindow()
-            }
+            coordsHolder.coords = coordinates
         }
         .pointerInput(note.path, thumbnailFile?.lastModified()) {
             awaitEachGesture {
@@ -247,8 +245,9 @@ fun Modifier.floatingPreviewLongPress(
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         } catch (_: Exception) {}
 
-                        val globalTouch = if (boundsInWindow != Rect.Zero) {
-                            Offset(boundsInWindow.left + downPos.x, boundsInWindow.top + downPos.y)
+                        val currentBounds = coordsHolder.coords?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
+                        val globalTouch = if (currentBounds != Rect.Zero) {
+                            Offset(currentBounds.left + downPos.x, currentBounds.top + downPos.y)
                         } else {
                             downPos
                         }
@@ -256,7 +255,7 @@ fun Modifier.floatingPreviewLongPress(
                         controller.showPreview(
                             FloatingPreviewData(
                                 note = note,
-                                initialBounds = boundsInWindow,
+                                initialBounds = currentBounds,
                                 initialCornerRadiusDp = initialCornerRadiusDp,
                                 thumbnailFile = thumbnailFile,
                                 folderColor = folderColor,

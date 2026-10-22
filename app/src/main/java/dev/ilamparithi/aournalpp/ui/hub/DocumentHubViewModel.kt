@@ -220,7 +220,9 @@ class DocumentHubViewModel @JvmOverloads constructor(
             _notes.value = nList
 
             if (repository.isRootNotesDirectory(_currentDirectory.value)) {
-                _recentNotes.value = repository.getAllRecentNotes(10)
+                val recents = repository.getAllRecentNotes(10)
+                _recentNotes.value = recents
+                ThumbnailManager.prefetchRecentThumbnails(getApplication(), recents, pdfExportManager, viewModelScope)
             }
 
             ThumbnailManager.prefetchThumbnails(getApplication(), nList, pdfExportManager, viewModelScope)

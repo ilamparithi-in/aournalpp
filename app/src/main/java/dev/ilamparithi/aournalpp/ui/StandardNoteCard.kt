@@ -132,10 +132,27 @@ fun StandardNoteCard(
     val onDismissMenu = remember { { showMenu = false } }
 
     val thumbnailImage by produceState<ImageBitmap?>(
-        initialValue = thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs),
-        key1 = note.lastModifiedMs
+        initialValue = thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+            ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs),
+        key1 = note.path,
+        key2 = note.lastModifiedMs
     ) {
-        value = thumbnailManager.getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
+        val cached = thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+            ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        if (note.fileType == NoteFileType.XOPP || note.fileType == NoteFileType.XOJ) {
+            val emb = thumbnailManager.getOrCreateEmbeddedPreviewBitmap(note.file, note.lastModifiedMs)
+            if (emb != null) {
+                value = emb
+            }
+        }
+        val loaded = thumbnailManager.getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
+        if (loaded != null) {
+            value = loaded
+        }
     }
     val thumbnailFile = remember(thumbnailImage) { thumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs) }
 
