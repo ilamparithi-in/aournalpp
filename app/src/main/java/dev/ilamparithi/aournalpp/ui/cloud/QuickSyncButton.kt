@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,17 +61,21 @@ fun QuickSyncButton(
 
     val isSyncing = activeCount > 0 || isSyncRunningByManager
 
-    // Smooth spinning animation when syncing
-    val infiniteTransition = rememberInfiniteTransition(label = "quickSyncSpin")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "quickSyncRotation"
-    )
+    // Smooth spinning animation strictly when syncing, applied via graphicsLayer to prevent recompositions
+    val rotation = if (isSyncing) {
+        val infiniteTransition = rememberInfiniteTransition(label = "quickSyncSpin")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "quickSyncRotation"
+        ).value
+    } else {
+        0f
+    }
 
     val syncTooltip = if (isSyncing) stringResource(R.string.cd_syncing) else stringResource(R.string.cd_quick_sync)
 
@@ -118,7 +123,11 @@ fun QuickSyncButton(
                     tint = if (isSyncing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(24.dp)
-                        .then(if (isSyncing) Modifier.rotate(rotation) else Modifier)
+                        .graphicsLayer {
+                            if (isSyncing) {
+                                rotationZ = rotation
+                            }
+                        }
                 )
             }
         }

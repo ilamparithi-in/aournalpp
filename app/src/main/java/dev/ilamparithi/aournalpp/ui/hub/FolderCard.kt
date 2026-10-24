@@ -44,10 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -74,20 +70,19 @@ fun FolderCard(
     isSelected: Boolean = false,
     isSelectionMode: Boolean = false,
     showActionsMenu: Boolean = true,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit = {},
-    onTogglePin: () -> Unit = {},
-    onToggleExcludeRecents: () -> Unit = {},
-    onRename: () -> Unit = {},
-    onCopyMove: (() -> Unit)? = null,
-    onMapToCloud: () -> Unit = {},
-    onCustomize: () -> Unit = {},
-    onShare: () -> Unit = {},
-    onDelete: () -> Unit = {},
+    onFolderClick: (FolderItem) -> Unit,
+    onFolderLongClick: (FolderItem) -> Unit = {},
+    onTogglePin: (FolderItem) -> Unit = {},
+    onToggleExcludeRecents: (FolderItem) -> Unit = {},
+    onRename: (FolderItem) -> Unit = {},
+    onCopyMove: ((FolderItem) -> Unit)? = null,
+    onMapToCloud: (FolderItem) -> Unit = {},
+    onCustomize: (FolderItem) -> Unit = {},
+    onShare: (FolderItem) -> Unit = {},
+    onDelete: (FolderItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showFolderMenu by remember { mutableStateOf(false) }
-    var folderInteractionTimestamp by remember { mutableStateOf(0L) }
     val accentColor = folder.colorHex?.let {
         try { Color(android.graphics.Color.parseColor(it)) } catch (e: Exception) { null }
     } ?: MaterialTheme.colorScheme.primary
@@ -113,57 +108,64 @@ fun FolderCard(
     val customizeFolderActionLabel = stringResource(R.string.action_customize_folder)
     val deleteFolderActionLabel = stringResource(R.string.action_delete_folder)
 
+    val handleFolderClick = remember(folder, onFolderClick) { { onFolderClick(folder) } }
+    val handleFolderLongClick = remember(folder, onFolderLongClick) { { onFolderLongClick(folder) } }
+    val handleTogglePin = remember(folder, onTogglePin) { { onTogglePin(folder) } }
+    val handleToggleExcludeRecents = remember(folder, onToggleExcludeRecents) { { onToggleExcludeRecents(folder) } }
+    val handleRename = remember(folder, onRename) { { onRename(folder) } }
+    val handleCopyMove = remember(folder, onCopyMove) { onCopyMove?.let { action -> { action(folder) } } }
+    val handleMapToCloud = remember(folder, onMapToCloud) { { onMapToCloud(folder) } }
+    val handleCustomize = remember(folder, onCustomize) { { onCustomize(folder) } }
+    val handleShare = remember(folder, onShare) { { onShare(folder) } }
+    val handleDelete = remember(folder, onDelete) { { onDelete(folder) } }
+
+    val customActionsList = remember(
+        folder, showActionsMenu, handleFolderClick, handleTogglePin,
+        handleRename, handleCopyMove, handleCustomize, handleDelete
+    ) {
+        buildList {
+            add(CustomAccessibilityAction(openFolderActionLabel) {
+                handleFolderClick()
+                true
+            })
+            if (showActionsMenu) {
+                add(CustomAccessibilityAction(pinFolderActionLabel) {
+                    handleTogglePin()
+                    true
+                })
+                add(CustomAccessibilityAction(renameFolderActionLabel) {
+                    handleRename()
+                    true
+                })
+                handleCopyMove?.let { copyMove ->
+                    add(CustomAccessibilityAction(copyMoveFolderActionLabel) {
+                        copyMove()
+                        true
+                    })
+                }
+                add(CustomAccessibilityAction(customizeFolderActionLabel) {
+                    handleCustomize()
+                    true
+                })
+                add(CustomAccessibilityAction(deleteFolderActionLabel) {
+                    handleDelete()
+                    true
+                })
+            }
+        }
+    }
+
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .pointerInput(folder.file.absolutePath) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val hasTouch = event.changes.any { it.pressed || it.positionChanged() }
-                        if (hasTouch || event.type == PointerEventType.Enter || event.type == PointerEventType.Move) {
-                            folderInteractionTimestamp = System.currentTimeMillis()
-                        }
-                    }
-                }
-            }
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 this.contentDescription = a11yFolderDescription
-                customActions = buildList {
-                    add(CustomAccessibilityAction(openFolderActionLabel) {
-                        onClick()
-                        true
-                    })
-                    if (showActionsMenu) {
-                        add(CustomAccessibilityAction(pinFolderActionLabel) {
-                            onTogglePin()
-                            true
-                        })
-                        add(CustomAccessibilityAction(renameFolderActionLabel) {
-                            onRename()
-                            true
-                        })
-                        onCopyMove?.let { copyMove ->
-                            add(CustomAccessibilityAction(copyMoveFolderActionLabel) {
-                                copyMove()
-                                true
-                            })
-                        }
-                        add(CustomAccessibilityAction(customizeFolderActionLabel) {
-                            onCustomize()
-                            true
-                        })
-                        add(CustomAccessibilityAction(deleteFolderActionLabel) {
-                            onDelete()
-                            true
-                        })
-                    }
-                }
+                customActions = customActionsList
             }
             .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
+                onClick = handleFolderClick,
+                onLongClick = handleFolderLongClick
             ),
         shape = RoundedCornerShape(if (isGridView) 16.dp else 12.dp),
         colors = CardDefaults.cardColors(
@@ -183,12 +185,12 @@ fun FolderCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(if (isGridView) 14.dp else 12.dp),
+                    .padding(if (isGridView) 12.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isGridView) 10.dp else 12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(if (isGridView) 32.dp else 44.dp),
+                    modifier = Modifier.size(if (isGridView) 36.dp else 40.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!folder.iconEmoji.isNullOrBlank()) {
@@ -220,7 +222,6 @@ fun FolderCard(
                             text = folder.name,
                             style = if (isGridView) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            externalTrigger = folderInteractionTimestamp,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         if (folder.isPinned) {
@@ -254,134 +255,175 @@ fun FolderCard(
                             size = 26.dp
                         )
                     }
-                } else if (!isSelectionMode && showActionsMenu) {
+                } else if (showActionsMenu && !isSelectionMode) {
                     Box(
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(if (isGridView) 24.dp else 40.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val moreFolderOptionsLabel = stringResource(R.string.action_details)
+                        val folderActionsLabel = stringResource(R.string.action_details)
                         AppIconButton(
                             onClick = { showFolderMenu = true },
-                            tooltip = moreFolderOptionsLabel
+                            tooltip = folderActionsLabel,
+                            modifier = Modifier.size(if (isGridView) 24.dp else 32.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
-                                contentDescription = moreFolderOptionsLabel,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                contentDescription = folderActionsLabel,
+                                modifier = Modifier.size(if (isGridView) 18.dp else 20.dp)
                             )
                         }
-
                         AppDropdownMenu(
                             expanded = showFolderMenu,
                             onDismissRequest = { showFolderMenu = false }
                         ) {
-                        AppDropdownMenuItem(
-                            text = { Text(if (folder.isPinned) "Unpin Folder" else "Pin Folder") },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.PushPin,
-                                    contentDescription = null,
-                                    tint = if (folder.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = {
-                                showFolderMenu = false
-                                onTogglePin()
-                            }
-                        )
-                        AppDropdownMenuItem(
-                            text = { Text(if (folder.isExcludedFromRecents) "Include in Recents" else "Exclude from Recents") },
-                            leadingIcon = {
-                                Icon(
-                                    if (folder.isExcludedFromRecents) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                    contentDescription = null,
-                                    tint = if (folder.isExcludedFromRecents) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = {
-                                showFolderMenu = false
-                                onToggleExcludeRecents()
-                            }
-                        )
-                        AppDropdownMenuItem(
-                            text = { Text("Rename Folder") },
-                            leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null) },
-                            onClick = {
-                                showFolderMenu = false
-                                onRename()
-                            }
-                        )
-                        if (onCopyMove != null) {
                             AppDropdownMenuItem(
-                                text = { Text(stringResource(R.string.action_copy_move)) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
+                                text = { Text(if (folder.isPinned) "Unpin from Top" else "Pin to Top") },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.PushPin,
+                                        contentDescription = null,
+                                        tint = if (folder.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
                                 onClick = {
                                     showFolderMenu = false
-                                    onCopyMove()
+                                    handleTogglePin()
+                                }
+                            )
+                            AppDropdownMenuItem(
+                                text = { Text(if (folder.isExcludedFromRecents) "Show in Recent Notes" else "Hide from Recent Notes") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (folder.isExcludedFromRecents) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    showFolderMenu = false
+                                    handleToggleExcludeRecents()
+                                }
+                            )
+                            AppDropdownMenuItem(
+                                text = { Text("Rename Folder...") },
+                                leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null) },
+                                onClick = {
+                                    showFolderMenu = false
+                                    handleRename()
+                                }
+                            )
+                            if (handleCopyMove != null) {
+                                AppDropdownMenuItem(
+                                    text = { Text("Copy / Move...") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
+                                    onClick = {
+                                        showFolderMenu = false
+                                        handleCopyMove()
+                                    }
+                                )
+                            }
+                            AppDropdownMenuItem(
+                                text = { Text("Map to Cloud...") },
+                                leadingIcon = { Icon(Icons.Default.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = {
+                                    showFolderMenu = false
+                                    handleMapToCloud()
+                                }
+                            )
+                            AppDropdownMenuItem(
+                                text = { Text("Customize Icon & Color") },
+                                leadingIcon = { Icon(Icons.Default.ColorLens, contentDescription = null) },
+                                onClick = {
+                                    showFolderMenu = false
+                                    handleCustomize()
+                                }
+                            )
+                            AppDropdownMenuItem(
+                                text = { Text("Share / Export...") },
+                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                onClick = {
+                                    showFolderMenu = false
+                                    handleShare()
+                                }
+                            )
+                            AppMenuDefaults.InsetDivider()
+                            AppDropdownMenuItem(
+                                text = { Text("Delete Folder", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    showFolderMenu = false
+                                    handleDelete()
                                 }
                             )
                         }
-                        AppDropdownMenuItem(
-                            text = { Text("Map to Cloud...") },
-                            leadingIcon = { Icon(Icons.Default.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                            onClick = {
-                                showFolderMenu = false
-                                onMapToCloud()
-                            }
-                        )
-                        AppDropdownMenuItem(
-                            text = { Text("Customize Icon & Color") },
-                            leadingIcon = { Icon(Icons.Default.ColorLens, contentDescription = null) },
-                            onClick = {
-                                showFolderMenu = false
-                                onCustomize()
-                            }
-                        )
-                        AppDropdownMenuItem(
-                            text = { Text("Share / Export...") },
-                            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
-                            onClick = {
-                                showFolderMenu = false
-                                onShare()
-                            }
-                        )
-                        AppMenuDefaults.InsetDivider()
-                        AppDropdownMenuItem(
-                            text = { Text("Delete Folder", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                showFolderMenu = false
-                                onDelete()
-                            }
+                    }
+                } else if (!isSelectionMode && !isGridView) {
+                    Box(
+                        modifier = Modifier.size(40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                         )
                     }
+                } else {
+                    Spacer(modifier = Modifier.size(if (isGridView) 4.dp else 24.dp))
                 }
-            } else if (!isSelectionMode && !isGridView) {
-                Box(
-                    modifier = Modifier.size(40.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                }
-            } else {
-                Spacer(modifier = Modifier.size(if (isGridView) 4.dp else 24.dp))
             }
-        }
-        
-        if (isSelectionMode && isGridView) {
-            SelectionCheckboxBadge(
-                isSelected = isSelected,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp),
-                size = 26.dp
-            )
+            
+            if (isSelectionMode && isGridView) {
+                SelectionCheckboxBadge(
+                    isSelected = isSelected,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                    size = 26.dp
+                )
+            }
         }
     }
 }
+
+/**
+ * Backward-compatible parameterless callback overload for callers outside DocumentHubScreen.
+ */
+@Composable
+fun FolderCard(
+    folder: FolderItem,
+    isGridView: Boolean = true,
+    isSelected: Boolean = false,
+    isSelectionMode: Boolean = false,
+    showActionsMenu: Boolean = true,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+    onTogglePin: () -> Unit = {},
+    onToggleExcludeRecents: () -> Unit = {},
+    onRename: () -> Unit = {},
+    onCopyMove: (() -> Unit)? = null,
+    onMapToCloud: () -> Unit = {},
+    onCustomize: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    FolderCard(
+        folder = folder,
+        isGridView = isGridView,
+        isSelected = isSelected,
+        isSelectionMode = isSelectionMode,
+        showActionsMenu = showActionsMenu,
+        onFolderClick = { onClick() },
+        onFolderLongClick = { onLongClick() },
+        onTogglePin = { onTogglePin() },
+        onToggleExcludeRecents = { onToggleExcludeRecents() },
+        onRename = { onRename() },
+        onCopyMove = onCopyMove?.let { action -> { action() } },
+        onMapToCloud = { onMapToCloud() },
+        onCustomize = { onCustomize() },
+        onShare = { onShare() },
+        onDelete = { onDelete() },
+        modifier = modifier
+    )
 }

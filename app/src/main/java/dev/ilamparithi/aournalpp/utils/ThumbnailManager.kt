@@ -199,7 +199,7 @@ object ThumbnailManager : IThumbnailManager {
 
     internal fun cacheKeyFor(noteFile: File, lastModifiedMs: Long = 0L): String {
         val modTime = if (lastModifiedMs > 0L) lastModifiedMs else 0L
-        val path = try { noteFile.canonicalPath } catch (_: Exception) { noteFile.absolutePath }
+        val path = noteFile.absolutePath
         val fastLookupKey = "${path}_$modTime"
         return cacheKeyMap.getOrPut(fastLookupKey) {
             val pathHash = pathHashCache.getOrPut(path) {

@@ -461,11 +461,12 @@ fun FloatingDetailsPill(
                     color = MaterialTheme.colorScheme.outline
                 )
 
-                InteractiveMarqueeText(
+                Text(
                     text = note.fuzzyLastModified,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    externalTrigger = externalTrigger,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
             }

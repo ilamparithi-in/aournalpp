@@ -274,7 +274,8 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(isOnboardingCompleted) {
                             if (!isOnboardingCompleted) return@LaunchedEffect
                             lifecycleScope.launch(Dispatchers.IO) {
-                                delay(850.milliseconds)
+                                delay(2500.milliseconds)
+                                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                                 LinuxEnvironment(this@MainActivity).ensureDirectoryTree()
                                 val backupPrefs = BackupPreferences(this@MainActivity)
                                 if (backupPrefs.isCheckRemoteChangesOnLaunchEnabled &&

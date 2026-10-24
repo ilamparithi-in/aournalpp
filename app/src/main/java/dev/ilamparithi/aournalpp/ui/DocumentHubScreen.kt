@@ -624,6 +624,147 @@ fun DocumentHubScreen(
                             }
                         }
 
+                        // Stable Note action callbacks for ExpressiveNoteCard
+                        val handleNoteClick: (NoteDocument) -> Unit = remember(isSelectionMode, selectedNotePaths, isViewingTrash, hasPermission) {
+                            { note ->
+                                if (isSelectionMode) {
+                                    val updated = if (selectedNotePaths.contains(note.path)) selectedNotePaths.minus(note.path) else selectedNotePaths.plus(note.path)
+                                    viewModel.setSelectedNotePaths(updated)
+                                    viewModel.setLastSelectedNotePath(note.path)
+                                } else if (!isViewingTrash) {
+                                    if (!hasPermission) showPermissionDialog = true
+                                    else openNoteWithPrecedence(note)
+                                }
+                            }
+                        }
+
+                        val handleNoteLongClick: (NoteDocument) -> Unit = remember(isSelectionMode, selectedNotePaths, lastSelectedNotePath, displayNotes) {
+                            { note ->
+                                if (isSelectionMode && !selectedNotePaths.contains(note.path) && selectedNotePaths.isNotEmpty()) {
+                                    val lastPath = lastSelectedNotePath ?: selectedNotePaths.lastOrNull()
+                                    val currentList = displayNotes.map { it.path }
+                                    val lastIdx = currentList.indexOf(lastPath)
+                                    val currentIdx = currentList.indexOf(note.path)
+                                    if (lastIdx >= 0 && currentIdx >= 0) {
+                                        val start = minOf(lastIdx, currentIdx)
+                                        val end = maxOf(lastIdx, currentIdx)
+                                        val range = displayNotes.subList(start, end + 1).map { it.path }.toSet()
+                                        viewModel.setSelectedNotePaths(selectedNotePaths + range)
+                                    } else {
+                                        viewModel.setSelectedNotePaths(selectedNotePaths + note.path)
+                                    }
+                                } else {
+                                    viewModel.setSelectionMode(true)
+                                    viewModel.setSelectedNotePaths(selectedNotePaths + note.path)
+                                }
+                                viewModel.setLastSelectedNotePath(note.path)
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        }
+
+                        val handleOpenAsNote: (NoteDocument) -> Unit = remember { { note -> noteForActionDialog = note.file } }
+                        val handleTogglePinNote: (NoteDocument) -> Unit = remember { { note ->
+                            repository.togglePinNote(note.file.absolutePath)
+                            viewModel.loadContent()
+                        } }
+                        val handleShareExportNote: (NoteDocument) -> Unit = remember { { note -> shareExportNote = note } }
+                        val handleRenameNote: (NoteDocument) -> Unit = remember { { note -> noteToRename = note } }
+                        val handleDuplicateNote: (NoteDocument) -> Unit = remember { { note ->
+                            scope.launch {
+                                val result = repository.duplicateNote(note)
+                                if (result.isSuccess) {
+                                    val duplicated = result.getOrNull()
+                                    viewModel.loadContentNow()
+                                    showUndoSnackbar("Duplicated \"${note.title}\"") { duplicated?.delete() }
+                                }
+                            }
+                        } }
+                        val handleCopyMoveNote: (NoteDocument) -> Unit = remember { { note -> noteToCopyMove = note } }
+                        val handleDeleteNote: (NoteDocument) -> Unit = remember { { note -> noteToDelete = note } }
+                        val handleRestoreNote: (NoteDocument) -> Unit = remember { { note ->
+                            scope.launch {
+                                val res = repository.restoreFromTrash(note)
+                                if (res.isSuccess) {
+                                    viewModel.loadContentNow()
+                                    snackbarHostState.showSnackbar("Restored \"${note.title}\"")
+                                }
+                            }
+                        } }
+
+                        // Stable Folder action callbacks for FolderCard
+                        val handleFolderClick: (FolderItem) -> Unit = remember(isSelectionMode, selectedFolderPaths) {
+                            { folder ->
+                                if (isSelectionMode) {
+                                    val isSelected = selectedFolderPaths.contains(folder.file.absolutePath)
+                                    val newSelection = if (isSelected) selectedFolderPaths - folder.file.absolutePath else selectedFolderPaths + folder.file.absolutePath
+                                    viewModel.setSelectedFolderPaths(newSelection)
+                                } else {
+                                    viewModel.setCurrentDirectory(folder.file)
+                                }
+                            }
+                        }
+
+                        val handleFolderLongClick: (FolderItem) -> Unit = remember(isSelectionMode, selectedFolderPaths) {
+                            { folder ->
+                                val isSelected = selectedFolderPaths.contains(folder.file.absolutePath)
+                                if (!isSelectionMode) {
+                                    viewModel.setSelectionMode(true)
+                                    viewModel.setSelectedFolderPaths(selectedFolderPaths + folder.file.absolutePath)
+                                } else {
+                                    val newSelection = if (isSelected) selectedFolderPaths - folder.file.absolutePath else selectedFolderPaths + folder.file.absolutePath
+                                    viewModel.setSelectedFolderPaths(newSelection)
+                                }
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        }
+
+                        val handleTogglePinFolder: (FolderItem) -> Unit = remember { { folder ->
+                            val nowPinned = repository.togglePinFolder(folder)
+                            viewModel.loadContent()
+                            showUndoSnackbar(if (nowPinned) "Pinned \"${folder.name}\"" else "Unpinned \"${folder.name}\"") {
+                                repository.togglePinFolder(folder)
+                            }
+                        } }
+
+                        val handleToggleExcludeRecentsFolder: (FolderItem) -> Unit = remember { { folder ->
+                            val newExcluded = !folder.isExcludedFromRecents
+                            repository.setFolderExcludeFromRecents(folder.file, newExcluded)
+                            viewModel.loadContent()
+                            showUndoSnackbar(if (newExcluded) "Excluded \"${folder.name}\" from Recents" else "Included \"${folder.name}\" in Recents") {
+                                repository.setFolderExcludeFromRecents(folder.file, !newExcluded)
+                            }
+                        } }
+
+                        val handleRenameFolder: (FolderItem) -> Unit = remember { { folder -> folderToRename = folder } }
+                        val handleCopyMoveFolder: (FolderItem) -> Unit = remember { { folder -> folderToCopyMove = folder } }
+                        val handleMapToCloudFolder: (FolderItem) -> Unit = remember { { folder -> folderToMapToCloud = folder } }
+                        val handleCustomizeFolder: (FolderItem) -> Unit = remember { { folder -> folderToEdit = folder } }
+                        val handleShareFolder: (FolderItem) -> Unit = remember { { folder ->
+                            scope.launch {
+                                val notes = repository.getAllNotesInFolders(listOf(folder.file), showHidden = showHiddenFiles)
+                                if (notes.isEmpty()) {
+                                    snackbarHostState.showSnackbar("No notes found in \"${folder.name}\" to share")
+                                } else if (notes.size == 1) {
+                                    shareExportNote = notes.first()
+                                } else {
+                                    batchShareExportNotes = notes
+                                    showBatchShareExportDialog = true
+                                }
+                            }
+                        } }
+                        val handleDeleteFolder: (FolderItem) -> Unit = remember { { folder ->
+                            scope.launch {
+                                val res = repository.moveFolderToTrash(folder.file)
+                                viewModel.loadContentNow()
+                                if (res.isSuccess) {
+                                    val trashName = res.getOrNull()
+                                    showUndoSnackbar("Moved folder \"${folder.name}\" to Trash") {
+                                        trashName?.let { repository.restoreFolderFromTrash(it) }
+                                    }
+                                }
+                            }
+                        } }
+
                         LazyVerticalGrid(
                             state = pageGridState,
                             columns = if (isGridView) GridCells.Adaptive(minSize = 200.dp) else GridCells.Fixed(1),
@@ -650,7 +791,7 @@ fun DocumentHubScreen(
                         ) {
                             // Dynamic Recents Carousel
                             if (isPageRoot && !targetIsTrash && searchQuery.isBlank()) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "recents_carousel_section") {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "recents_carousel_section", contentType = "recents_carousel") {
                                     val reduceAnimations = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
                                     val springSizeSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(
                                         dampingRatio = 0.82f,
@@ -716,7 +857,7 @@ fun DocumentHubScreen(
 
                             // Folders Section
                             if (displayFolders.isNotEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "folders_header_section") {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "folders_header_section", contentType = "section_header") {
                                     Text(
                                         text = pluralStringResource(R.plurals.hub_section_folders_count, displayFolders.size, displayFolders.size),
                                         style = MaterialTheme.typography.titleSmall,
@@ -726,82 +867,34 @@ fun DocumentHubScreen(
                                     )
                                 }
 
-                                items(displayFolders, key = { it.file.absolutePath }) { folder ->
+                                items(
+                                    items = displayFolders,
+                                    key = { it.file.absolutePath },
+                                    contentType = { "folder_item" }
+                                ) { folder ->
                                     val isSelected = selectedFolderPaths.contains(folder.file.absolutePath)
                                     FolderCard(
                                         folder = folder,
                                         isGridView = isGridView,
                                         isSelectionMode = isSelectionMode,
                                         isSelected = isSelected,
-                                        onClick = {
-                                            if (isSelectionMode) {
-                                                val newSelection = if (isSelected) selectedFolderPaths - folder.file.absolutePath else selectedFolderPaths + folder.file.absolutePath
-                                                viewModel.setSelectedFolderPaths(newSelection)
-                                            } else {
-                                                viewModel.setCurrentDirectory(folder.file)
-                                            }
-                                        },
-                                        onLongClick = {
-                                            if (!isSelectionMode) {
-                                                viewModel.setSelectionMode(true)
-                                                viewModel.setSelectedFolderPaths(selectedFolderPaths + folder.file.absolutePath)
-                                            } else {
-                                                val newSelection = if (isSelected) selectedFolderPaths - folder.file.absolutePath else selectedFolderPaths + folder.file.absolutePath
-                                                viewModel.setSelectedFolderPaths(newSelection)
-                                            }
-                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        },
-                                        onTogglePin = {
-                                            val nowPinned = repository.togglePinFolder(folder)
-                                            viewModel.loadContent()
-                                            showUndoSnackbar(if (nowPinned) "Pinned \"${folder.name}\"" else "Unpinned \"${folder.name}\"") {
-                                                repository.togglePinFolder(folder)
-                                            }
-                                        },
-                                        onToggleExcludeRecents = {
-                                            val newExcluded = !folder.isExcludedFromRecents
-                                            repository.setFolderExcludeFromRecents(folder.file, newExcluded)
-                                            viewModel.loadContent()
-                                            showUndoSnackbar(if (newExcluded) "Excluded \"${folder.name}\" from Recents" else "Included \"${folder.name}\" in Recents") {
-                                                repository.setFolderExcludeFromRecents(folder.file, !newExcluded)
-                                            }
-                                        },
-                                        onRename = { folderToRename = folder },
-                                        onCopyMove = { folderToCopyMove = folder },
-                                        onMapToCloud = { folderToMapToCloud = folder },
-                                        onCustomize = { folderToEdit = folder },
-                                        onShare = {
-                                            scope.launch {
-                                                val notes = repository.getAllNotesInFolders(listOf(folder.file), showHidden = showHiddenFiles)
-                                                if (notes.isEmpty()) {
-                                                    snackbarHostState.showSnackbar("No notes found in \"${folder.name}\" to share")
-                                                } else if (notes.size == 1) {
-                                                    shareExportNote = notes.first()
-                                                } else {
-                                                    batchShareExportNotes = notes
-                                                    showBatchShareExportDialog = true
-                                                }
-                                            }
-                                        },
-                                        onDelete = {
-                                            scope.launch {
-                                                val res = repository.moveFolderToTrash(folder.file)
-                                                viewModel.loadContentNow()
-                                                if (res.isSuccess) {
-                                                    val trashName = res.getOrNull()
-                                                    showUndoSnackbar("Moved folder \"${folder.name}\" to Trash") {
-                                                        trashName?.let { repository.restoreFolderFromTrash(it) }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        onFolderClick = handleFolderClick,
+                                        onFolderLongClick = handleFolderLongClick,
+                                        onTogglePin = handleTogglePinFolder,
+                                        onToggleExcludeRecents = handleToggleExcludeRecentsFolder,
+                                        onRename = handleRenameFolder,
+                                        onCopyMove = handleCopyMoveFolder,
+                                        onMapToCloud = handleMapToCloudFolder,
+                                        onCustomize = handleCustomizeFolder,
+                                        onShare = handleShareFolder,
+                                        onDelete = handleDeleteFolder
                                     )
                                 }
                             }
 
                             // Notes Section Header
                             if (displayFolders.isNotEmpty() && !targetIsTrash) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "notes_header_section", contentType = "section_header") {
                                     Text(
                                         text = pluralStringResource(R.plurals.hub_section_notes_count, displayNotes.size, displayNotes.size),
                                         style = MaterialTheme.typography.titleSmall,
@@ -814,7 +907,11 @@ fun DocumentHubScreen(
 
                             // Note Cards
                             if (displayNotes.isNotEmpty()) {
-                                items(displayNotes, key = { it.path }) { note ->
+                                items(
+                                    items = displayNotes,
+                                    key = { it.path },
+                                    contentType = { "note_item" }
+                                ) { note ->
                                     val isSelected = selectedNotePaths.contains(note.path)
 
                                     ExpressiveNoteCard(
@@ -824,71 +921,20 @@ fun DocumentHubScreen(
                                         isSelectionMode = isSelectionMode,
                                         isTrashMode = isViewingTrash,
                                         pdfExportManager = pdfExportManager,
-                                        onClick = {
-                                            if (isSelectionMode) {
-                                                val updated = if (isSelected) selectedNotePaths.minus(note.path) else selectedNotePaths.plus(note.path)
-                                                viewModel.setSelectedNotePaths(updated)
-                                                viewModel.setLastSelectedNotePath(note.path)
-                                            } else if (!isViewingTrash) {
-                                                if (!hasPermission) showPermissionDialog = true
-                                                else openNoteWithPrecedence(note)
-                                            }
-                                        },
-                                        onLongClick = {
-                                            if (isSelectionMode && !isSelected && selectedNotePaths.isNotEmpty()) {
-                                                val lastPath = lastSelectedNotePath ?: selectedNotePaths.lastOrNull()
-                                                val currentList = displayNotes.map { it.path }
-                                                val lastIdx = currentList.indexOf(lastPath)
-                                                val currentIdx = currentList.indexOf(note.path)
-                                                if (lastIdx >= 0 && currentIdx >= 0) {
-                                                    val start = minOf(lastIdx, currentIdx)
-                                                    val end = maxOf(lastIdx, currentIdx)
-                                                    val range = displayNotes.subList(start, end + 1).map { it.path }.toSet()
-                                                    viewModel.setSelectedNotePaths(selectedNotePaths + range)
-                                                } else {
-                                                    viewModel.setSelectedNotePaths(selectedNotePaths + note.path)
-                                                }
-                                            } else {
-                                                viewModel.setSelectionMode(true)
-                                                viewModel.setSelectedNotePaths(selectedNotePaths + note.path)
-                                            }
-                                            viewModel.setLastSelectedNotePath(note.path)
-                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        },
-                                        onOpenAs = {
-                                            noteForActionDialog = note.file
-                                        },
-                                        onTogglePin = {
-                                            repository.togglePinNote(note.file.absolutePath)
-                                            viewModel.loadContent()
-                                        },
-                                        onShareExport = { shareExportNote = note },
-                                        onRename = { noteToRename = note },
-                                        onDuplicate = {
-                                            scope.launch {
-                                                val result = repository.duplicateNote(note)
-                                                if (result.isSuccess) {
-                                                    val duplicated = result.getOrNull()
-                                                    viewModel.loadContentNow()
-                                                    showUndoSnackbar("Duplicated \"${note.title}\"") { duplicated?.delete() }
-                                                }
-                                            }
-                                        },
-                                        onCopyMove = { noteToCopyMove = note },
-                                        onDelete = { noteToDelete = note },
-                                        onRestore = {
-                                            scope.launch {
-                                                val res = repository.restoreFromTrash(note)
-                                                if (res.isSuccess) {
-                                                    viewModel.loadContentNow()
-                                                    snackbarHostState.showSnackbar("Restored \"${note.title}\"")
-                                                }
-                                            }
-                                        }
+                                        onNoteClick = handleNoteClick,
+                                        onNoteLongClick = handleNoteLongClick,
+                                        onOpenAs = handleOpenAsNote,
+                                        onTogglePin = handleTogglePinNote,
+                                        onShareExport = handleShareExportNote,
+                                        onRename = handleRenameNote,
+                                        onDuplicate = handleDuplicateNote,
+                                        onCopyMove = handleCopyMoveNote,
+                                        onDelete = handleDeleteNote,
+                                        onRestore = handleRestoreNote
                                     )
                                 }
                             } else if (displayFolders.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "empty_state", contentType = "empty_state") {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()

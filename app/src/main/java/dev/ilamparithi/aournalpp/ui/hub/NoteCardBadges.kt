@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ilamparithi.aournalpp.R
 
+import androidx.compose.foundation.background
+
 /**
  * Pinned indicator badge for note and folder cards.
  */
@@ -31,20 +33,18 @@ fun PinnedBadge(
     iconSize: Dp = 15.dp,
     contentDescription: String = stringResource(R.string.action_pin_note)
 ) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shadowElevation = 3.dp,
-        modifier = modifier.size(size)
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Default.PushPin,
-                contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(iconSize)
-            )
-        }
+        Icon(
+            imageVector = Icons.Default.PushPin,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(iconSize)
+        )
     }
 }
 
@@ -65,26 +65,29 @@ fun SelectionCheckboxBadge(
         modifier
     }
 
-    Surface(
-        shape = CircleShape,
-        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+    val borderModifier = if (isSelected) {
+        Modifier
+    } else {
+        Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+    }
+
+    Box(
         modifier = clickableModifier
             .size(size)
-            .border(
-                width = if (isSelected) 0.dp else 1.5.dp,
-                color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.outline,
-                shape = CircleShape
-            )
+            .then(borderModifier)
+            .background(
+                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                CircleShape
+            ),
+        contentAlignment = Alignment.Center
     ) {
         if (isSelected) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = contentDescription,
-                    tint = Color.White,
-                    modifier = Modifier.padding((size * 0.18f).coerceAtLeast(3.dp))
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = contentDescription,
+                tint = Color.White,
+                modifier = Modifier.padding((size * 0.18f).coerceAtLeast(3.dp))
+            )
         }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toIntRect
 import dev.ilamparithi.aournalpp.model.NoteDocument
@@ -31,7 +32,7 @@ fun Modifier.notesGridDragSelect(
     awaitPointerEventScope {
         while (true) {
             val downEvent = awaitPointerEvent(PointerEventPass.Initial)
-            val down = downEvent.changes.firstOrNull { it.pressed } ?: continue
+            val down = downEvent.changes.firstOrNull { it.changedToDown() } ?: continue
             val downId = down.id
             val downPos = down.position
 
@@ -73,6 +74,16 @@ fun Modifier.notesGridDragSelect(
 
             if (dragCancelled == null) {
                 isLongPressed = true
+            }
+
+            if (!isLongPressed) {
+                // User is scrolling or moved past slop: wait until pointer is fully released
+                // so we don't spin in a busy-loop on every scroll frame!
+                do {
+                    val upEvent = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = upEvent.changes.firstOrNull { it.id == downId }
+                } while (change != null && change.pressed)
+                continue
             }
 
             if (isLongPressed) {

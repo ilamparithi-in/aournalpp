@@ -137,31 +137,41 @@ fun InteractiveMarqueeText(
         else -> Modifier
     }
 
-    Box(
-        modifier = modifier
-            .then(widthModifier)
-            .clipToBounds()
-            .onSizeChanged { size ->
-                if (containerWidthPx != size.width) {
-                    containerWidthPx = size.width
-                }
-            }
-            .pointerInput(text) {
-                // Stylus / Mouse Hover Detection (non-consuming; ignores touch-drag scroll gestures)
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        if (event.type == PointerEventType.Enter && event.changes.none { it.pressed }) {
-                            if (!isInteracted) {
+    if (!isInteracted) {
+        Text(
+            text = text,
+            style = style,
+            fontWeight = fontWeight,
+            color = color,
+            textAlign = textAlign,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+            modifier = modifier
+                .then(widthModifier)
+                .pointerInput(text) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            if (event.type == PointerEventType.Enter && event.changes.none { it.pressed }) {
                                 startMarqueeSequence()
                             }
                         }
                     }
                 }
-            },
-        contentAlignment = Alignment.CenterStart
-    ) {
-        if (isInteracted && (actualTextWidthPx > containerWidthPx)) {
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .then(widthModifier)
+                .clipToBounds()
+                .onSizeChanged { size ->
+                    if (containerWidthPx != size.width) {
+                        containerWidthPx = size.width
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
             Text(
                 text = text,
                 style = style,
@@ -181,17 +191,6 @@ fun InteractiveMarqueeText(
                         placeable.placeRelative(-animOffset.value.toInt(), 0)
                     }
                 }
-            )
-        } else {
-            Text(
-                text = text,
-                style = style,
-                fontWeight = fontWeight,
-                color = color,
-                textAlign = textAlign,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false
             )
         }
     }
