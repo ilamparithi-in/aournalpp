@@ -1,5 +1,7 @@
 package dev.ilamparithi.aournalpp.backup.model
 
+import java.util.UUID
+
 /**
  * Supported remote storage providers and protocols.
  * Ordered with dedicated services first (alphabetically), then standard protocols (alphabetically).
@@ -54,22 +56,123 @@ data class RemoteFileMetadata(
  */
 enum class BackupScope(val id: String, val displayName: String) {
     NOTES("notes", "Notes & Documents (~/Notes)"),
-    CONFIG("config", "Settings & Palettes (~/.config/xournalpp)")
+    CONFIG("config", "Settings & Palettes (~/.config/xournalpp)");
+
+    companion object {
+        fun fromId(id: String): BackupScope? {
+            return entries.firstOrNull { it.id.equals(id, ignoreCase = true) }
+        }
+    }
 }
 
 /**
- * Policy for resolving file collisions during cloud restore.
+ * Remote Deletion Policy: Governs what occurs on the remote cloud storage
+ * when a file is deleted locally on the Android device.
+ */
+enum class RemoteDeletionPolicy(val id: String, val displayName: String, val description: String) {
+    MOVE_TO_REMOTE_TRASH(
+        id = "move_to_remote_trash",
+        displayName = "Move to Remote Trash",
+        description = "Safely quarantine deleted remote files to cloud trash or .trash/ directory"
+    ),
+    DELETE_PERMANENTLY(
+        id = "delete_permanently",
+        displayName = "Delete Permanently",
+        description = "Immediately and irreversibly delete the file from the cloud server"
+    ),
+    DETACH_AND_KEEP_REMOTE(
+        id = "detach_and_keep_remote",
+        displayName = "Detach & Keep on Cloud",
+        description = "Clear local synchronization record and retain the file in cloud storage"
+    ),
+    ASK_USER(
+        id = "ask_user",
+        displayName = "Ask User Confirmation",
+        description = "Hold remote deletions and prompt for explicit confirmation before deleting"
+    );
+
+    companion object {
+        fun fromId(id: String): RemoteDeletionPolicy {
+            return entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: MOVE_TO_REMOTE_TRASH
+        }
+    }
+}
+
+/**
+ * Local Deletion Policy: Governs what occurs on the local Android tablet
+ * when a file is deleted on the cloud server.
+ */
+enum class LocalDeletionPolicy(val id: String, val displayName: String, val description: String) {
+    MOVE_TO_LOCAL_TRASH(
+        id = "move_to_local_trash",
+        displayName = "Move to Local Trash",
+        description = "Move local note to ~/Notes/.trash/ folder with 30-day retention"
+    ),
+    DELETE_LOCAL_PERMANENTLY(
+        id = "delete_local_permanently",
+        displayName = "Delete Permanently",
+        description = "Delete the local note immediately from tablet storage"
+    ),
+    KEEP_LOCAL_AND_DETACH(
+        id = "keep_local_and_detach",
+        displayName = "Keep Local & Detach",
+        description = "Retain the local file and clear the remote synchronization link"
+    ),
+    ASK_USER(
+        id = "ask_user",
+        displayName = "Ask User Confirmation",
+        description = "Hold local deletions and prompt for explicit confirmation before removing"
+    );
+
+    companion object {
+        fun fromId(id: String): LocalDeletionPolicy {
+            return entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: MOVE_TO_LOCAL_TRASH
+        }
+    }
+}
+
+/**
+ * Mass-Deletion Safeguards configuration (Circuit Breaker).
+ */
+data class MassDeletionSafeguards(
+    val maxDeletionCount: Int = 5,
+    val maxDeletionPercentage: Int = 25
+)
+
+/**
+ * 12-State Reconciliation Classification per Section 5.1 of Cloud Sync Specification.
+ */
+enum class ReconciliationClassification(val stateId: Int, val description: String) {
+    IN_SYNC(1, "Unchanged on both sides"),
+    CLEAN_LOCAL_MOD(2, "Modified locally, clean egress"),
+    CLEAN_REMOTE_MOD(3, "Modified remotely, clean ingress"),
+    LOCAL_DELETION(4, "Deleted locally, clean state"),
+    REMOTE_DELETION(5, "Deleted remotely, clean state"),
+    NEW_LOCAL_FILE(6, "New local file, upload"),
+    NEW_REMOTE_FILE(7, "New remote file, auto-pull"),
+    TRUE_CONFLICT(8, "Concurrent modification on both local and remote"),
+    DELETE_MOD_CONFLICT(9, "Deleted locally but modified remotely"),
+    MOD_DELETE_CONFLICT(10, "Modified locally but deleted remotely"),
+    DUAL_DELETION(11, "Deleted on both local and remote"),
+    INITIAL_COLLISION(12, "Pre-existing different files at same path on first sync");
+
+    val isConflict: Boolean
+        get() = this == TRUE_CONFLICT || this == DELETE_MOD_CONFLICT || this == MOD_DELETE_CONFLICT || this == INITIAL_COLLISION
+}
+
+/**
+ * Legacy conflict policy retained for backwards compatibility.
  */
 enum class ConflictResolutionPolicy(val id: String, val displayName: String, val description: String) {
     KEEP_NEWER(
         id = "keep_newer",
         displayName = "Keep Newer (Timestamp-based)",
-        description = "Overwrite only if the incoming file has a newer last-modified timestamp"
+        description = "Overwrite only if incoming file has a newer last-modified timestamp"
     ),
     OVERWRITE_LOCAL(
         id = "overwrite_local",
         displayName = "Overwrite Local",
-        description = "Always overwrite local files with the remote cloud versions"
+        description = "Always overwrite local files with remote cloud versions"
     ),
     SKIP_CONFLICTS(
         id = "skip_conflicts",
@@ -78,7 +181,7 @@ enum class ConflictResolutionPolicy(val id: String, val displayName: String, val
     ),
     ASK_USER(
         id = "ask_user",
-        displayName = "Ask User (Conflict Resolution)",
+        displayName = "Ask User (Interactive Resolution)",
         description = "Hold conflicting files and prompt user to choose versions"
     );
 
@@ -93,7 +196,7 @@ enum class ConflictResolutionPolicy(val id: String, val displayName: String, val
  * Custom mapping between a local folder and a remote directory.
  */
 data class CustomFolderMapping(
-    val id: String = java.util.UUID.randomUUID().toString(),
+    val id: String = UUID.randomUUID().toString(),
     val serviceId: String,
     val name: String = "",
     val localFolderPath: String,
@@ -105,7 +208,7 @@ data class CustomFolderMapping(
  * Item within a reusable mapping template set.
  */
 data class MappingTemplateItem(
-    val id: String = java.util.UUID.randomUUID().toString(),
+    val id: String = UUID.randomUUID().toString(),
     val name: String = "",
     val localFolderPath: String,
     val remoteFolderPath: String,
@@ -116,7 +219,7 @@ data class MappingTemplateItem(
  * Named reusable profile or template containing multiple folder mapping items.
  */
 data class MappingSet(
-    val id: String = java.util.UUID.randomUUID().toString(),
+    val id: String = UUID.randomUUID().toString(),
     val name: String,
     val description: String = "",
     val createdAtEpochMs: Long = System.currentTimeMillis(),
@@ -179,7 +282,7 @@ data class ServiceConfig(
     val authToken: String = "",
     val refreshToken: String = "",
     val tokenExpiryEpochMs: Long = 0L,
-    val accountIdentifier: String = "", // e.g. email or username for uniqueness checks
+    val accountIdentifier: String = "",
     val shareName: String = "",
     val domain: String = "",
     val remoteBasePath: String = "",
@@ -190,61 +293,67 @@ data class ServiceConfig(
     val hostKeyFingerprint: String = "",
     val lastSyncedAtEpochMs: Long = 0L,
     val lastSyncStatus: String? = null,
-    val customMappings: List<CustomFolderMapping> = emptyList()
+    val customMappings: List<CustomFolderMapping> = emptyList(),
+    val remoteDeletionPolicy: RemoteDeletionPolicy = RemoteDeletionPolicy.MOVE_TO_REMOTE_TRASH,
+    val localDeletionPolicy: LocalDeletionPolicy = LocalDeletionPolicy.MOVE_TO_LOCAL_TRASH,
+    val maxDeletionCount: Int = 5,
+    val maxDeletionPercentage: Int = 25
 ) {
     /**
-     * Generates a deterministic unique key identifying the account/endpoint.
-     * Prevents multiple configurations from targeting the exact same account on the same server.
+     * Generates a deterministic unique key identifying the account/endpoint (Section 2.1).
      */
-    fun getAccountKey(): String {
-        return when (providerType) {
-            StorageProviderType.GOOGLE_DRIVE -> {
-                val acc = accountIdentifier.ifBlank { username }.ifBlank { name }.trim().lowercase()
-                "gdrive::$acc"
-            }
-            StorageProviderType.NEXTCLOUD,
-            StorageProviderType.WEBDAV -> {
-                val cleanUrl = serverUrl.trim().trimEnd('/').lowercase()
-                val user = username.trim().lowercase()
-                "${providerType.id}::$cleanUrl::$user"
-            }
-            StorageProviderType.SFTP,
-            StorageProviderType.FTP -> {
-                val h = host.trim().lowercase()
-                val user = username.trim().lowercase()
-                "${providerType.id}::$h:$port::$user"
-            }
-            StorageProviderType.SMB3 -> {
-                val h = host.trim().lowercase()
-                val share = shareName.trim().lowercase()
-                val user = username.trim().lowercase()
-                "smb3::$h:$port/$share::$user"
-            }
+    fun getAccountKey(): String = when (providerType) {
+        StorageProviderType.GOOGLE_DRIVE -> {
+            val acc = accountIdentifier.ifBlank { username }.ifBlank { name }.trim().lowercase()
+            "gdrive::$acc"
+        }
+        StorageProviderType.NEXTCLOUD, StorageProviderType.WEBDAV -> {
+            val cleanUrl = serverUrl.trim().trimEnd('/').lowercase()
+            val user = username.trim().lowercase()
+            "${providerType.id}::$cleanUrl::$user"
+        }
+        StorageProviderType.SFTP, StorageProviderType.FTP -> {
+            val h = host.trim().lowercase()
+            val user = username.trim().lowercase()
+            "${providerType.id}::$h:$port::$user"
+        }
+        StorageProviderType.SMB3 -> {
+            val h = host.trim().lowercase()
+            val share = shareName.trim().lowercase()
+            val user = username.trim().lowercase()
+            "smb3::$h:$port/$share::$user"
         }
     }
 }
 
 /**
- * Summary result of a completed or partial backup operation.
+ * Summary result of a completed or partial sync operation.
  */
-data class BackupResult(
+data class SyncResult(
     val serviceId: String,
     val serviceName: String,
-    val totalFilesScanned: Int,
-    val filesUploaded: Int,
-    val filesSkipped: Int,
-    val filesFailed: Int,
-    val totalBytesTransferred: Long,
-    val durationMs: Long,
+    val totalFilesEvaluated: Int = 0,
+    val filesUploaded: Int = 0,
+    val filesDownloaded: Int = 0,
+    val filesDeletedLocally: Int = 0,
+    val filesDeletedRemotely: Int = 0,
+    val filesSkipped: Int = 0,
+    val filesFailed: Int = 0,
+    val totalBytesTransferred: Long = 0L,
+    val durationMs: Long = 0L,
     val errors: List<String> = emptyList(),
-    val detectedConflicts: List<FileConflictGroup> = emptyList()
+    val detectedConflicts: List<FileConflictGroup> = emptyList(),
+    val massDeletionHalted: Boolean = false,
+    val massDeletionPendingCount: Int = 0
 ) {
-    val isSuccess: Boolean get() = filesFailed == 0 && errors.isEmpty()
+    val isSuccess: Boolean get() = filesFailed == 0 && errors.isEmpty() && !massDeletionHalted
 }
 
 /**
- * Summary result of a cloud restore operation.
+ * Retained for backward-compatibility aliases where BackupResult / RestoreResult were used.
  */
+typealias BackupResult = SyncResult
+
 data class RestoreResult(
     val serviceId: String,
     val serviceName: String,
@@ -311,7 +420,7 @@ sealed class FileVersionSource {
 }
 
 /**
- * Representation of a specific version of a file (local or on a cloud service).
+ * Representation of a specific version of a file (local, remote, or tombstone/deletion).
  */
 data class FileVersionItem(
     val source: FileVersionSource,
@@ -323,20 +432,23 @@ data class FileVersionItem(
     val contentHash: String? = null,
     val remotePath: String? = null,
     val originApp: String? = null,
-    val originDevice: String? = null
+    val originDevice: String? = null,
+    val isDeleted: Boolean = false,
+    val tombstoneEpochMs: Long = 0L
 )
 
 /**
  * Group of conflicting versions for a specific relative file path.
  */
 data class FileConflictGroup(
-    val id: String = java.util.UUID.randomUUID().toString(),
+    val id: String = UUID.randomUUID().toString(),
     val relativePath: String,
     val localVersion: FileVersionItem?,
     val remoteVersions: List<FileVersionItem>,
     val description: String? = null,
     val localFilePath: String? = null,
-    val remoteFilePath: String? = null
+    val remoteFilePath: String? = null,
+    val classification: ReconciliationClassification = ReconciliationClassification.TRUE_CONFLICT
 ) {
     val allVersions: List<FileVersionItem>
         get() = listOfNotNull(localVersion) + remoteVersions
@@ -380,4 +492,3 @@ data class ConflictResolutionReport(
 ) {
     val isSuccess: Boolean get() = errors.isEmpty()
 }
-

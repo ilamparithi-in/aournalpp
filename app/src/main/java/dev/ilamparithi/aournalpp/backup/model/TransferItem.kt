@@ -1,22 +1,30 @@
 package dev.ilamparithi.aournalpp.backup.model
 
-enum class TransferDirection {
-    UPLOAD,
-    DOWNLOAD
+enum class TransferDirection(val displayName: String) {
+    UPLOAD("Upload"),
+    DOWNLOAD("Download"),
+    DELETE_REMOTE("Remote Delete"),
+    DELETE_LOCAL("Local Delete"),
+    TRASH_REMOTE("Move to Remote Trash"),
+    TRASH_LOCAL("Move to Local Trash");
+
+    val isDeletion: Boolean
+        get() = this == DELETE_REMOTE || this == DELETE_LOCAL || this == TRASH_REMOTE || this == TRASH_LOCAL
 }
 
-enum class TransferStatus {
-    QUEUED,
-    IN_PROGRESS,
-    PAUSED,
-    COMPLETED,
-    FAILED,
-    SKIPPED,
-    CANCELLED
+enum class TransferStatus(val displayName: String) {
+    QUEUED("Queued"),
+    IN_PROGRESS("In Progress"),
+    PAUSED("Paused"),
+    COMPLETED("Completed"),
+    FAILED("Failed"),
+    SKIPPED("Skipped"),
+    CANCELLED("Cancelled"),
+    PENDING_APPROVAL("Pending Approval")
 }
 
 /**
- * Representation of a file currently in the transfer pipeline.
+ * Representation of a file or deletion operation currently in the transfer pipeline.
  */
 data class TransferItem(
     val id: String,

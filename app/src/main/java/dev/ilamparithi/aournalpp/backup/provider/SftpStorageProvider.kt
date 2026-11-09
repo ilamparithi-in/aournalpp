@@ -264,6 +264,15 @@ class SftpStorageProvider(
         }
     }
 
+    override suspend fun renameOrMove(srcPath: String, destPath: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val sftp = getOrConnectSftp()
+            val targetSrc = resolveRemotePath(srcPath)
+            val targetDest = resolveRemotePath(destPath)
+            sftp.rename(targetSrc, targetDest)
+        }
+    }
+
     override suspend fun disconnect() = withContext(Dispatchers.IO) {
         disconnectInternal()
     }

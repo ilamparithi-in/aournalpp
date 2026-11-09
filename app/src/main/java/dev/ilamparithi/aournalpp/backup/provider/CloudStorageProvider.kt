@@ -56,6 +56,24 @@ interface CloudStorageProvider {
     suspend fun deleteFile(remotePath: String): Result<Unit>
 
     /**
+     * Moves a remote file to trash or quarantine folder.
+     */
+    suspend fun moveToTrash(remotePath: String): Result<Unit> {
+        val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val fileName = File(remotePath).name
+        val trashPath = ".trash/$timestamp/$fileName"
+        createDirectory(".trash/$timestamp")
+        return renameOrMove(remotePath, trashPath)
+    }
+
+    /**
+     * Renames or relocates a file or directory on the remote storage.
+     */
+    suspend fun renameOrMove(srcPath: String, destPath: String): Result<Unit> {
+        return Result.failure(UnsupportedOperationException("Remote rename/move not implemented for $providerType"))
+    }
+
+    /**
      * Peeks at the initial byte slice (e.g. 2 KB) of a remote file to extract
      * origin application and device fingerprint metadata without downloading the full file.
      * Returns Pair(originApp, originDevice), or (null, null) if peeking is unsupported or fails.

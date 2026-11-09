@@ -262,4 +262,58 @@ class ConfigDiffSyncTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun testConfigConflictUsesDiffOverRawSha() {
+        val tempDir = Files.createTempDirectory("config_diff_sha_vs_diff").toFile()
+        try {
+            val localSettings = File(tempDir, "settings.xml").apply {
+                writeText(
+                    """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <settings>
+                        <property name="showSidebar" value="true"/>
+                        <property name="zoom" value="100"/>
+                    </settings>
+                    """.trimIndent()
+                )
+            }
+
+            val remoteSettings = File(tempDir, "settings_remote.xml").apply {
+                // Different indentation and trailing spaces -> different raw SHA-256
+                writeText(
+                    """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                      <settings>
+                          <property name="showSidebar" value="true"/>  
+                          <property name="zoom" value="100"/> 
+                      </settings>
+                    """.trimIndent()
+                )
+            }
+
+            // Raw hashes MUST differ
+            val localSha = dev.ilamparithi.aournalpp.backup.scanner.BackupScanner.calculateSha256(localSettings)
+            val remoteSha = dev.ilamparithi.aournalpp.backup.scanner.BackupScanner.calculateSha256(remoteSettings)
+            assertTrue(localSha != remoteSha)
+
+            // But semantic diff MUST report NO changes (false conflict suppressed!)
+            assertFalse(BackupEngine.hasContentChanges(localSettings, remoteSettings))
+
+            // Introduce genuine change
+            remoteSettings.writeText(
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <settings>
+                    <property name="showSidebar" value="false"/>
+                    <property name="zoom" value="100"/>
+                </settings>
+                """.trimIndent()
+            )
+            // Now semantic diff MUST detect the change
+            assertTrue(BackupEngine.hasContentChanges(localSettings, remoteSettings))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

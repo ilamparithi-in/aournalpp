@@ -58,6 +58,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -210,7 +211,8 @@ enum class CloudSubpage {
     OVERVIEW,
     TRANSFER_QUEUE,
     MAPPING_SETS,
-    CONFLICT_RESOLUTION
+    CONFLICT_RESOLUTION,
+    SETTINGS
 }
 
 @Suppress("FunctionName")
@@ -255,6 +257,10 @@ fun CloudScreen(
         hasNotificationPermission = granted
     }
 
+    var isBatteryOptimizationsIgnored by remember {
+        mutableStateOf(dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context))
+    }
+
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -262,6 +268,7 @@ fun CloudScreen(
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                     hasNotificationPermission = dev.ilamparithi.aournalpp.ui.onboarding.checkNotificationPermissionGranted(context)
                 }
+                isBatteryOptimizationsIgnored = dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -289,6 +296,14 @@ fun CloudScreen(
         }
     }
     var selectedConflictPolicy by remember { mutableStateOf(backupPrefs.defaultConflictPolicy) }
+    var selectedRemotePolicy by remember { mutableStateOf(backupPrefs.defaultRemoteDeletionPolicy) }
+    var selectedLocalPolicy by remember { mutableStateOf(backupPrefs.defaultLocalDeletionPolicy) }
+    var maxDeletionCount by remember { mutableIntStateOf(backupPrefs.defaultMaxDeletionCount) }
+    var maxDeletionPercentage by remember { mutableIntStateOf(backupPrefs.defaultMaxDeletionPercentage) }
+
+    var showMassDeletionDialog by remember { mutableStateOf(false) }
+    var massDeletionCandidateItems by remember { mutableStateOf<List<dev.ilamparithi.aournalpp.backup.engine.ReconciliationPlanItem>>(emptyList()) }
+    var massDeletionServiceName by remember { mutableStateOf("") }
 
     var showServiceDialog by remember { mutableStateOf(false) }
     var editingService by remember { mutableStateOf<ServiceConfig?>(null) }
@@ -358,6 +373,87 @@ fun CloudScreen(
         label = "CloudSubpageTransition"
     ) { subpage ->
         when (subpage) {
+            CloudSubpage.SETTINGS -> {
+                val currentDeviceName = dev.ilamparithi.aournalpp.backup.model.DeviceIdentity.getEffectiveDeviceName(context)
+                val currentDeviceId = dev.ilamparithi.aournalpp.backup.model.DeviceIdentity.getDeviceId(context)
+                CloudSettingsSubpage(
+                    onNavigateBack = { currentSubpage = CloudSubpage.OVERVIEW },
+                    selectedRemotePolicy = selectedRemotePolicy,
+                    onRemotePolicySelected = { policy ->
+                        selectedRemotePolicy = policy
+                        backupPrefs.defaultRemoteDeletionPolicy = policy
+                    },
+                    selectedLocalPolicy = selectedLocalPolicy,
+                    onLocalPolicySelected = { policy ->
+                        selectedLocalPolicy = policy
+                        backupPrefs.defaultLocalDeletionPolicy = policy
+                    },
+                    maxDeletionCount = maxDeletionCount,
+                    onMaxDeletionCountChange = { count ->
+                        maxDeletionCount = count
+                        backupPrefs.defaultMaxDeletionCount = count
+                    },
+                    maxDeletionPercentage = maxDeletionPercentage,
+                    onMaxDeletionPercentageChange = { pct ->
+                        maxDeletionPercentage = pct
+                        backupPrefs.defaultMaxDeletionPercentage = pct
+                    },
+                    isAutoBackupOnExit = isAutoBackupOnExit,
+                    onAutoBackupOnExitChange = { updated ->
+                        isAutoBackupOnExit = updated
+                        backupPrefs.isAutoBackupOnExitEnabled = updated
+                    },
+                    isCheckRemoteOnLaunch = isCheckRemoteOnLaunch,
+                    onCheckRemoteOnLaunchChange = { updated ->
+                        isCheckRemoteOnLaunch = updated
+                        backupPrefs.isCheckRemoteChangesOnLaunchEnabled = updated
+                    },
+                    periodicIntervalMinutes = periodicIntervalMinutes,
+                    onPeriodicIntervalChange = { updated ->
+                        periodicIntervalMinutes = updated
+                        backupPrefs.periodicSyncIntervalMinutes = updated
+                        dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.updateSchedules(context)
+                    },
+                    isDailyScheduledSync = isDailyScheduledSync,
+                    onDailyScheduledSyncChange = { updated ->
+                        isDailyScheduledSync = updated
+                        backupPrefs.isDailyScheduledSyncEnabled = updated
+                        dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.updateSchedules(context)
+                    },
+                    dailyHour = dailyHour,
+                    dailyMinute = dailyMinute,
+                    onTimePickerClick = { showTimePickerDialog = true },
+                    isWifiOnly = isWifiOnly,
+                    onWifiOnlyChange = { updated ->
+                        isWifiOnly = updated
+                        backupPrefs.isWifiOnlyEnabled = updated
+                        dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.updateSchedules(context)
+                    },
+                    concurrency = concurrencyWorkers,
+                    onConcurrencyChange = { updated ->
+                        concurrencyWorkers = updated
+                        backupPrefs.concurrencyWorkers = updated
+                        FileTransferQueueManager.setConcurrencyWorkers(updated)
+                    },
+                    isBatteryOptimizationsIgnored = isBatteryOptimizationsIgnored,
+                    onRequestIgnoreBatteryOptimization = {
+                        dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.requestIgnoreBatteryOptimization(context)
+                    },
+                    onOpenDontKillMyApp = {
+                        dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.openDontKillMyApp(context)
+                    },
+                    exclusionFilter = exclusionFilter,
+                    onFilterUpdated = { updated ->
+                        vault.saveExclusionFilter(updated)
+                        backupPrefs.isSyncTrashEnabled = updated.syncTrash
+                        refreshState()
+                    },
+                    onConfigureFilters = { showExclusionDialog = true },
+                    deviceName = currentDeviceName,
+                    deviceId = currentDeviceId,
+                    onRenameDevice = { showDeviceRenameDialog = true }
+                )
+            }
             CloudSubpage.MAPPING_SETS -> {
                 MappingSetsSubpage(
                     services = services,
@@ -659,6 +755,17 @@ fun CloudScreen(
                                 )
                             }
                         }
+
+                        // 5. Cloud Settings
+                        AppIconButton(
+                            onClick = { currentSubpage = CloudSubpage.SETTINGS },
+                            tooltip = "Cloud Sync Settings"
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Cloud Sync Settings"
+                            )
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface
@@ -777,11 +884,78 @@ fun CloudScreen(
                 }
             }
 
-            item {
-                DeviceIdentityCard(
-                    context = context,
-                    onShowRenameDialog = { showDeviceRenameDialog = true }
-                )
+            val nonPendingServicesForBattery = services.filter { it.id !in pendingDeletedServiceIds }
+            if (!isBatteryOptimizationsIgnored && nonPendingServicesForBattery.any { it.isEnabled }) {
+                item {
+                    ElevatedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.9f)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ReportProblem,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Unrestricted Battery Required",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Text(
+                                        text = "Android power saver blocks background sync while the screen is off or in background. Set battery to 'Unrestricted' for reliable backups.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.requestIgnoreBatteryOptimization(context)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        "Unrestrict",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.openDontKillMyApp(context)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                ) {
+                                    Text(
+                                        text = "OEM setup guide (dontkillmyapp.com) ↗",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             item {
@@ -817,67 +991,42 @@ fun CloudScreen(
             }
 
             item {
-                ConflictPolicyCard(
-                    selectedPolicy = selectedConflictPolicy,
-                    onPolicySelected = { policy ->
-                        selectedConflictPolicy = policy
-                        backupPrefs.defaultConflictPolicy = policy
+                OutlinedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { currentSubpage = CloudSubpage.SETTINGS },
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Safeguards, Automation & Exclusions",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Deletion policies, mass-deletion limits, and sync rules",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                )
-            }
-
-            item {
-                ExclusionFiltersCard(
-                    filter = exclusionFilter,
-                    onFilterUpdated = { updated ->
-                        vault.saveExclusionFilter(updated)
-                        backupPrefs.isSyncTrashEnabled = updated.syncTrash
-                        refreshState()
-                    },
-                    onConfigure = { showExclusionDialog = true }
-                )
-            }
-
-            item {
-                AutomationCard(
-                    isAutoBackupOnExit = isAutoBackupOnExit,
-                    onAutoBackupOnExitChange = { updated ->
-                        isAutoBackupOnExit = updated
-                        backupPrefs.isAutoBackupOnExitEnabled = updated
-                    },
-                    isCheckRemoteOnLaunch = isCheckRemoteOnLaunch,
-                    onCheckRemoteOnLaunchChange = { updated ->
-                        isCheckRemoteOnLaunch = updated
-                        backupPrefs.isCheckRemoteChangesOnLaunchEnabled = updated
-                    },
-                    periodicIntervalMinutes = periodicIntervalMinutes,
-                    onPeriodicIntervalChange = { updated ->
-                        periodicIntervalMinutes = updated
-                        backupPrefs.periodicSyncIntervalMinutes = updated
-                        BackupScheduler.updateSchedules(context)
-                    },
-                    isDailyScheduledSync = isDailyScheduledSync,
-                    onDailyScheduledSyncChange = { updated ->
-                        isDailyScheduledSync = updated
-                        backupPrefs.isDailyScheduledSyncEnabled = updated
-                        BackupScheduler.updateSchedules(context)
-                    },
-                    dailyHour = dailyHour,
-                    dailyMinute = dailyMinute,
-                    onTimePickerClick = { showTimePickerDialog = true },
-                    isWifiOnly = isWifiOnly,
-                    onWifiOnlyChange = { updated ->
-                        isWifiOnly = updated
-                        backupPrefs.isWifiOnlyEnabled = updated
-                        BackupScheduler.updateSchedules(context)
-                    },
-                    concurrency = concurrencyWorkers,
-                    onConcurrencyChange = { updated ->
-                        concurrencyWorkers = updated
-                        backupPrefs.concurrencyWorkers = updated
-                        FileTransferQueueManager.setConcurrencyWorkers(updated)
-                    }
-                )
+                }
             }
 
             item {

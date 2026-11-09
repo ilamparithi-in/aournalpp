@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HourglassEmpty
@@ -557,10 +558,12 @@ private fun QueueItemCard(
                 val icon = when (item.direction) {
                     TransferDirection.UPLOAD -> Icons.Default.CloudUpload
                     TransferDirection.DOWNLOAD -> Icons.Default.CloudDownload
+                    TransferDirection.DELETE_REMOTE, TransferDirection.DELETE_LOCAL -> Icons.Default.Delete
+                    TransferDirection.TRASH_REMOTE, TransferDirection.TRASH_LOCAL -> Icons.Default.DeleteSweep
                 }
                 val iconTint = when (item.status) {
                     TransferStatus.IN_PROGRESS -> MaterialTheme.colorScheme.primary
-                    TransferStatus.PAUSED -> MaterialTheme.colorScheme.tertiary
+                    TransferStatus.PAUSED, TransferStatus.PENDING_APPROVAL -> MaterialTheme.colorScheme.tertiary
                     TransferStatus.COMPLETED -> Color(0xFF2E7D32)
                     TransferStatus.FAILED -> MaterialTheme.colorScheme.error
                     TransferStatus.QUEUED, TransferStatus.SKIPPED, TransferStatus.CANCELLED -> MaterialTheme.colorScheme.outline
@@ -750,6 +753,13 @@ private fun QueueItemCard(
                             text = stringResource(R.string.action_skip),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                    TransferStatus.PENDING_APPROVAL -> {
+                        Text(
+                            text = "Awaiting Approval",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 }

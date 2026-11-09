@@ -83,6 +83,16 @@ class ConflictPersistenceManager internal constructor(storageDir: File) {
     }
 
     @Synchronized
+    fun updateConflictsForService(serviceId: String, currentServiceConflicts: List<FileConflictGroup>) {
+        val otherServiceConflicts = _unresolvedConflicts.value.filterNot { group ->
+            group.remoteVersions.any { (it.source as? FileVersionSource.REMOTE)?.serviceId == serviceId }
+        }
+        val updated = otherServiceConflicts + currentServiceConflicts
+        _unresolvedConflicts.value = updated
+        saveToDisk(updated)
+    }
+
+    @Synchronized
     fun clearConflicts() {
         _unresolvedConflicts.value = emptyList()
         try {
@@ -140,6 +150,7 @@ class ConflictPersistenceManager internal constructor(storageDir: File) {
             group.description?.let { put("description", it) }
             group.localFilePath?.let { put("localFilePath", it) }
             group.remoteFilePath?.let { put("remoteFilePath", it) }
+            put("classification", group.classification.name)
         }
     }
 
@@ -150,6 +161,8 @@ class ConflictPersistenceManager internal constructor(storageDir: File) {
             put("localFilePath", item.localFilePath)
             put("sizeBytes", item.sizeBytes)
             put("lastModifiedEpochMs", item.lastModifiedEpochMs)
+            put("isDeleted", item.isDeleted)
+            put("tombstoneEpochMs", item.tombstoneEpochMs)
             item.contentHash?.let { put("contentHash", it) }
             item.remotePath?.let { put("remotePath", it) }
             item.originApp?.let { put("originApp", it) }
@@ -187,6 +200,13 @@ class ConflictPersistenceManager internal constructor(storageDir: File) {
             }
         }
 
+        val classificationName = obj.optString("classification", dev.ilamparithi.aournalpp.backup.model.ReconciliationClassification.TRUE_CONFLICT.name)
+        val classification = try {
+            dev.ilamparithi.aournalpp.backup.model.ReconciliationClassification.valueOf(classificationName)
+        } catch (_: Exception) {
+            dev.ilamparithi.aournalpp.backup.model.ReconciliationClassification.TRUE_CONFLICT
+        }
+
         return FileConflictGroup(
             id = id,
             relativePath = relativePath,
@@ -194,7 +214,8 @@ class ConflictPersistenceManager internal constructor(storageDir: File) {
             remoteVersions = remoteVersions,
             description = obj.optString("description").takeIf { it.isNotEmpty() },
             localFilePath = obj.optString("localFilePath").takeIf { it.isNotEmpty() },
-            remoteFilePath = obj.optString("remoteFilePath").takeIf { it.isNotEmpty() }
+            remoteFilePath = obj.optString("remoteFilePath").takeIf { it.isNotEmpty() },
+            classification = classification
         )
     }
 
@@ -208,6 +229,8 @@ class ConflictPersistenceManager internal constructor(storageDir: File) {
         val remotePath = obj.optString("remotePath").takeIf { it.isNotEmpty() }
         val originApp = obj.optString("originApp").takeIf { it.isNotEmpty() }
         val originDevice = obj.optString("originDevice").takeIf { it.isNotEmpty() }
+        val isDeleted = obj.optBoolean("isDeleted", false)
+        val tombstoneEpochMs = obj.optLong("tombstoneEpochMs", 0L)
 
         val sourceType = obj.optString("sourceType", "LOCAL")
         val source = if (sourceType == "REMOTE") {
@@ -232,7 +255,9 @@ class ConflictPersistenceManager internal constructor(storageDir: File) {
             contentHash = contentHash,
             remotePath = remotePath,
             originApp = originApp,
-            originDevice = originDevice
+            originDevice = originDevice,
+            isDeleted = isDeleted,
+            tombstoneEpochMs = tombstoneEpochMs
         )
     }
 }

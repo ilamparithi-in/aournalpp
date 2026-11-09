@@ -714,6 +714,20 @@ private fun ConflictVersionRow(
                     }
                 }
 
+                if (version.isDeleted) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = "Deleted",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
                 // Origin Badge (Device or App Fingerprint)
                 val originLabel = version.originDevice?.takeIf { it.isNotBlank() } ?: version.originApp
                 if (!originLabel.isNullOrBlank() && !isLocal) {
@@ -784,10 +798,15 @@ private fun ConflictVersionRow(
 
             Spacer(modifier = Modifier.height(2.dp))
 
+            val detailText = if (version.isDeleted) {
+                if (version.sizeBytes > 0L) "Deleted (was $formattedSize) • $formattedDate" else "Deleted • $formattedDate"
+            } else {
+                "$formattedDate • $formattedSize"
+            }
             Text(
-                text = "$formattedDate • $formattedSize",
+                text = detailText,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (version.isDeleted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

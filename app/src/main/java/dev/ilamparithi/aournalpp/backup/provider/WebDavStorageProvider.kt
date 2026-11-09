@@ -312,6 +312,26 @@ class WebDavStorageProvider(
         }
     }
 
+    override suspend fun renameOrMove(srcPath: String, destPath: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val srcUrl = resolveUrl(srcPath)
+            val destUrl = resolveUrl(destPath)
+            val request = addAuth(
+                Request.Builder()
+                    .url(srcUrl)
+                    .method("MOVE", null)
+                    .header("Destination", destUrl)
+                    .header("Overwrite", "T")
+            ).build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful && response.code != 201 && response.code != 204) {
+                    error("Move failed with HTTP ${response.code}: ${response.message}")
+                }
+            }
+        }
+    }
+
     override suspend fun peekFileFingerprint(remotePath: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
         if (!remotePath.endsWith(".xopp", ignoreCase = true)) return@withContext null to null
         try {

@@ -99,11 +99,18 @@ class BackupWorker(
         var workerCollectorJob: Job? = null
 
         try {
-            val foregroundInfo = getForegroundInfo()
-            try {
-                setForeground(foregroundInfo)
-            } catch (e: Exception) {
-                Log.w(TAG, "Unable to run as foreground service, continuing as regular worker", e)
+            val isForeground = dev.ilamparithi.aournalpp.util.AppForegroundTracker.isAppInForeground
+            if (isForeground) {
+                try {
+                    val foregroundInfo = getForegroundInfo()
+                    setForeground(foregroundInfo)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Unable to run as foreground service, continuing as regular worker", e)
+                }
+            } else {
+                Log.d(TAG, "App in background; running as regular worker without foreground service promotion")
+                val initialNotification = buildNotification(appContext.getString(R.string.notification_sync_preparing), 0, 0, true)
+                notificationManager.notify(NOTIFICATION_ID, initialNotification)
             }
 
             // Launch collector for individual per-worker byte-transfer progress notifications
@@ -219,6 +226,19 @@ class BackupWorker(
                 notificationManager.notify(CONFLICT_NOTIFICATION_ID, conflictNotification)
             } else {
                 notificationManager.cancel(CONFLICT_NOTIFICATION_ID)
+            }
+
+            val massDeletionResult = results.firstOrNull { it.massDeletionHalted }
+            if (massDeletionResult != null) {
+                val massDelNotification = NotificationCompat.Builder(appContext, CONFLICT_CHANNEL_ID)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle("Mass Deletion Paused")
+                    .setContentText("Mass deletion paused: ${massDeletionResult.massDeletionPendingCount} files on ${massDeletionResult.serviceName}. Tap to review.")
+                    .setContentIntent(createOpenConflictsPendingIntent())
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .build()
+                notificationManager.notify(CONFLICT_NOTIFICATION_ID + 1, massDelNotification)
             }
 
             // 2. Completion notifications

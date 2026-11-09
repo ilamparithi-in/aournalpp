@@ -3,10 +3,13 @@ package dev.ilamparithi.aournalpp.backup.worker
 import android.content.Context
 import android.content.SharedPreferences
 import dev.ilamparithi.aournalpp.backup.model.ConflictResolutionPolicy
+import dev.ilamparithi.aournalpp.backup.model.LocalDeletionPolicy
+import dev.ilamparithi.aournalpp.backup.model.RemoteDeletionPolicy
 import dev.ilamparithi.aournalpp.backup.queue.FileTransferQueueManager
 
 /**
- * Storage and configuration for background automation preferences and sync constraints.
+ * Storage and configuration for background automation preferences, sync constraints,
+ * and default deletion policies.
  */
 class BackupPreferences(context: Context) {
 
@@ -22,6 +25,10 @@ class BackupPreferences(context: Context) {
         private const val KEY_CONCURRENCY_WORKERS = "concurrency_workers"
         private const val KEY_CONFLICT_POLICY = "conflict_policy"
         private const val KEY_SYNC_TRASH = "sync_trash"
+        private const val KEY_REMOTE_DELETION_POLICY = "remote_deletion_policy"
+        private const val KEY_LOCAL_DELETION_POLICY = "local_deletion_policy"
+        private const val KEY_MAX_DELETION_COUNT = "max_deletion_count"
+        private const val KEY_MAX_DELETION_PERCENTAGE = "max_deletion_percentage"
     }
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -68,7 +75,7 @@ class BackupPreferences(context: Context) {
 
     var defaultConflictPolicy: ConflictResolutionPolicy
         get() {
-            val id = prefs.getString(KEY_CONFLICT_POLICY, ConflictResolutionPolicy.KEEP_NEWER.id) ?: ConflictResolutionPolicy.KEEP_NEWER.id
+            val id = prefs.getString(KEY_CONFLICT_POLICY, ConflictResolutionPolicy.ASK_USER.id) ?: ConflictResolutionPolicy.ASK_USER.id
             return ConflictResolutionPolicy.fromId(id)
         }
         set(value) = prefs.edit().putString(KEY_CONFLICT_POLICY, value.id).apply()
@@ -76,4 +83,28 @@ class BackupPreferences(context: Context) {
     var isSyncTrashEnabled: Boolean
         get() = prefs.getBoolean(KEY_SYNC_TRASH, false)
         set(value) = prefs.edit().putBoolean(KEY_SYNC_TRASH, value).apply()
+
+    var defaultRemoteDeletionPolicy: RemoteDeletionPolicy
+        get() {
+            val id = prefs.getString(KEY_REMOTE_DELETION_POLICY, RemoteDeletionPolicy.MOVE_TO_REMOTE_TRASH.id)
+                ?: RemoteDeletionPolicy.MOVE_TO_REMOTE_TRASH.id
+            return RemoteDeletionPolicy.fromId(id)
+        }
+        set(value) = prefs.edit().putString(KEY_REMOTE_DELETION_POLICY, value.id).apply()
+
+    var defaultLocalDeletionPolicy: LocalDeletionPolicy
+        get() {
+            val id = prefs.getString(KEY_LOCAL_DELETION_POLICY, LocalDeletionPolicy.MOVE_TO_LOCAL_TRASH.id)
+                ?: LocalDeletionPolicy.MOVE_TO_LOCAL_TRASH.id
+            return LocalDeletionPolicy.fromId(id)
+        }
+        set(value) = prefs.edit().putString(KEY_LOCAL_DELETION_POLICY, value.id).apply()
+
+    var defaultMaxDeletionCount: Int
+        get() = prefs.getInt(KEY_MAX_DELETION_COUNT, 5)
+        set(value) = prefs.edit().putInt(KEY_MAX_DELETION_COUNT, value).apply()
+
+    var defaultMaxDeletionPercentage: Int
+        get() = prefs.getInt(KEY_MAX_DELETION_PERCENTAGE, 25)
+        set(value) = prefs.edit().putInt(KEY_MAX_DELETION_PERCENTAGE, value).apply()
 }

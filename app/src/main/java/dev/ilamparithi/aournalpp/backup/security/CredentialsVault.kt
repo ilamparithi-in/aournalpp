@@ -9,6 +9,8 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dev.ilamparithi.aournalpp.backup.model.CustomFolderMapping
 import dev.ilamparithi.aournalpp.backup.model.ExclusionFilterConfig
+import dev.ilamparithi.aournalpp.backup.model.LocalDeletionPolicy
+import dev.ilamparithi.aournalpp.backup.model.RemoteDeletionPolicy
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
 import dev.ilamparithi.aournalpp.backup.model.StorageProviderType
 import org.json.JSONArray
@@ -463,6 +465,10 @@ class CredentialsVault private constructor(context: Context) {
         obj.put("hostKeyFingerprint", s.hostKeyFingerprint)
         obj.put("lastSyncedAtEpochMs", s.lastSyncedAtEpochMs)
         obj.put("lastSyncStatus", s.lastSyncStatus ?: "")
+        obj.put("remoteDeletionPolicy", s.remoteDeletionPolicy.id)
+        obj.put("localDeletionPolicy", s.localDeletionPolicy.id)
+        obj.put("maxDeletionCount", s.maxDeletionCount)
+        obj.put("maxDeletionPercentage", s.maxDeletionPercentage)
 
         val mappingsArray = JSONArray()
         for ((id, serviceId, name, localFolderPath, remoteFolderPath, isEnabled) in s.customMappings) {
@@ -525,7 +531,13 @@ class CredentialsVault private constructor(context: Context) {
             lastSyncStatus = obj.optString("lastSyncStatus", "").ifEmpty { null }?.let { status ->
                 if (dev.ilamparithi.aournalpp.utils.NetworkUtils.isTransientNetworkErrorMessage(status)) null else status
             },
-            customMappings = mappings
+            customMappings = mappings,
+            remoteDeletionPolicy = obj.optString("remoteDeletionPolicy", "").takeIf { it.isNotEmpty() }
+                ?.let { RemoteDeletionPolicy.fromId(it) } ?: RemoteDeletionPolicy.MOVE_TO_REMOTE_TRASH,
+            localDeletionPolicy = obj.optString("localDeletionPolicy", "").takeIf { it.isNotEmpty() }
+                ?.let { LocalDeletionPolicy.fromId(it) } ?: LocalDeletionPolicy.MOVE_TO_LOCAL_TRASH,
+            maxDeletionCount = obj.optInt("maxDeletionCount", 5),
+            maxDeletionPercentage = obj.optInt("maxDeletionPercentage", 25)
         )
     }
 }

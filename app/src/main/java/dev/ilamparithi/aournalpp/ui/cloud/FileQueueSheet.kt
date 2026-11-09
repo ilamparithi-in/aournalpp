@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HourglassEmpty
@@ -166,6 +167,8 @@ fun TransferItemCard(item: TransferItem) {
                     imageVector = when (item.direction) {
                         TransferDirection.UPLOAD -> Icons.Default.CloudUpload
                         TransferDirection.DOWNLOAD -> Icons.Default.CloudDownload
+                        TransferDirection.DELETE_REMOTE, TransferDirection.DELETE_LOCAL -> Icons.Default.Delete
+                        TransferDirection.TRASH_REMOTE, TransferDirection.TRASH_LOCAL -> Icons.Default.DeleteSweep
                     },
                     contentDescription = item.direction.name,
                     tint = when (item.status) {
@@ -284,6 +287,13 @@ fun TransferItemCard(item: TransferItem) {
                             text = "Cancelled",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                    TransferStatus.PENDING_APPROVAL -> {
+                        Text(
+                            text = "Pending",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 }

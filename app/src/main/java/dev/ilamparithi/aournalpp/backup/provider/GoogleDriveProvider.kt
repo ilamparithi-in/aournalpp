@@ -407,6 +407,30 @@ class GoogleDriveProvider(
         }
     }
 
+    override suspend fun moveToTrash(remotePath: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanPath = remotePath.trim('/').replace('\\', '/')
+            val fileName = File(cleanPath).name
+            val parentPath = File(cleanPath).parent?.replace('\\', '/') ?: ""
+            val parentFolderId = if (parentPath.isNotEmpty()) resolveFolderId(parentPath, false) ?: return@runCatching else "root"
+            val fileId = findFileIdInFolder(parentFolderId, fileName) ?: return@runCatching
+
+            val jsonBody = "{\"trashed\": true}".toRequestBody("application/json".toMediaTypeOrNull())
+            val response = executeWithAuth { token ->
+                Request.Builder()
+                    .url("$DRIVE_API_BASE/files/$fileId")
+                    .patch(jsonBody)
+                    .header("Authorization", "Bearer $token")
+                    .build()
+            }
+            response.use { resp ->
+                if (!resp.isSuccessful && resp.code != 404) {
+                    error("Failed to move file to trash on Google Drive: HTTP ${resp.code}")
+                }
+            }
+        }
+    }
+
     override suspend fun peekFileFingerprint(remotePath: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
         if (!remotePath.endsWith(".xopp", ignoreCase = true)) return@withContext null to null
         try {
