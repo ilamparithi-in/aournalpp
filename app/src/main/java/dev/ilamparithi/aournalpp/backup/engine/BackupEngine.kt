@@ -31,15 +31,25 @@ import dev.ilamparithi.aournalpp.backup.scanner.BackupScanner
 import dev.ilamparithi.aournalpp.backup.security.CredentialsVault
 import dev.ilamparithi.aournalpp.runtime.CrossProcessLock
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.Collections
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Core coordinator of the Aournal++ Cloud Synchronization subsystem.
@@ -108,8 +118,12 @@ class BackupEngine(
      */
     suspend fun performSync(
         serviceConfig: ServiceConfig,
+        concurrency: Int? = null,
         onProgress: ((current: Int, total: Int, currentFile: String) -> Unit)? = null
     ): SyncResult = withContext(Dispatchers.IO) {
+        if (concurrency != null) {
+            FileTransferQueueManager.setConcurrencyWorkers(concurrency)
+        }
         val startTime = System.currentTimeMillis()
         val environment = env ?: LinuxEnvironment(context)
         val lock = CrossProcessLock.tryAcquire(syncLockFile)
@@ -216,7 +230,8 @@ class BackupEngine(
             for (conflict in rawConflicts) {
                 if (isConfigFile(conflict.relativePath) || isTextBasedFile(conflict.relativePath)) {
                     val remoteVer = conflict.remoteVersions.firstOrNull { it.remotePath != null }
-                    val localPath = conflict.localFilePath?.takeIf { it.isNotEmpty() } ?: conflict.localVersion?.localFilePath ?: ""
+                    val localPath =
+                        conflict.localFilePath?.takeIf { it.isNotEmpty() } ?: conflict.localVersion?.localFilePath ?: ""
                     val localFile = if (localPath.isNotEmpty()) File(localPath) else null
                     if (localFile != null && localFile.exists() && remoteVer?.remotePath != null) {
                         val tempDiffFile = File(context.cacheDir, "diff_check_${UUID.randomUUID()}_${localFile.name}")
@@ -225,13 +240,17 @@ class BackupEngine(
                             if (dl.isSuccess && tempDiffFile.exists()) {
                                 val hasChanges = hasContentChanges(localFile, tempDiffFile)
                                 if (!hasChanges) {
-                                    Log.i(TAG, "Suppressed false conflict via semantic diff for config/text file: ${conflict.relativePath}")
+                                    Log.i(
+                                        TAG,
+                                        "Suppressed false conflict via semantic diff for config/text file: ${conflict.relativePath}"
+                                    )
                                     syncDao.insertOrUpdate(
                                         SyncMetadataEntity(
                                             serviceId = serviceConfig.id,
                                             relativePath = conflict.relativePath,
                                             scope = if (conflict.relativePath.startsWith(".config")) BackupScope.CONFIG.id else BackupScope.NOTES.id,
-                                            localSha256 = conflict.localVersion?.contentHash ?: BackupScanner.calculateSha256(localFile),
+                                            localSha256 = conflict.localVersion?.contentHash?.takeIf { it.length == 64 }
+                                                ?: BackupScanner.calculateSha256(localFile),
                                             remoteHash = remoteVer.contentHash,
                                             localLastModified = localFile.lastModified(),
                                             remoteLastModified = remoteVer.lastModifiedEpochMs,
@@ -267,19 +286,20 @@ class BackupEngine(
             }
 
             val totalCandidateDeletions = allPlans.sumOf { it.totalCandidateDeletions }
-            val totalRepoCount = allPlans.sumOf { it.cleanUploads.size + it.cleanDownloads.size + it.alignedWithoutTransfer.size + it.conflicts.size + it.totalCandidateDeletions }
+            val totalRepoCount =
+                allPlans.sumOf { it.cleanUploads.size + it.cleanDownloads.size + it.alignedWithoutTransfer.size + it.conflicts.size + it.totalCandidateDeletions }
 
             // Step 4: Evaluate Mass-Deletion Circuit Breaker (Section 6.3)
             val cbEval = circuitBreaker.evaluate(serviceConfig, totalCandidateDeletions, totalRepoCount)
 
-            var filesUploaded = 0
-            var filesDownloaded = 0
+            val filesUploaded = AtomicInteger(0)
+            val filesDownloaded = AtomicInteger(0)
             var filesDeletedLocally = 0
             var filesDeletedRemotely = 0
             var filesSkipped = alignedWithoutTransfer.size
-            var filesFailed = 0
-            var totalBytesTransferred = 0L
-            val errors = mutableListOf<String>()
+            val filesFailed = AtomicInteger(0)
+            val totalBytesTransferred = AtomicLong(0L)
+            val errors = Collections.synchronizedList(mutableListOf<String>())
 
             if (cbEval.isTripped) {
                 Log.w(TAG, "Mass deletion halted by circuit breaker for ${serviceConfig.name}: ${cbEval.reason}")
@@ -287,8 +307,8 @@ class BackupEngine(
             }
 
             // Step 5: Execute Clean Ingress (Downloads)
-            for (item in cleanDownloads) {
-                val remoteMeta = item.remoteState ?: continue
+            processWithDynamicConcurrency(cleanDownloads) { item ->
+                val remoteMeta = item.remoteState ?: return@processWithDynamicConcurrency
                 val destFile = resolveDestinationForItem(environment, item, serviceConfig.customMappings)
                 destFile.parentFile?.mkdirs()
 
@@ -316,13 +336,16 @@ class BackupEngine(
                     if (remoteMeta.lastModifiedEpochMs > 0L) {
                         destFile.setLastModified(remoteMeta.lastModifiedEpochMs)
                     }
-                    val hash = remoteMeta.contentHash ?: BackupScanner.calculateSha256(destFile)
+                    val localSha =
+                        if (remoteMeta.contentHash?.length == 64) remoteMeta.contentHash else BackupScanner.calculateSha256(
+                            destFile
+                        )
                     syncDao.insertOrUpdate(
                         SyncMetadataEntity(
                             serviceId = serviceConfig.id,
                             relativePath = item.relativePath,
                             scope = item.scope,
-                            localSha256 = hash,
+                            localSha256 = localSha,
                             remoteHash = remoteMeta.contentHash,
                             localLastModified = destFile.lastModified(),
                             remoteLastModified = remoteMeta.lastModifiedEpochMs,
@@ -336,19 +359,19 @@ class BackupEngine(
                         )
                     )
                     FileTransferQueueManager.markCompleted(transferId)
-                    filesDownloaded++
-                    totalBytesTransferred += destFile.length()
+                    filesDownloaded.incrementAndGet()
+                    totalBytesTransferred.addAndGet(destFile.length())
                 } else {
                     val err = dlResult.exceptionOrNull()?.message ?: "Download failed"
                     FileTransferQueueManager.markFailed(transferId, err)
                     errors.add("Download ${item.relativePath}: $err")
-                    filesFailed++
+                    filesFailed.incrementAndGet()
                 }
             }
 
             // Step 6: Execute Clean Egress (Uploads)
-            for (item in cleanUploads) {
-                val localState = item.localState ?: continue
+            processWithDynamicConcurrency(cleanUploads) { item ->
+                val localState = item.localState ?: return@processWithDynamicConcurrency
                 val transferId = "ul_${serviceConfig.id}_${item.scope}_${item.relativePath.hashCode()}"
                 val transferItem = TransferItem(
                     id = transferId,
@@ -370,6 +393,8 @@ class BackupEngine(
                 }
 
                 if (ulResult.isSuccess) {
+                    val mtimeSeconds = (localState.lastModifiedEpochMs / 1000L).coerceAtLeast(0L)
+                    val expectedRemoteMtime = mtimeSeconds * 1000L
                     syncDao.insertOrUpdate(
                         SyncMetadataEntity(
                             serviceId = serviceConfig.id,
@@ -378,7 +403,7 @@ class BackupEngine(
                             localSha256 = localState.sha256,
                             remoteHash = localState.sha256,
                             localLastModified = localState.lastModifiedEpochMs,
-                            remoteLastModified = localState.lastModifiedEpochMs,
+                            remoteLastModified = expectedRemoteMtime,
                             sizeBytes = localState.sizeBytes,
                             lastSyncedAt = System.currentTimeMillis(),
                             deviceId = deviceId,
@@ -389,13 +414,13 @@ class BackupEngine(
                         )
                     )
                     FileTransferQueueManager.markCompleted(transferId)
-                    filesUploaded++
-                    totalBytesTransferred += localState.sizeBytes
+                    filesUploaded.incrementAndGet()
+                    totalBytesTransferred.addAndGet(localState.sizeBytes)
                 } else {
                     val err = ulResult.exceptionOrNull()?.message ?: "Upload failed"
                     FileTransferQueueManager.markFailed(transferId, err)
                     errors.add("Upload ${item.relativePath}: $err")
-                    filesFailed++
+                    filesFailed.incrementAndGet()
                 }
             }
 
@@ -412,6 +437,7 @@ class BackupEngine(
                                 errors.add("Trash remote ${item.relativePath}: ${res.exceptionOrNull()?.message}")
                             }
                         }
+
                         RemoteDeletionPolicy.DELETE_PERMANENTLY -> {
                             val res = provider.deleteFile(item.resolvedRemotePath)
                             if (res.isSuccess) {
@@ -421,6 +447,7 @@ class BackupEngine(
                                 errors.add("Delete remote ${item.relativePath}: ${res.exceptionOrNull()?.message}")
                             }
                         }
+
                         RemoteDeletionPolicy.ASK_USER -> {
                             FileTransferQueueManager.enqueue(
                                 TransferItem(
@@ -438,6 +465,7 @@ class BackupEngine(
                                 )
                             )
                         }
+
                         RemoteDeletionPolicy.DETACH_AND_KEEP_REMOTE -> {
                             syncDao.delete(serviceConfig.id, item.scope, item.relativePath)
                         }
@@ -449,7 +477,10 @@ class BackupEngine(
                     val targetFile = resolveDestinationForItem(environment, item, serviceConfig.customMappings)
                     when (serviceConfig.localDeletionPolicy) {
                         LocalDeletionPolicy.MOVE_TO_LOCAL_TRASH -> {
-                            val trashFolder = File(environment.getNotesDirectory(), ".trash/${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())}")
+                            val trashFolder = File(
+                                environment.getNotesDirectory(),
+                                ".trash/${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())}"
+                            )
                             trashFolder.mkdirs()
                             val dest = File(trashFolder, targetFile.name)
                             if (targetFile.renameTo(dest)) {
@@ -460,12 +491,14 @@ class BackupEngine(
                                 filesDeletedLocally++
                             }
                         }
+
                         LocalDeletionPolicy.DELETE_LOCAL_PERMANENTLY -> {
                             if (targetFile.delete()) {
                                 syncDao.delete(serviceConfig.id, item.scope, item.relativePath)
                                 filesDeletedLocally++
                             }
                         }
+
                         LocalDeletionPolicy.ASK_USER -> {
                             FileTransferQueueManager.enqueue(
                                 TransferItem(
@@ -483,6 +516,7 @@ class BackupEngine(
                                 )
                             )
                         }
+
                         LocalDeletionPolicy.KEEP_LOCAL_AND_DETACH -> {
                             syncDao.delete(serviceConfig.id, item.scope, item.relativePath)
                         }
@@ -526,7 +560,8 @@ class BackupEngine(
             vault.saveService(
                 serviceConfig.copy(
                     lastSyncedAtEpochMs = System.currentTimeMillis(),
-                    lastSyncStatus = if (errors.isEmpty() && !cbEval.isTripped) "SUCCESS" else errors.firstOrNull() ?: "COMPLETED_WITH_WARNINGS"
+                    lastSyncStatus = if (errors.isEmpty() && !cbEval.isTripped) "SUCCESS" else errors.firstOrNull()
+                        ?: "COMPLETED_WITH_WARNINGS"
                 )
             )
 
@@ -534,15 +569,15 @@ class BackupEngine(
                 serviceId = serviceConfig.id,
                 serviceName = serviceConfig.name,
                 totalFilesEvaluated = totalRepoCount,
-                filesUploaded = filesUploaded,
-                filesDownloaded = filesDownloaded,
+                filesUploaded = filesUploaded.get(),
+                filesDownloaded = filesDownloaded.get(),
                 filesDeletedLocally = filesDeletedLocally,
                 filesDeletedRemotely = filesDeletedRemotely,
                 filesSkipped = filesSkipped,
-                filesFailed = filesFailed,
-                totalBytesTransferred = totalBytesTransferred,
+                filesFailed = filesFailed.get(),
+                totalBytesTransferred = totalBytesTransferred.get(),
                 durationMs = System.currentTimeMillis() - startTime,
-                errors = errors,
+                errors = errors.toList(),
                 detectedConflicts = conflicts,
                 massDeletionHalted = cbEval.isTripped,
                 massDeletionPendingCount = if (cbEval.isTripped) totalCandidateDeletions else 0
@@ -570,13 +605,14 @@ class BackupEngine(
 
     suspend fun performMultiServiceSync(
         services: List<ServiceConfig> = vault.getAllServices().filter { it.isEnabled },
+        concurrency: Int? = null,
         onProgress: ((current: Int, total: Int, currentFile: String) -> Unit)? = null
     ): List<SyncResult> = withContext(Dispatchers.IO) {
         val results = mutableListOf<SyncResult>()
         val total = services.size
         for ((idx, service) in services.withIndex()) {
             onProgress?.invoke(idx + 1, total, "[${service.name}] Synchronizing...")
-            val result = performSync(service)
+            val result = performSync(service, concurrency = concurrency)
             results.add(result)
         }
         results
@@ -586,12 +622,12 @@ class BackupEngine(
         serviceConfig: ServiceConfig,
         concurrency: Int = 2,
         onProgress: ((current: Int, total: Int, currentFile: String) -> Unit)? = null
-    ): SyncResult = performSync(serviceConfig)
+    ): SyncResult = performSync(serviceConfig, concurrency = concurrency, onProgress = onProgress)
 
     suspend fun performMultiServiceBackup(
         concurrency: Int = 2,
         onProgress: ((current: Int, total: Int, currentFile: String) -> Unit)? = null
-    ): List<SyncResult> = performMultiServiceSync(onProgress = onProgress)
+    ): List<SyncResult> = performMultiServiceSync(concurrency = concurrency, onProgress = onProgress)
 
     suspend fun resolveConflicts(
         resolutions: List<FileConflictResolution>,
@@ -603,43 +639,78 @@ class BackupEngine(
         val environment = env ?: LinuxEnvironment(context)
         val items = mutableListOf<TransferItem>()
         for (res in resolutions) {
+            val group = conflictManager.getConflicts().firstOrNull { it.id == res.conflictGroupId }
+            val targetLocalFile = res.targetLocalPath?.takeIf { it.isNotEmpty() }?.let { File(it) }
+                ?: group?.localFilePath?.takeIf { it.isNotEmpty() }?.let { File(it) }
+                ?: resolveLocalDestination(environment, res.relativePath)
+            val scope = group?.scope
+                ?: group?.remoteVersions?.firstOrNull()?.let { (it.source as? FileVersionSource.REMOTE)?.mappingId }
+                    ?.let { "custom_$it" }
+                ?: if (res.relativePath.startsWith(".config/")) BackupScope.CONFIG.id else BackupScope.NOTES.id
+
             when (val action = res.action) {
                 is ConflictResolutionAction.ChoosePrimary -> {
                     val primary = action.chosenVersion
                     if (primary.source is FileVersionSource.REMOTE && primary.remotePath != null) {
-                        val destFile = resolveLocalDestination(environment, res.relativePath)
                         val item = TransferItem(
                             id = "conflict_${res.conflictGroupId}_${primary.fileName}",
                             serviceId = primary.source.serviceId,
                             serviceName = primary.source.serviceName,
-                            localFilePath = destFile.absolutePath,
+                            localFilePath = targetLocalFile.absolutePath,
                             remotePath = primary.remotePath,
                             fileName = primary.fileName,
                             direction = TransferDirection.DOWNLOAD,
                             totalBytes = primary.sizeBytes,
-                            scope = BackupScope.NOTES.id,
+                            scope = scope,
                             relativePath = res.relativePath
                         )
                         FileTransferQueueManager.enqueue(item)
                         items.add(item)
+                    } else if (primary.source is FileVersionSource.LOCAL) {
+                        for (rv in group?.remoteVersions ?: emptyList()) {
+                            if (rv.source is FileVersionSource.REMOTE && rv.remotePath != null) {
+                                val item = TransferItem(
+                                    id = "conflict_${res.conflictGroupId}_${rv.fileName}_upload",
+                                    serviceId = rv.source.serviceId,
+                                    serviceName = rv.source.serviceName,
+                                    localFilePath = targetLocalFile.absolutePath,
+                                    remotePath = rv.remotePath,
+                                    fileName = targetLocalFile.name,
+                                    direction = TransferDirection.UPLOAD,
+                                    totalBytes = if (targetLocalFile.exists()) targetLocalFile.length() else primary.sizeBytes,
+                                    scope = scope,
+                                    relativePath = res.relativePath
+                                )
+                                FileTransferQueueManager.enqueue(item)
+                                items.add(item)
+                            }
+                        }
                     }
                 }
+
                 is ConflictResolutionAction.KeepAlongside,
                 is ConflictResolutionAction.KeepBoth -> {
                     val versions = if (action is ConflictResolutionAction.KeepAlongside) {
                         action.versionsToKeep
                     } else {
-                        conflictManager.getConflicts().firstOrNull { it.id == res.conflictGroupId }?.remoteVersions ?: emptyList()
+                        group?.remoteVersions ?: emptyList()
                     }
                     for (rv in versions) {
                         if (rv.source is FileVersionSource.REMOTE && rv.remotePath != null) {
-                            val baseName = File(res.relativePath).nameWithoutExtension
-                            val ext = File(res.relativePath).extension
+                            val baseName = targetLocalFile.nameWithoutExtension
+                            val ext = targetLocalFile.extension
                             val suffix = rv.source.sanitizedFileSuffix
-                            val newFileName = "$baseName ($suffix).$ext"
-                            val parent = File(res.relativePath).parent ?: ""
-                            val newRelPath = if (parent.isNotEmpty()) "$parent/$newFileName" else newFileName
-                            val destFile = resolveLocalDestination(environment, newRelPath)
+                            val newFileName =
+                                if (ext.isNotEmpty()) "$baseName ($suffix).$ext" else "$baseName ($suffix)"
+                            val parentDir = targetLocalFile.parentFile ?: resolveLocalDestination(
+                                environment,
+                                res.relativePath
+                            ).parentFile
+                            val destFile = File(parentDir, newFileName)
+                            val alongsideRelPath = if (res.relativePath.contains('/')) {
+                                res.relativePath.substringBeforeLast('/') + "/" + newFileName
+                            } else newFileName
+
                             val item = TransferItem(
                                 id = "conflict_${res.conflictGroupId}_${rv.fileName}_alongside",
                                 serviceId = rv.source.serviceId,
@@ -649,17 +720,36 @@ class BackupEngine(
                                 fileName = newFileName,
                                 direction = TransferDirection.DOWNLOAD,
                                 totalBytes = rv.sizeBytes,
-                                scope = BackupScope.NOTES.id,
-                                relativePath = newRelPath
+                                scope = scope,
+                                relativePath = alongsideRelPath
                             )
                             FileTransferQueueManager.enqueue(item)
                             items.add(item)
                         }
                     }
                 }
+
                 is ConflictResolutionAction.ResolveSelection -> {
-                    // Handled recursively in executeConflictResolutions
+                    items.addAll(
+                        prepareAndEnqueueConflictTransfers(
+                            listOf(
+                                FileConflictResolution(
+                                    conflictGroupId = res.conflictGroupId,
+                                    relativePath = res.relativePath,
+                                    action = ConflictResolutionAction.ChoosePrimary(action.primaryVersion),
+                                    targetLocalPath = targetLocalFile.absolutePath
+                                ),
+                                FileConflictResolution(
+                                    conflictGroupId = res.conflictGroupId,
+                                    relativePath = res.relativePath,
+                                    action = ConflictResolutionAction.KeepAlongside(action.alongsideVersions),
+                                    targetLocalPath = targetLocalFile.absolutePath
+                                )
+                            )
+                        )
+                    )
                 }
+
                 is ConflictResolutionAction.Skip -> {}
             }
         }
@@ -683,69 +773,212 @@ class BackupEngine(
         for ((idx, res) in resolutions.withIndex()) {
             onProgress?.invoke(idx + 1, resolutions.size, res.relativePath)
             onLog?.invoke("Resolving conflict for ${res.relativePath}...")
+            val group = conflictManager.getConflicts().firstOrNull { it.id == res.conflictGroupId }
+            val targetLocalFile = res.targetLocalPath?.takeIf { it.isNotEmpty() }?.let { File(it) }
+                ?: group?.localFilePath?.takeIf { it.isNotEmpty() }?.let { File(it) }
+                ?: resolveLocalDestination(environment, res.relativePath)
+            val scope = group?.scope
+                ?: group?.remoteVersions?.firstOrNull()?.let { (it.source as? FileVersionSource.REMOTE)?.mappingId }
+                    ?.let { "custom_$it" }
+                ?: if (res.relativePath.startsWith(".config/")) BackupScope.CONFIG.id else BackupScope.NOTES.id
+
             try {
                 when (val action = res.action) {
                     is ConflictResolutionAction.ChoosePrimary -> {
                         val primary = action.chosenVersion
-                        val destFile = resolveLocalDestination(environment, res.relativePath)
                         if (primary.source is FileVersionSource.REMOTE) {
                             val service = vault.getService(primary.source.serviceId)
                             if (service != null && primary.remotePath != null) {
                                 val provider = getStorageProvider(service)
+                                val transferId = "conflict_${res.conflictGroupId}_${primary.fileName}"
+                                FileTransferQueueManager.markStarted(transferId)
                                 try {
-                                    val dl = provider.downloadFile(primary.remotePath, destFile) { _, _ -> }
+                                    targetLocalFile.parentFile?.mkdirs()
+                                    val dl = provider.downloadFile(
+                                        primary.remotePath,
+                                        targetLocalFile
+                                    ) { transferred, total ->
+                                        FileTransferQueueManager.updateProgress(transferId, transferred, total)
+                                    }
                                     if (dl.isSuccess) {
+                                        FileTransferQueueManager.markCompleted(transferId)
+                                        if (primary.lastModifiedEpochMs > 0L) {
+                                            targetLocalFile.setLastModified(primary.lastModifiedEpochMs)
+                                        }
+                                        val localSha = BackupScanner.calculateSha256(targetLocalFile)
                                         updated++
                                         syncDao.insertOrUpdate(
                                             SyncMetadataEntity(
                                                 serviceId = service.id,
                                                 relativePath = res.relativePath,
-                                                scope = BackupScope.NOTES.id,
-                                                localSha256 = primary.contentHash ?: BackupScanner.calculateSha256(destFile),
+                                                scope = scope,
+                                                localSha256 = localSha,
                                                 remoteHash = primary.contentHash,
-                                                localLastModified = destFile.lastModified(),
+                                                localLastModified = targetLocalFile.lastModified(),
                                                 remoteLastModified = primary.lastModifiedEpochMs,
-                                                sizeBytes = destFile.length(),
+                                                sizeBytes = targetLocalFile.length(),
                                                 lastSyncedAt = System.currentTimeMillis(),
                                                 deviceId = DeviceIdentity.getDeviceId(context),
+                                                isDeletedLocally = false,
+                                                isDeletedRemotely = false,
+                                                tombstoneEpochMs = 0L,
                                                 syncStatus = "IN_SYNC"
                                             )
                                         )
+
+                                        // Propagate primary version to other remote services in this conflict group
+                                        for (otherRv in group?.remoteVersions.orEmpty()) {
+                                            val otherSource = otherRv.source as? FileVersionSource.REMOTE ?: continue
+                                            if (otherSource.serviceId == service.id || otherRv.remotePath == null) continue
+                                            val otherService = vault.getService(otherSource.serviceId) ?: continue
+                                            val otherProvider = getStorageProvider(otherService)
+                                            try {
+                                                val ul = otherProvider.uploadFile(
+                                                    targetLocalFile,
+                                                    otherRv.remotePath
+                                                ) { _, _ -> }
+                                                if (ul.isSuccess) {
+                                                    val otherScope =
+                                                        if (otherSource.mappingId != null) "custom_${otherSource.mappingId}" else scope
+                                                    val mtimeSeconds =
+                                                        (targetLocalFile.lastModified() / 1000L).coerceAtLeast(0L)
+                                                    syncDao.insertOrUpdate(
+                                                        SyncMetadataEntity(
+                                                            serviceId = otherService.id,
+                                                            relativePath = res.relativePath,
+                                                            scope = otherScope,
+                                                            localSha256 = localSha,
+                                                            remoteHash = localSha,
+                                                            localLastModified = targetLocalFile.lastModified(),
+                                                            remoteLastModified = mtimeSeconds * 1000L,
+                                                            sizeBytes = targetLocalFile.length(),
+                                                            lastSyncedAt = System.currentTimeMillis(),
+                                                            deviceId = DeviceIdentity.getDeviceId(context),
+                                                            isDeletedLocally = false,
+                                                            isDeletedRemotely = false,
+                                                            tombstoneEpochMs = 0L,
+                                                            syncStatus = "IN_SYNC"
+                                                        )
+                                                    )
+                                                }
+                                            } finally {
+                                                otherProvider.disconnect()
+                                            }
+                                        }
+                                        conflictManager.removeConflict(res.conflictGroupId)
+                                    } else {
+                                        val err = dl.exceptionOrNull()?.message ?: "Download failed"
+                                        FileTransferQueueManager.markFailed(transferId, err)
+                                        errors.add("Download ${res.relativePath}: $err")
                                     }
                                 } finally {
                                     provider.disconnect()
                                 }
                             }
                         } else {
-                            // Local version is primary; will push on next sync cycle
-                            updated++
+                            // Local version is primary -> upload to all conflicting remote services
+                            if (!targetLocalFile.exists()) {
+                                errors.add("Local file for ${res.relativePath} not found at ${targetLocalFile.absolutePath}")
+                                continue
+                            }
+                            val localSha = BackupScanner.calculateSha256(targetLocalFile)
+                            val localLastModified = targetLocalFile.lastModified()
+                            val localSize = targetLocalFile.length()
+                            val mtimeSeconds = (localLastModified / 1000L).coerceAtLeast(0L)
+                            val expectedRemoteMtime = mtimeSeconds * 1000L
+
+                            var anyUploadFailed = false
+                            val remoteVersions = group?.remoteVersions ?: emptyList()
+                            for (rv in remoteVersions) {
+                                val rvSource = rv.source as? FileVersionSource.REMOTE ?: continue
+                                val remotePath = rv.remotePath ?: continue
+                                val service = vault.getService(rvSource.serviceId) ?: continue
+                                val provider = getStorageProvider(service)
+                                val transferId = "conflict_${res.conflictGroupId}_${rv.fileName}_upload"
+                                FileTransferQueueManager.markStarted(transferId)
+                                try {
+                                    val ul = provider.uploadFile(targetLocalFile, remotePath) { transferred, total ->
+                                        FileTransferQueueManager.updateProgress(transferId, transferred, total)
+                                    }
+                                    if (ul.isSuccess) {
+                                        FileTransferQueueManager.markCompleted(transferId)
+                                        val rvScope =
+                                            if (rvSource.mappingId != null) "custom_${rvSource.mappingId}" else scope
+                                        syncDao.insertOrUpdate(
+                                            SyncMetadataEntity(
+                                                serviceId = service.id,
+                                                relativePath = res.relativePath,
+                                                scope = rvScope,
+                                                localSha256 = localSha,
+                                                remoteHash = localSha,
+                                                localLastModified = localLastModified,
+                                                remoteLastModified = expectedRemoteMtime,
+                                                sizeBytes = localSize,
+                                                lastSyncedAt = System.currentTimeMillis(),
+                                                deviceId = DeviceIdentity.getDeviceId(context),
+                                                isDeletedLocally = false,
+                                                isDeletedRemotely = false,
+                                                tombstoneEpochMs = 0L,
+                                                syncStatus = "IN_SYNC"
+                                            )
+                                        )
+                                    } else {
+                                        anyUploadFailed = true
+                                        val err = ul.exceptionOrNull()?.message ?: "Upload failed"
+                                        FileTransferQueueManager.markFailed(transferId, err)
+                                        errors.add("Upload ${res.relativePath} to ${service.name}: $err")
+                                    }
+                                } finally {
+                                    provider.disconnect()
+                                }
+                            }
+
+                            if (!anyUploadFailed) {
+                                updated++
+                                conflictManager.removeConflict(res.conflictGroupId)
+                            }
                         }
-                        conflictManager.removeConflict(res.conflictGroupId)
                     }
+
                     is ConflictResolutionAction.KeepAlongside,
                     is ConflictResolutionAction.KeepBoth -> {
                         val versions = if (action is ConflictResolutionAction.KeepAlongside) {
                             action.versionsToKeep
                         } else {
-                            conflictManager.getConflicts().firstOrNull { it.id == res.conflictGroupId }?.remoteVersions ?: emptyList()
+                            group?.remoteVersions ?: emptyList()
                         }
                         for (rv in versions) {
                             if (rv.source is FileVersionSource.REMOTE && rv.remotePath != null) {
                                 val service = vault.getService(rv.source.serviceId) ?: continue
                                 val provider = getStorageProvider(service)
+                                val transferId = "conflict_${res.conflictGroupId}_${rv.fileName}_alongside"
+                                FileTransferQueueManager.markStarted(transferId)
                                 try {
-                                    val baseName = File(res.relativePath).nameWithoutExtension
-                                    val ext = File(res.relativePath).extension
+                                    val baseName = targetLocalFile.nameWithoutExtension
+                                    val ext = targetLocalFile.extension
                                     val suffix = rv.source.sanitizedFileSuffix
-                                    val newFileName = "$baseName ($suffix).$ext"
-                                    val parent = File(res.relativePath).parent ?: ""
-                                    val newRelPath = if (parent.isNotEmpty()) "$parent/$newFileName" else newFileName
-                                    val branchDest = resolveLocalDestination(environment, newRelPath)
+                                    val newFileName =
+                                        if (ext.isNotEmpty()) "$baseName ($suffix).$ext" else "$baseName ($suffix)"
+                                    val parentDir = targetLocalFile.parentFile ?: resolveLocalDestination(
+                                        environment,
+                                        res.relativePath
+                                    ).parentFile
+                                    val branchDest = File(parentDir, newFileName)
                                     branchDest.parentFile?.mkdirs()
 
-                                    val dl = provider.downloadFile(rv.remotePath, branchDest) { _, _ -> }
+                                    val dl = provider.downloadFile(rv.remotePath, branchDest) { transferred, total ->
+                                        FileTransferQueueManager.updateProgress(transferId, transferred, total)
+                                    }
                                     if (dl.isSuccess) {
+                                        FileTransferQueueManager.markCompleted(transferId)
+                                        if (rv.lastModifiedEpochMs > 0L) {
+                                            branchDest.setLastModified(rv.lastModifiedEpochMs)
+                                        }
                                         savedAlongside++
+                                    } else {
+                                        val err = dl.exceptionOrNull()?.message ?: "Download alongside failed"
+                                        FileTransferQueueManager.markFailed(transferId, err)
+                                        errors.add("Download alongside ${rv.fileName}: $err")
                                     }
                                 } finally {
                                     provider.disconnect()
@@ -754,15 +987,29 @@ class BackupEngine(
                         }
                         conflictManager.removeConflict(res.conflictGroupId)
                     }
+
                     is ConflictResolutionAction.ResolveSelection -> {
                         // Designates primary and branches alongsides
                         executeConflictResolutions(
                             listOf(
-                                FileConflictResolution(res.conflictGroupId, res.relativePath, ConflictResolutionAction.ChoosePrimary(action.primaryVersion)),
-                                FileConflictResolution(res.conflictGroupId, res.relativePath, ConflictResolutionAction.KeepAlongside(action.alongsideVersions))
-                            )
+                                FileConflictResolution(
+                                    conflictGroupId = res.conflictGroupId,
+                                    relativePath = res.relativePath,
+                                    action = ConflictResolutionAction.ChoosePrimary(action.primaryVersion),
+                                    targetLocalPath = targetLocalFile.absolutePath
+                                ),
+                                FileConflictResolution(
+                                    conflictGroupId = res.conflictGroupId,
+                                    relativePath = res.relativePath,
+                                    action = ConflictResolutionAction.KeepAlongside(action.alongsideVersions),
+                                    targetLocalPath = targetLocalFile.absolutePath
+                                )
+                            ),
+                            onProgress,
+                            onLog
                         )
                     }
+
                     is ConflictResolutionAction.Skip -> {
                         skipped++
                     }
@@ -782,7 +1029,8 @@ class BackupEngine(
     }
 
     suspend fun retryTransfer(item: TransferItem): Result<Unit> = withContext(Dispatchers.IO) {
-        val service = vault.getService(item.serviceId) ?: return@withContext Result.failure(IllegalStateException("Service not found"))
+        val service = vault.getService(item.serviceId)
+            ?: return@withContext Result.failure(IllegalStateException("Service not found"))
         val provider = getStorageProvider(service)
         FileTransferQueueManager.markStarted(item.id)
         try {
@@ -793,30 +1041,46 @@ class BackupEngine(
                         FileTransferQueueManager.updateProgress(item.id, transferred, total)
                     }.also { res ->
                         if (res.isSuccess) FileTransferQueueManager.markCompleted(item.id)
-                        else FileTransferQueueManager.markFailed(item.id, res.exceptionOrNull()?.message ?: "Retry failed")
+                        else FileTransferQueueManager.markFailed(
+                            item.id,
+                            res.exceptionOrNull()?.message ?: "Retry failed"
+                        )
                     }
                 }
+
                 TransferDirection.DOWNLOAD -> {
                     val file = File(item.localFilePath)
                     provider.downloadFile(item.remotePath, file) { transferred, total ->
                         FileTransferQueueManager.updateProgress(item.id, transferred, total)
                     }.also { res ->
                         if (res.isSuccess) FileTransferQueueManager.markCompleted(item.id)
-                        else FileTransferQueueManager.markFailed(item.id, res.exceptionOrNull()?.message ?: "Retry failed")
+                        else FileTransferQueueManager.markFailed(
+                            item.id,
+                            res.exceptionOrNull()?.message ?: "Retry failed"
+                        )
                     }
                 }
+
                 TransferDirection.DELETE_REMOTE -> {
                     provider.deleteFile(item.remotePath).also { res ->
                         if (res.isSuccess) FileTransferQueueManager.markCompleted(item.id)
-                        else FileTransferQueueManager.markFailed(item.id, res.exceptionOrNull()?.message ?: "Retry failed")
+                        else FileTransferQueueManager.markFailed(
+                            item.id,
+                            res.exceptionOrNull()?.message ?: "Retry failed"
+                        )
                     }
                 }
+
                 TransferDirection.TRASH_REMOTE -> {
                     provider.moveToTrash(item.remotePath).also { res ->
                         if (res.isSuccess) FileTransferQueueManager.markCompleted(item.id)
-                        else FileTransferQueueManager.markFailed(item.id, res.exceptionOrNull()?.message ?: "Retry failed")
+                        else FileTransferQueueManager.markFailed(
+                            item.id,
+                            res.exceptionOrNull()?.message ?: "Retry failed"
+                        )
                     }
                 }
+
                 TransferDirection.DELETE_LOCAL -> {
                     val file = File(item.localFilePath)
                     if (file.delete()) {
@@ -827,6 +1091,7 @@ class BackupEngine(
                         Result.failure(Exception("Local delete failed"))
                     }
                 }
+
                 TransferDirection.TRASH_LOCAL -> {
                     val file = File(item.localFilePath)
                     val envLocal = env ?: LinuxEnvironment(context)
@@ -906,7 +1171,7 @@ class BackupEngine(
         onLog: ((String) -> Unit)? = null
     ): dev.ilamparithi.aournalpp.backup.model.RestoreResult = withContext(Dispatchers.IO) {
         onLog?.invoke("Starting restoration from ${serviceConfig.name}...")
-        val syncResult = performSync(serviceConfig, onProgress)
+        val syncResult = performSync(serviceConfig, concurrency = concurrency, onProgress = onProgress)
         onLog?.invoke("Restoration finished. Downloaded: ${syncResult.filesDownloaded}, skipped: ${syncResult.filesSkipped}")
         dev.ilamparithi.aournalpp.backup.model.RestoreResult(
             serviceId = serviceConfig.id,
@@ -942,22 +1207,27 @@ class BackupEngine(
         }
     }
 
-    suspend fun checkRemoteCompleteSync(service: ServiceConfig, remotePath: String): Result<Boolean> = withContext(Dispatchers.IO) {
-        try {
-            val provider = getStorageProvider(service)
+    suspend fun checkRemoteCompleteSync(service: ServiceConfig, remotePath: String): Result<Boolean> =
+        withContext(Dispatchers.IO) {
             try {
-                val files = provider.listFiles(remotePath).getOrDefault(emptyList())
-                val hasNotes = files.any { it.isDirectory && (File(it.remotePath).name == "Notes" || it.remotePath.endsWith("/Notes")) }
-                val hasDevices = files.any { it.isDirectory && (File(it.remotePath).name == ".devices" || it.remotePath.endsWith("/.devices")) }
-                val hasLegacyConfig = files.any { it.isDirectory && (File(it.remotePath).name == ".config" || it.remotePath.endsWith("/.config")) }
-                Result.success(hasNotes || hasDevices || hasLegacyConfig)
-            } finally {
-                provider.disconnect()
+                val provider = getStorageProvider(service)
+                try {
+                    val files = provider.listFiles(remotePath).getOrDefault(emptyList())
+                    val hasNotes =
+                        files.any { it.isDirectory && (File(it.remotePath).name == "Notes" || it.remotePath.endsWith("/Notes")) }
+                    val hasDevices = files.any {
+                        it.isDirectory && (File(it.remotePath).name == ".devices" || it.remotePath.endsWith("/.devices"))
+                    }
+                    val hasLegacyConfig =
+                        files.any { it.isDirectory && (File(it.remotePath).name == ".config" || it.remotePath.endsWith("/.config")) }
+                    Result.success(hasNotes || hasDevices || hasLegacyConfig)
+                } finally {
+                    provider.disconnect()
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
             }
-        } catch (e: Exception) {
-            Result.failure(e)
         }
-    }
 
     suspend fun detectRestoreConflicts(
         service: ServiceConfig,
@@ -976,7 +1246,8 @@ class BackupEngine(
                         val localHash = BackupScanner.calculateSha256(localFile)
                         if (remoteMeta.contentHash != null && localHash != remoteMeta.contentHash) {
                             if (isConfigFile(relPath) || isTextBasedFile(relPath)) {
-                                val tempDiffFile = File(context.cacheDir, "restore_diff_${UUID.randomUUID()}_${localFile.name}")
+                                val tempDiffFile =
+                                    File(context.cacheDir, "restore_diff_${UUID.randomUUID()}_${localFile.name}")
                                 try {
                                     val dl = provider.downloadFile(remoteMeta.remotePath, tempDiffFile) { _, _ -> }
                                     if (dl.isSuccess && tempDiffFile.exists()) {
@@ -1161,10 +1432,12 @@ class BackupEngine(
                 val sub = relativePath.removePrefix("Notes/").trim('/')
                 "$remoteRoot/Notes/$sub"
             }
+
             relativePath.startsWith(".config/") -> {
                 val sub = relativePath.removePrefix(".config/").trim('/')
                 "$remoteRoot/.devices/$deviceId/.config/$sub"
             }
+
             else -> "$remoteRoot/$relativePath"
         }
     }
@@ -1175,10 +1448,12 @@ class BackupEngine(
                 val sub = relativePath.removePrefix("Notes/").trim('/')
                 resolveSafeChild(env.getNotesDirectory(), sub)
             }
+
             relativePath.startsWith(".config/") -> {
                 val sub = relativePath.removePrefix(".config/").trim('/')
                 resolveSafeChild(env.xournalConfigDir, sub)
             }
+
             else -> resolveSafeChild(env.getNotesDirectory(), relativePath)
         }
     }
@@ -1217,6 +1492,92 @@ class BackupEngine(
             }
         } catch (e: Exception) {
             Log.w(TAG, "Non-fatal: Legacy config migration skipped", e)
+        }
+    }
+
+    /**
+     * Executes items concurrently with dynamic worker scaling based on [concurrencyFlow].
+     * If concurrency is adjusted during execution (e.g. from UI settings), workers scale up
+     * immediately or scale down gracefully as in-flight items complete.
+     */
+    private suspend fun <T> processWithDynamicConcurrency(
+        items: List<T>,
+        concurrencyFlow: StateFlow<Int> = FileTransferQueueManager.concurrencyWorkers,
+        processItem: suspend (T) -> Unit
+    ) = coroutineScope {
+        if (items.isEmpty()) return@coroutineScope
+
+        val totalItems = items.size
+        val processedItems = AtomicInteger(0)
+
+        val channel = Channel<T>(Channel.UNLIMITED)
+        for (item in items) {
+            channel.send(item)
+        }
+        channel.close()
+
+        val activeWorkers = AtomicInteger(0)
+        lateinit var supervisor: Job
+
+        fun launchWorker() {
+            launch {
+                try {
+                    while (isActive) {
+                        if (activeWorkers.get() > concurrencyFlow.value.coerceIn(1, 4)) {
+                            // Target concurrency reduced: worker gracefully steps down
+                            break
+                        }
+                        val receive = channel.receiveCatching()
+                        if (receive.isClosed) {
+                            break
+                        }
+                        val item = receive.getOrNull() ?: break
+                        try {
+                            processItem(item)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            Log.e(TAG, "Error in dynamic concurrency worker", e)
+                        } finally {
+                            val finished = processedItems.incrementAndGet()
+                            if (finished >= totalItems) {
+                                supervisor.cancel()
+                            }
+                        }
+                    }
+                } finally {
+                    val remaining = activeWorkers.decrementAndGet()
+                    if (remaining == 0 && processedItems.get() >= totalItems) {
+                        supervisor.cancel()
+                    } else if (processedItems.get() < totalItems && activeWorkers.get() < concurrencyFlow.value.coerceIn(
+                            1,
+                            4
+                        )
+                    ) {
+                        val current = activeWorkers.incrementAndGet()
+                        if (current <= concurrencyFlow.value.coerceIn(1, 4)) {
+                            launchWorker()
+                        } else {
+                            activeWorkers.decrementAndGet()
+                        }
+                    }
+                }
+            }
+        }
+
+        supervisor = launch {
+            concurrencyFlow.collect { desired ->
+                val target = desired.coerceIn(1, 4)
+                while (activeWorkers.get() < target && processedItems.get() < totalItems) {
+                    val current = activeWorkers.incrementAndGet()
+                    if (current <= target) {
+                        launchWorker()
+                    } else {
+                        activeWorkers.decrementAndGet()
+                        break
+                    }
+                }
+            }
         }
     }
 }

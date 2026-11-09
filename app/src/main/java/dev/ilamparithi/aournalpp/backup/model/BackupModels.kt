@@ -448,7 +448,8 @@ data class FileConflictGroup(
     val description: String? = null,
     val localFilePath: String? = null,
     val remoteFilePath: String? = null,
-    val classification: ReconciliationClassification = ReconciliationClassification.TRUE_CONFLICT
+    val classification: ReconciliationClassification = ReconciliationClassification.TRUE_CONFLICT,
+    val scope: String? = null
 ) {
     val allVersions: List<FileVersionItem>
         get() = listOfNotNull(localVersion) + remoteVersions

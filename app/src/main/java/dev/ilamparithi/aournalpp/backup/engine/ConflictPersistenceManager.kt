@@ -150,6 +150,7 @@ class ConflictPersistenceManager internal constructor(storageDir: File) {
             group.description?.let { put("description", it) }
             group.localFilePath?.let { put("localFilePath", it) }
             group.remoteFilePath?.let { put("remoteFilePath", it) }
+            group.scope?.let { put("scope", it) }
             put("classification", group.classification.name)
         }
     }
@@ -215,7 +216,8 @@ class ConflictPersistenceManager internal constructor(storageDir: File) {
             description = obj.optString("description").takeIf { it.isNotEmpty() },
             localFilePath = obj.optString("localFilePath").takeIf { it.isNotEmpty() },
             remoteFilePath = obj.optString("remoteFilePath").takeIf { it.isNotEmpty() },
-            classification = classification
+            classification = classification,
+            scope = obj.optString("scope").takeIf { it.isNotEmpty() }
         )
     }
 

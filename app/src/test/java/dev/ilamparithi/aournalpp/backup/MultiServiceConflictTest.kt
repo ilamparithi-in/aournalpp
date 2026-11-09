@@ -398,4 +398,69 @@ class MultiServiceConflictTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun testThreeWayReconcilerPopulatesScopeAndMappingOnConflictGroup() {
+        val reconciler = dev.ilamparithi.aournalpp.backup.engine.ThreeWayReconciler()
+        val mappingId = "map-lic-1"
+        val mapping = dev.ilamparithi.aournalpp.backup.model.CustomFolderMapping(
+            id = mappingId,
+            serviceId = "nc-1",
+            name = "EEPC21",
+            localFolderPath = "/storage/emulated/0/Documents/Notes/EEPC21",
+            remoteFolderPath = "Materials/Sem5/EEPC21/Notes"
+        )
+        val serviceConfig = dev.ilamparithi.aournalpp.backup.model.ServiceConfig(
+            id = "nc-1",
+            name = "Nextcloud",
+            providerType = StorageProviderType.NEXTCLOUD,
+            customMappings = listOf(mapping)
+        )
+
+        val tempDir = java.nio.file.Files.createTempDirectory("reconciler_conflict_test").toFile()
+        try {
+            val localFile = File(tempDir, "have to pass this subject.pdf").apply { writeText("local version") }
+            val relPath = "have to pass this subject.pdf"
+            val localMap = mapOf(
+                relPath to dev.ilamparithi.aournalpp.backup.engine.LocalFileState(
+                    relativePath = relPath,
+                    file = localFile,
+                    sizeBytes = localFile.length(),
+                    lastModifiedEpochMs = 1793701919000L,
+                    sha256 = "local_sha_123"
+                )
+            )
+            val remoteMap = mapOf(
+                relPath to dev.ilamparithi.aournalpp.backup.model.RemoteFileMetadata(
+                    remotePath = "Materials/Sem5/EEPC21/Notes/have to pass this subject.pdf",
+                    isDirectory = false,
+                    sizeBytes = 9999L,
+                    lastModifiedEpochMs = 1793701921000L,
+                    contentHash = "remote_etag_456"
+                )
+            )
+
+            val plan = reconciler.reconcile(
+                serviceConfig = serviceConfig,
+                scope = "custom_$mappingId",
+                localFiles = localMap,
+                baseMetadata = emptyMap(), // First sync collision -> INITIAL_COLLISION
+                remoteFiles = remoteMap,
+                resolveRemotePath = { "Materials/Sem5/EEPC21/Notes/$it" }
+            )
+
+            assertEquals(1, plan.conflicts.size)
+            val conflict = plan.conflicts[0]
+            assertEquals("custom_$mappingId", conflict.scope)
+            assertEquals(relPath, conflict.relativePath)
+            assertEquals(localFile.absolutePath, conflict.localFilePath)
+
+            assertEquals(1, conflict.remoteVersions.size)
+            val remoteSource = conflict.remoteVersions[0].source as FileVersionSource.REMOTE
+            assertEquals(mappingId, remoteSource.mappingId)
+            assertEquals("Materials/Sem5/EEPC21/Notes", remoteSource.mappingRemotePath)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

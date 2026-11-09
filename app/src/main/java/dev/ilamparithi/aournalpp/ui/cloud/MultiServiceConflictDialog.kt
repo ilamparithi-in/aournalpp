@@ -358,7 +358,8 @@ fun MultiServiceConflictDialog(
                                             FileConflictResolution(
                                                 conflictGroupId = group.id,
                                                 relativePath = group.relativePath,
-                                                action = action
+                                                action = action,
+                                                targetLocalPath = group.localFilePath
                                             )
                                         }
                                         val report = engine.resolveConflicts(resolutions)

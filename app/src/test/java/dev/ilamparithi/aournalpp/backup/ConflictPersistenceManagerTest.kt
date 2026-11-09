@@ -125,4 +125,44 @@ class ConflictPersistenceManagerTest {
         assertEquals(1, manager.unresolvedConflicts.value.size)
         assertEquals("group-a-v2", manager.unresolvedConflicts.value[0].id)
     }
+
+    @Test
+    fun testScopePersistenceRoundTrip() {
+        val conflict = FileConflictGroup(
+            id = "scope-group-1",
+            relativePath = "have to pass this subject.pdf",
+            localVersion = null,
+            remoteVersions = listOf(
+                FileVersionItem(
+                    source = FileVersionSource.REMOTE(
+                        serviceId = "nc-1",
+                        serviceName = "Nextcloud",
+                        providerType = StorageProviderType.NEXTCLOUD,
+                        mappingId = "map-123",
+                        mappingRemotePath = "Sem5/LIC/Notes"
+                    ),
+                    fileName = "have to pass this subject.pdf",
+                    relativePath = "have to pass this subject.pdf",
+                    localFilePath = "/storage/emulated/0/Documents/Notes/EEPC21/have to pass this subject.pdf",
+                    sizeBytes = 2500000L,
+                    lastModifiedEpochMs = 1793701921000L,
+                    remotePath = "Materials/Sem5/EEPC21 - Linear Integrated Circuits/Notes/have to pass this subject.pdf"
+                )
+            ),
+            localFilePath = "/storage/emulated/0/Documents/Notes/EEPC21/have to pass this subject.pdf",
+            scope = "custom_map-123"
+        )
+
+        manager.setConflicts(listOf(conflict))
+
+        val manager2 = ConflictPersistenceManager.createForTesting(tempDir)
+        val loaded = manager2.unresolvedConflicts.value
+        assertEquals(1, loaded.size)
+        assertEquals("custom_map-123", loaded[0].scope)
+        assertEquals("/storage/emulated/0/Documents/Notes/EEPC21/have to pass this subject.pdf", loaded[0].localFilePath)
+        val remoteVer = loaded[0].remoteVersions[0]
+        val remoteSource = remoteVer.source as FileVersionSource.REMOTE
+        assertEquals("map-123", remoteSource.mappingId)
+        assertEquals("Sem5/LIC/Notes", remoteSource.mappingRemotePath)
+    }
 }

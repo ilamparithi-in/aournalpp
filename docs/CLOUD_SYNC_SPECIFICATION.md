@@ -317,6 +317,21 @@ sequenceDiagram
     Eng-->>User: SyncResult (uploaded, downloaded, deleted, conflicts)
 ```
 
+### 7.2 Parallel Transfer Pipeline & Dynamic Concurrency Control
+
+File ingress (downloads) and egress (uploads) execute through a concurrent worker pool driven by Kotlin coroutine channels to maximize transport throughput across varying network conditions.
+
+#### 7.2.1 Channel-Based Worker Architecture
+1. **Work Distribution Channel**: Reconciled clean transfer items (`cleanDownloads` and `cleanUploads`) are dispatched through a shared work channel to a pool of concurrent worker coroutines.
+2. **Dynamic Worker Pool (`concurrencyWorkers`)**: A supervisory coroutine monitors `FileTransferQueueManager.concurrencyWorkers` (bounded within $[1, 4]$, defaulting to 2). Worker coroutines continuously consume tasks from the channel.
+3. **Adaptive Scaling Semantics**:
+   - **Scale-Up**: When concurrency is increased during an active sync cycle, the supervisor launches additional worker coroutines up to the updated target limit.
+   - **Scale-Down**: When concurrency is decreased, active workers evaluate the target threshold upon completing their current transfer and terminate gracefully without aborting in-flight streams.
+4. **Failure Containment**: Transport exceptions or I/O errors on individual items are isolated to that item's execution context. A single transfer failure marks the corresponding queue item as failed in `FileTransferQueueManager` and records the error, allowing sibling worker streams to continue processing remaining items.
+
+#### 7.2.2 Transactional Metadata Commits
+Each worker updates `SyncMetadataDao` immediately following a successful file transfer. Metadata writes are committed per-item to ensure that interrupted sync passes retain valid metadata for all completed transfers without requiring rollbacks of successfully synchronized files.
+
 ---
 
 ## 8. Multi-Source Synchronization (Decentralized Symmetry)

@@ -140,7 +140,7 @@ class ThreeWayReconciler(
                         alignedWithoutTransfer.add(item)
                     } else {
                         conflicts.add(
-                            buildConflictGroup(serviceConfig, relPath, local, base, remote, classification)
+                            buildConflictGroup(serviceConfig, scope, relPath, local, base, remote, classification)
                         )
                     }
                 }
@@ -304,6 +304,7 @@ class ThreeWayReconciler(
 
     private fun buildConflictGroup(
         serviceConfig: ServiceConfig,
+        scope: String,
         relativePath: String,
         local: LocalFileState?,
         base: SyncMetadataEntity?,
@@ -311,6 +312,10 @@ class ThreeWayReconciler(
         classification: ReconciliationClassification
     ): FileConflictGroup {
         val fileName = File(relativePath).name
+        val mappingId = if (scope.startsWith("custom_")) scope.removePrefix("custom_") else null
+        val mapping = if (mappingId != null) serviceConfig.customMappings.firstOrNull { it.id == mappingId } else null
+
+        val localFilePathResolved = local?.file?.absolutePath ?: (if (mapping != null) File(mapping.localFolderPath, relativePath).absolutePath else null)
 
         val localVer = local?.let {
             FileVersionItem(
@@ -327,7 +332,7 @@ class ThreeWayReconciler(
             source = FileVersionSource.LOCAL,
             fileName = fileName,
             relativePath = relativePath,
-            localFilePath = "",
+            localFilePath = localFilePathResolved ?: "",
             sizeBytes = base?.sizeBytes ?: 0L,
             lastModifiedEpochMs = base?.localLastModified ?: (base?.lastSyncedAt ?: System.currentTimeMillis()),
             contentHash = base?.localSha256,
@@ -340,11 +345,13 @@ class ThreeWayReconciler(
                 source = FileVersionSource.REMOTE(
                     serviceId = serviceConfig.id,
                     serviceName = serviceConfig.name,
-                    providerType = serviceConfig.providerType
+                    providerType = serviceConfig.providerType,
+                    mappingId = mappingId,
+                    mappingRemotePath = mapping?.remoteFolderPath
                 ),
                 fileName = fileName,
                 relativePath = relativePath,
-                localFilePath = "",
+                localFilePath = localFilePathResolved ?: "",
                 sizeBytes = it.sizeBytes,
                 lastModifiedEpochMs = it.lastModifiedEpochMs,
                 contentHash = it.contentHash,
@@ -355,11 +362,13 @@ class ThreeWayReconciler(
             source = FileVersionSource.REMOTE(
                 serviceId = serviceConfig.id,
                 serviceName = serviceConfig.name,
-                providerType = serviceConfig.providerType
+                providerType = serviceConfig.providerType,
+                mappingId = mappingId,
+                mappingRemotePath = mapping?.remoteFolderPath
             ),
             fileName = fileName,
             relativePath = relativePath,
-            localFilePath = "",
+            localFilePath = localFilePathResolved ?: "",
             sizeBytes = base?.sizeBytes ?: 0L,
             lastModifiedEpochMs = base?.remoteLastModified ?: (base?.lastSyncedAt ?: System.currentTimeMillis()),
             contentHash = base?.remoteHash,
@@ -371,9 +380,10 @@ class ThreeWayReconciler(
             relativePath = relativePath,
             localVersion = if (local != null || classification == ReconciliationClassification.DELETE_MOD_CONFLICT) localVer else null,
             remoteVersions = listOf(remoteVer),
-            localFilePath = local?.file?.absolutePath,
+            localFilePath = localFilePathResolved,
             remoteFilePath = remote?.remotePath,
             classification = classification,
+            scope = scope,
             description = when (classification) {
                 ReconciliationClassification.DELETE_MOD_CONFLICT -> "Deleted locally, but modified on ${serviceConfig.name}"
                 ReconciliationClassification.MOD_DELETE_CONFLICT -> "Modified locally, but deleted on ${serviceConfig.name}"
