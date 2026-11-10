@@ -880,6 +880,7 @@
     <!-- Cloud Overview Card Subtitle. %1$d is active count, %2$d is total count, %3$s is last sync string -->
     <string name="cloud_services_active_summary">%1$d of %2$d services active • Last sync: %3$s</string>
     <!-- Button to open conflicts dialog -->
+    <string name="cloud_action_resolve_conflicts">Resolve Conflicts</string>
     <string name="cloud_conflicts_button">Conflicts</string>
     <string name="title_cloud_conflicts">Cloud Sync Conflicts</string>
     <string name="action_more_options">More options</string>
@@ -1183,6 +1184,8 @@
     <!-- ======================================================================= -->
     <string name="pref_cat_files_storage">Files &amp; Storage</string>
     <string name="pref_cat_files_storage_desc">Notes folder, templates, open actions &amp; recovery</string>
+    <string name="pref_cat_cloud_backup_sync">Cloud Backup &amp; Sync</string>
+    <string name="pref_cat_cloud_backup_sync_desc">Safeguards, automation, deletion rules &amp; battery</string>
 
     <!-- Storage Location & Presets -->
     <string name="pref_storage_location_title">Storage Location</string>

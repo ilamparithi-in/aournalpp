@@ -16,6 +16,18 @@ class SettingsTransitionTest {
         assertTrue(
             SettingsTransitionHelper.isForwardCategoryTransition(
                 initial = SettingsCategory.FILES_STORAGE,
+                target = SettingsCategory.CLOUD_BACKUP_SYNC
+            )
+        )
+        assertTrue(
+            SettingsTransitionHelper.isForwardCategoryTransition(
+                initial = SettingsCategory.CLOUD_BACKUP_SYNC,
+                target = SettingsCategory.APPEARANCE_CANVAS
+            )
+        )
+        assertTrue(
+            SettingsTransitionHelper.isForwardCategoryTransition(
+                initial = SettingsCategory.FILES_STORAGE,
                 target = SettingsCategory.APPEARANCE_CANVAS
             )
         )
@@ -33,6 +45,12 @@ class SettingsTransitionTest {
         )
 
         // Navigating up the category hierarchy should slide backward
+        assertFalse(
+            SettingsTransitionHelper.isForwardCategoryTransition(
+                initial = SettingsCategory.CLOUD_BACKUP_SYNC,
+                target = SettingsCategory.FILES_STORAGE
+            )
+        )
         assertFalse(
             SettingsTransitionHelper.isForwardCategoryTransition(
                 initial = SettingsCategory.APPEARANCE_CANVAS,

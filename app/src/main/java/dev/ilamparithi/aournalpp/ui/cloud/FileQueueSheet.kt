@@ -346,9 +346,3 @@ fun formatBytes(bytes: Long): String {
     return FormatUtils.formatFileSize(bytes)
 }
 
-private fun formatTransferTimestamp(epochMs: Long): String {
-    if (epochMs <= 0) return "--:--:--"
-    val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-    return sdf.format(Date(epochMs))
-}
-

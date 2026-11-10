@@ -58,6 +58,7 @@ import dev.ilamparithi.aournalpp.ui.ToolbarPositionEditorScreen
 import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
 import dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition
 import dev.ilamparithi.aournalpp.ui.settings.screens.AppearanceCanvasSettingsScreen
+import dev.ilamparithi.aournalpp.ui.settings.screens.CloudBackupSettingsScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.DisplaySettingsScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.FilesStorageSettingsScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.InputSettingsScreen
@@ -490,6 +491,12 @@ private fun DetailPaneContent(
     when (category) {
         SettingsCategory.FILES_STORAGE -> {
             FilesStorageSettingsScreen(
+                showTopBar = showTopBar,
+                onBack = onBack
+            )
+        }
+        SettingsCategory.CLOUD_BACKUP_SYNC -> {
+            CloudBackupSettingsScreen(
                 showTopBar = showTopBar,
                 onBack = onBack
             )

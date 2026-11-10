@@ -497,7 +497,7 @@ fun TransferQueueSubpage(
 }
 
 @Composable
-private fun StatCard(
+internal fun StatCard(
     title: String,
     value: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -529,7 +529,7 @@ private fun StatCard(
 }
 
 @Composable
-private fun QueueItemCard(
+internal fun QueueItemCard(
     item: TransferItem,
     isRetrying: Boolean = false,
     onPause: () -> Unit,
@@ -847,16 +847,16 @@ private fun QueueItemCard(
     }
 }
 
-private fun formatByteSize(bytes: Long): String {
+internal fun formatByteSize(bytes: Long): String {
     return FormatUtils.formatFileSize(bytes)
 }
 
-private fun formatSpeedRate(bytesPerSec: Long): String {
+internal fun formatSpeedRate(bytesPerSec: Long): String {
     if (bytesPerSec <= 0) return "0 KB/s"
     return "${FormatUtils.formatFileSize(bytesPerSec)}/s"
 }
 
-private fun formatTransferTimestamp(epochMs: Long): String {
+internal fun formatTransferTimestamp(epochMs: Long): String {
     if (epochMs <= 0) return "--:--:--"
     val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     return sdf.format(Date(epochMs))

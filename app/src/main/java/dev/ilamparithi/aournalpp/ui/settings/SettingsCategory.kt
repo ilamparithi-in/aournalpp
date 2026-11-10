@@ -1,6 +1,7 @@
 package dev.ilamparithi.aournalpp.ui.settings
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DisplaySettings
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
@@ -22,6 +23,11 @@ enum class SettingsCategory(
         title = "Files & Storage",
         description = "Notes folder, templates, open actions & recovery",
         icon = Icons.Default.Folder
+    ),
+    CLOUD_BACKUP_SYNC(
+        title = "Cloud Backup & Sync",
+        description = "Safeguards, automation, deletion rules & battery",
+        icon = Icons.Default.CloudSync
     ),
     APPEARANCE_CANVAS(
         title = "Appearance & Canvas",

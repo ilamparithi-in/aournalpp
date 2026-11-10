@@ -85,11 +85,18 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import dev.ilamparithi.aournalpp.backup.model.FolderValidationResult
@@ -330,12 +337,52 @@ fun CloudScreen(
     val conflictManager = remember { ConflictPersistenceManager.getInstance(context) }
     val persistedConflicts by conflictManager.unresolvedConflicts.collectAsStateWithLifecycle()
     var detectedConflicts by remember { mutableStateOf<List<FileConflictGroup>>(emptyList()) }
-    var isCheckingConflicts by remember { mutableStateOf(false) }
 
     val activeConflicts = detectedConflicts.ifEmpty { persistedConflicts }
 
     val queueItems by FileTransferQueueManager.items.collectAsStateWithLifecycle()
     val activeTransfers = queueItems.filter { it.status == TransferStatus.IN_PROGRESS || it.status == TransferStatus.QUEUED }
+
+    var queueSelectedFilter by remember { mutableStateOf(QueueFilter.ALL) }
+    var queueSelectedServiceId by remember { mutableStateOf<String?>(null) }
+    val queueRetryingItemIds = remember { mutableStateMapOf<String, Boolean>() }
+    var isQueueRetryingAll by remember { mutableStateOf(false) }
+
+    val cloudServices = remember(queueItems) {
+        queueItems.map { it.serviceId to it.serviceName }.distinct()
+    }
+    val serviceProviderMap = remember(cloudServices, services) {
+        services.associate { it.id to it.providerType }
+    }
+
+    LaunchedEffect(cloudServices) {
+        if (queueSelectedServiceId != null && cloudServices.none { it.first == queueSelectedServiceId }) {
+            queueSelectedServiceId = null
+        }
+    }
+
+    val queueCloudFilteredItems = remember(queueItems, queueSelectedServiceId) {
+        if (queueSelectedServiceId == null) queueItems else queueItems.filter { it.serviceId == queueSelectedServiceId }
+    }
+
+    val queueActiveCount = queueCloudFilteredItems.count { it.status == TransferStatus.IN_PROGRESS }
+    val queueQueuedCount = queueCloudFilteredItems.count { it.status == TransferStatus.QUEUED }
+    val queuePausedCount = queueCloudFilteredItems.count { it.status == TransferStatus.PAUSED }
+    val queueCompletedCount = queueCloudFilteredItems.count { it.status == TransferStatus.COMPLETED }
+    val queueFailedCount = queueCloudFilteredItems.count { it.status == TransferStatus.FAILED }
+    val totalActiveSpeed = queueCloudFilteredItems.filter { it.status == TransferStatus.IN_PROGRESS }.sumOf { it.speedBytesPerSec }
+
+    val queueFilteredItems = remember(queueCloudFilteredItems, queueSelectedFilter) {
+        val list = when (queueSelectedFilter) {
+            QueueFilter.ALL -> queueCloudFilteredItems
+            QueueFilter.ACTIVE -> queueCloudFilteredItems.filter { it.status == TransferStatus.IN_PROGRESS }
+            QueueFilter.QUEUED -> queueCloudFilteredItems.filter { it.status == TransferStatus.QUEUED }
+            QueueFilter.PAUSED -> queueCloudFilteredItems.filter { it.status == TransferStatus.PAUSED }
+            QueueFilter.COMPLETED -> queueCloudFilteredItems.filter { it.status == TransferStatus.COMPLETED }
+            QueueFilter.FAILED -> queueCloudFilteredItems.filter { it.status == TransferStatus.FAILED }
+        }
+        list.distinctBy { it.id }
+    }
 
     val reduceAnimations = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
 
@@ -374,84 +421,8 @@ fun CloudScreen(
     ) { subpage ->
         when (subpage) {
             CloudSubpage.SETTINGS -> {
-                val currentDeviceName = dev.ilamparithi.aournalpp.backup.model.DeviceIdentity.getEffectiveDeviceName(context)
-                val currentDeviceId = dev.ilamparithi.aournalpp.backup.model.DeviceIdentity.getDeviceId(context)
                 CloudSettingsSubpage(
-                    onNavigateBack = { currentSubpage = CloudSubpage.OVERVIEW },
-                    selectedRemotePolicy = selectedRemotePolicy,
-                    onRemotePolicySelected = { policy ->
-                        selectedRemotePolicy = policy
-                        backupPrefs.defaultRemoteDeletionPolicy = policy
-                    },
-                    selectedLocalPolicy = selectedLocalPolicy,
-                    onLocalPolicySelected = { policy ->
-                        selectedLocalPolicy = policy
-                        backupPrefs.defaultLocalDeletionPolicy = policy
-                    },
-                    maxDeletionCount = maxDeletionCount,
-                    onMaxDeletionCountChange = { count ->
-                        maxDeletionCount = count
-                        backupPrefs.defaultMaxDeletionCount = count
-                    },
-                    maxDeletionPercentage = maxDeletionPercentage,
-                    onMaxDeletionPercentageChange = { pct ->
-                        maxDeletionPercentage = pct
-                        backupPrefs.defaultMaxDeletionPercentage = pct
-                    },
-                    isAutoBackupOnExit = isAutoBackupOnExit,
-                    onAutoBackupOnExitChange = { updated ->
-                        isAutoBackupOnExit = updated
-                        backupPrefs.isAutoBackupOnExitEnabled = updated
-                    },
-                    isCheckRemoteOnLaunch = isCheckRemoteOnLaunch,
-                    onCheckRemoteOnLaunchChange = { updated ->
-                        isCheckRemoteOnLaunch = updated
-                        backupPrefs.isCheckRemoteChangesOnLaunchEnabled = updated
-                    },
-                    periodicIntervalMinutes = periodicIntervalMinutes,
-                    onPeriodicIntervalChange = { updated ->
-                        periodicIntervalMinutes = updated
-                        backupPrefs.periodicSyncIntervalMinutes = updated
-                        dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.updateSchedules(context)
-                    },
-                    isDailyScheduledSync = isDailyScheduledSync,
-                    onDailyScheduledSyncChange = { updated ->
-                        isDailyScheduledSync = updated
-                        backupPrefs.isDailyScheduledSyncEnabled = updated
-                        dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.updateSchedules(context)
-                    },
-                    dailyHour = dailyHour,
-                    dailyMinute = dailyMinute,
-                    onTimePickerClick = { showTimePickerDialog = true },
-                    isWifiOnly = isWifiOnly,
-                    onWifiOnlyChange = { updated ->
-                        isWifiOnly = updated
-                        backupPrefs.isWifiOnlyEnabled = updated
-                        dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.updateSchedules(context)
-                    },
-                    concurrency = concurrencyWorkers,
-                    onConcurrencyChange = { updated ->
-                        concurrencyWorkers = updated
-                        backupPrefs.concurrencyWorkers = updated
-                        FileTransferQueueManager.setConcurrencyWorkers(updated)
-                    },
-                    isBatteryOptimizationsIgnored = isBatteryOptimizationsIgnored,
-                    onRequestIgnoreBatteryOptimization = {
-                        dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.requestIgnoreBatteryOptimization(context)
-                    },
-                    onOpenDontKillMyApp = {
-                        dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.openDontKillMyApp(context)
-                    },
-                    exclusionFilter = exclusionFilter,
-                    onFilterUpdated = { updated ->
-                        vault.saveExclusionFilter(updated)
-                        backupPrefs.isSyncTrashEnabled = updated.syncTrash
-                        refreshState()
-                    },
-                    onConfigureFilters = { showExclusionDialog = true },
-                    deviceName = currentDeviceName,
-                    deviceId = currentDeviceId,
-                    onRenameDevice = { showDeviceRenameDialog = true }
+                    onNavigateBack = { currentSubpage = CloudSubpage.OVERVIEW }
                 )
             }
             CloudSubpage.MAPPING_SETS -> {
@@ -498,8 +469,8 @@ fun CloudScreen(
                     onApplyResolutions = { resolutions ->
                         // 1. Enqueue all transfers in transfer manager immediately
                         engine.prepareAndEnqueueConflictTransfers(resolutions)
-                        // 2. Immediately redirect to active transfers subpage
-                        currentSubpage = CloudSubpage.TRANSFER_QUEUE
+                        // 2. Redirect to cloud sync page where active transfers are displayed
+                        currentSubpage = CloudSubpage.OVERVIEW
                         detectedConflicts = emptyList()
 
                         // 3. Launch background execution in application scope so navigating back does not cancel transfers
@@ -687,84 +658,32 @@ fun CloudScreen(
                             }
                         }
 
-                        // 2. Check Conflicts
-                        AppIconButton(
-                            onClick = {
-                                isCheckingConflicts = true
-                                coroutineScope.launch {
-                                    try {
-                                        val conflicts = engine.detectMultiServiceConflicts()
-                                        detectedConflicts = conflicts
-                                        conflictManager.saveConflicts(conflicts)
-                                        if (conflicts.isNotEmpty()) {
-                                            currentSubpage = CloudSubpage.CONFLICT_RESOLUTION
-                                        } else {
-                                            snackbarHostState.showSnackbar("All cloud files and local notes are up to date with zero conflicts!")
-                                        }
-                                    } catch (e: Exception) {
-                                        if (e is CancellationException) throw e
-                                        snackbarHostState.showSnackbar("Conflict check failed: ${e.message}")
-                                    } finally {
-                                        isCheckingConflicts = false
-                                    }
-                                }
-                            },
-                            tooltip = stringResource(R.string.cd_cloud_check_conflicts),
-                            enabled = !isCheckingConflicts
-                        ) {
-                            if (isCheckingConflicts) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
-                                    contentDescription = stringResource(R.string.cd_cloud_check_conflicts)
-                                )
-                            }
-                        }
-
-                        // 3. Mapping Sets
-                        AppIconButton(
-                            onClick = { currentSubpage = CloudSubpage.MAPPING_SETS },
-                            tooltip = stringResource(R.string.title_mapping_sets)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Bookmark,
-                                contentDescription = stringResource(R.string.title_mapping_sets)
-                            )
-                        }
-
-                        // 4. Transfer Queue
-                        AppIconButton(
-                            onClick = { currentSubpage = CloudSubpage.TRANSFER_QUEUE },
-                            tooltip = stringResource(R.string.cloud_tab_queue)
-                        ) {
-                            BadgedBox(
-                                badge = {
-                                    if (activeTransfers.isNotEmpty()) {
-                                        Badge { Text(activeTransfers.size.toString()) }
-                                    }
-                                }
+                        // 2. Resolve Conflicts (visible only if there are active conflicts)
+                        if (activeConflicts.isNotEmpty()) {
+                            AppIconButton(
+                                onClick = {
+                                    detectedConflicts = activeConflicts
+                                    currentSubpage = CloudSubpage.CONFLICT_RESOLUTION
+                                },
+                                tooltip = stringResource(R.string.cloud_action_resolve_conflicts)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.SwapVert,
-                                    contentDescription = stringResource(R.string.cloud_tab_queue)
-                                )
+                                BadgedBox(
+                                    badge = {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.error,
+                                            contentColor = MaterialTheme.colorScheme.onError
+                                        ) {
+                                            Text(activeConflicts.size.toString())
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ReportProblem,
+                                        contentDescription = stringResource(R.string.cloud_action_resolve_conflicts),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
-                        }
-
-                        // 5. Cloud Settings
-                        AppIconButton(
-                            onClick = { currentSubpage = CloudSubpage.SETTINGS },
-                            tooltip = "Cloud Sync Settings"
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Cloud Sync Settings"
-                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -990,42 +909,422 @@ fun CloudScreen(
                 )
             }
 
+            // Expandable Mapping Sets Section
             item {
-                OutlinedCard(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { currentSubpage = CloudSubpage.SETTINGS },
-                    shape = RoundedCornerShape(16.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { currentSubpage = CloudSubpage.MAPPING_SETS },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Tune,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Bookmark,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.title_mapping_sets),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                val setsCount = mappingRepo.getAllMappingSets().size
+                                if (setsCount > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = "$setsCount",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Safeguards, Automation & Exclusions",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Deletion policies, mass-deletion limits, and sync rules",
+                                text = stringResource(R.string.desc_mapping_sets),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            contentDescription = stringResource(R.string.title_mapping_sets),
+                            tint = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
+                }
+            }
+
+            // Active Transfers Section Header & Actions
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SwapVert,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.cloud_tab_queue),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (queueActiveCount > 0) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "$queueActiveCount",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (queueFailedCount > 0) {
+                            FilledTonalButton(
+                                onClick = {
+                                    isQueueRetryingAll = true
+                                    AournalppApplication.applicationScope.launch {
+                                        try {
+                                            val failed = queueFilteredItems.filter { it.status == TransferStatus.FAILED }
+                                            for (item in failed) {
+                                                engine.retryTransfer(item)
+                                            }
+                                        } finally {
+                                            isQueueRetryingAll = false
+                                        }
+                                    }
+                                },
+                                enabled = !isQueueRetryingAll,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                if (isQueueRetryingAll) {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.action_retry_all), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+
+                        if (queueActiveCount > 0 || queueQueuedCount > 0) {
+                            IconButton(
+                                onClick = {
+                                    if (queueSelectedServiceId != null) {
+                                        val activeInView = queueCloudFilteredItems.filter { it.status == TransferStatus.IN_PROGRESS || it.status == TransferStatus.QUEUED }
+                                        FileTransferQueueManager.pauseItems(activeInView.map { it.id }.toSet())
+                                    } else {
+                                        FileTransferQueueManager.pauseAll()
+                                    }
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Pause,
+                                    contentDescription = stringResource(R.string.action_pause_all),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        } else if (queuePausedCount > 0) {
+                            IconButton(
+                                onClick = {
+                                    AournalppApplication.applicationScope.launch {
+                                        if (queueSelectedServiceId != null) {
+                                            val pausedInView = queueCloudFilteredItems.filter { it.status == TransferStatus.PAUSED }
+                                            engine.resumeItems(pausedInView)
+                                        } else {
+                                            engine.resumeAllPaused()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = stringResource(R.string.action_resume_all),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        if (queueCompletedCount > 0) {
+                            IconButton(
+                                onClick = { FileTransferQueueManager.clearCompleted(queueSelectedServiceId) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteSweep,
+                                    contentDescription = stringResource(R.string.action_clear_completed),
+                                    tint = MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Live Stats Cards Row
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatCard(
+                        title = stringResource(R.string.queue_active_transfers),
+                        value = "$queueActiveCount",
+                        icon = Icons.Default.Sync,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatCard(
+                        title = "Speed",
+                        value = formatSpeedRate(totalActiveSpeed),
+                        icon = Icons.Default.Speed,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatCard(
+                        title = stringResource(R.string.queue_queued_transfers),
+                        value = "$queueQueuedCount",
+                        icon = Icons.Default.HourglassEmpty,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (queuePausedCount > 0) {
+                        StatCard(
+                            title = stringResource(R.string.queue_paused_transfers),
+                            value = "$queuePausedCount",
+                            icon = Icons.Default.PauseCircle,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    StatCard(
+                        title = stringResource(R.string.queue_completed_transfers),
+                        value = "$queueCompletedCount",
+                        icon = Icons.Default.CheckCircle,
+                        color = Color(0xFF2E7D32),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (queueFailedCount > 0) {
+                        StatCard(
+                            title = stringResource(R.string.queue_failed_transfers),
+                            value = "$queueFailedCount",
+                            icon = Icons.Default.Error,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Cloud Service filter chips
+            if (cloudServices.isNotEmpty() && queueItems.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = queueSelectedServiceId == null,
+                                onClick = { queueSelectedServiceId = null },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                label = { Text("${stringResource(R.string.queue_filter_all_clouds)} (${queueItems.size})") }
+                            )
+                        }
+                        items(cloudServices, key = { it.first }) { (svcId, svcName) ->
+                            val count = queueItems.count { it.serviceId == svcId }
+                            val providerType = serviceProviderMap[svcId]
+                            FilterChip(
+                                selected = queueSelectedServiceId == svcId,
+                                onClick = { queueSelectedServiceId = svcId },
+                                leadingIcon = {
+                                    CloudProviderIcon(
+                                        providerType = providerType ?: StorageProviderType.WEBDAV,
+                                        size = 16.dp
+                                    )
+                                },
+                                label = { Text("$svcName ($count)") }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Status filter chips
+            if (queueItems.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = queueSelectedFilter == QueueFilter.ALL,
+                                onClick = { queueSelectedFilter = QueueFilter.ALL },
+                                label = { Text("All (${queueCloudFilteredItems.size})") }
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = queueSelectedFilter == QueueFilter.ACTIVE,
+                                onClick = { queueSelectedFilter = QueueFilter.ACTIVE },
+                                label = { Text("${stringResource(R.string.queue_active_transfers)} ($queueActiveCount)") }
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = queueSelectedFilter == QueueFilter.QUEUED,
+                                onClick = { queueSelectedFilter = QueueFilter.QUEUED },
+                                label = { Text("${stringResource(R.string.queue_queued_transfers)} ($queueQueuedCount)") }
+                            )
+                        }
+                        if (queuePausedCount > 0) {
+                            item {
+                                FilterChip(
+                                    selected = queueSelectedFilter == QueueFilter.PAUSED,
+                                    onClick = { queueSelectedFilter = QueueFilter.PAUSED },
+                                    label = { Text("${stringResource(R.string.queue_paused_transfers)} ($queuePausedCount)") }
+                                )
+                            }
+                        }
+                        item {
+                            FilterChip(
+                                selected = queueSelectedFilter == QueueFilter.COMPLETED,
+                                onClick = { queueSelectedFilter = QueueFilter.COMPLETED },
+                                label = { Text("${stringResource(R.string.queue_completed_transfers)} ($queueCompletedCount)") }
+                            )
+                        }
+                        if (queueFailedCount > 0) {
+                            item {
+                                FilterChip(
+                                    selected = queueSelectedFilter == QueueFilter.FAILED,
+                                    onClick = { queueSelectedFilter = QueueFilter.FAILED },
+                                    label = { Text("${stringResource(R.string.queue_failed_transfers)} ($queueFailedCount)") }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Transfer Items or Empty State
+            if (queueFilteredItems.isEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.HourglassEmpty,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.queue_empty_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(queueFilteredItems, key = { it.id }) { item ->
+                    val isItemRetrying = queueRetryingItemIds[item.id] == true
+                    QueueItemCard(
+                        item = item,
+                        isRetrying = isItemRetrying,
+                        onPause = { FileTransferQueueManager.requestPause(item.id) },
+                        onResume = {
+                            AournalppApplication.applicationScope.launch {
+                                queueRetryingItemIds[item.id] = true
+                                try {
+                                    engine.resumeTransfer(item)
+                                } finally {
+                                    queueRetryingItemIds.remove(item.id)
+                                }
+                            }
+                        },
+                        onCancel = { FileTransferQueueManager.requestCancel(item.id) },
+                        onRetry = {
+                            AournalppApplication.applicationScope.launch {
+                                queueRetryingItemIds[item.id] = true
+                                try {
+                                    engine.retryTransfer(item)
+                                } finally {
+                                    queueRetryingItemIds.remove(item.id)
+                                }
+                            }
+                        },
+                        onDismiss = { FileTransferQueueManager.dismissItem(item.id) }
+                    )
                 }
             }
 
