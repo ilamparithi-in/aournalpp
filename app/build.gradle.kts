@@ -82,7 +82,11 @@ val isBetaSigningConfigured = betaKeystoreFile != null && betaKeystoreFile.exist
 
 android {
     namespace = "dev.ilamparithi.aournalpp"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.ilamparithi.aournalpp"
