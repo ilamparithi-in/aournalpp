@@ -1,7 +1,7 @@
-From a67e78ca157029ae7ec583318a2dbec393ebd21c Mon Sep 17 00:00:00 2001
+From e3b57d0ec5cfc85d877af43af21fd15f760a0c8e Mon Sep 17 00:00:00 2001
 From: "Ilamparithi Murali (ilamparithi-in)" <ilamparithi.in@gmail.com>
 Date: Tue, 25 Aug 2026 01:23:42 +0530
-Subject: [PATCH 4/9] fix(input): restore cursor visibility in
+Subject: [PATCH 04/10] fix(input): restore cursor visibility in
  handleStylusEvent
 
 ---
@@ -9,10 +9,10 @@ Subject: [PATCH 4/9] fix(input): restore cursor visibility in
  1 file changed, 1 insertion(+)
 
 diff --git a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-index e80882c..e039e2a 100644
+index 4caca30..6ccf98f 100644
 --- a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
 +++ b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-@@ -267,6 +267,7 @@ static Bool handleStylusEvent(__unused ClientPtr pClient, void *closure) {
+@@ -280,6 +280,7 @@ static Bool handleStylusEvent(__unused ClientPtr pClient, void *closure) {
          free(e);
          return TRUE;
      }
@@ -21,5 +21,5 @@ index e80882c..e039e2a 100644
      valuator_mask_zero(&mask);
      static int buttons_prev = 0;
 -- 
-2.56.0
+2.56.1
 

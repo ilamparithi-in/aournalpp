@@ -91,12 +91,31 @@ class CanvasSessionManager @JvmOverloads constructor(
                     val entryPoint = CmdEntryPoint(context, arrayOf(":0", "-listen", "tcp", "-ac"))
                     cmdEntryPoint = entryPoint
 
+                    lorieView.setSurfaceListener(object : LorieView.SurfaceListener {
+                        override fun onWindowChanged(surface: android.view.Surface?) {
+                            try {
+                                entryPoint.windowChanged(surface)
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Failed to update X11 window surface", e)
+                            }
+                        }
+
+                        override fun onCursorWindowChanged(surface: android.view.Surface?) {
+                            try {
+                                entryPoint.cursorWindowChanged(surface)
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Failed to update X11 cursor surface", e)
+                            }
+                        }
+                    })
+
                     val pfd: ParcelFileDescriptor? = entryPoint.xConnection
                     if (pfd != null) {
                         val fd = pfd.detachFd()
                         Log.i(TAG, "Connecting LorieView to X server fd=$fd...")
                         lorieView.connect(fd)
                         lorieView.post {
+                            lorieView.sendSurface()
                             lorieView.triggerCallback()
                             lorieView.requestLayout()
                         }

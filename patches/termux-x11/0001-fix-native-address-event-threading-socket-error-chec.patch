@@ -1,54 +1,39 @@
-From ce0c81a18a7ea469d19edb6c22bca44b81224c48 Mon Sep 17 00:00:00 2001
+From 3cf30140e8b45e99dd1ad258e15340323612341a Mon Sep 17 00:00:00 2001
 From: "Ilamparithi Murali (ilamparithi-in)" <ilamparithi.in@gmail.com>
 Date: Sun, 23 Aug 2026 08:07:38 +0530
-Subject: [PATCH 1/9] fix(native): address event threading, socket error check
- and choreographer safety
+Subject: [PATCH 01/10] fix(native): address event threading, socket error
+ check and choreographer safety
 
 ---
- lorie/src/main/cpp/lorie/InitInput.c       |   7 +-
- lorie/src/main/cpp/lorie/activity.cpp      |  12 +--
- lorie/src/main/cpp/lorie/cmdentrypoint.cpp | 100 ++++++++++++---------
+ .../src/main/cpp/lorie/activity/activity.cpp  |  12 +--
+ lorie/src/main/cpp/lorie/cmdentrypoint.cpp    | 100 +++++++++++-------
+ lorie/src/main/cpp/lorie/xserver/InitInput.c  |   7 +-
  3 files changed, 68 insertions(+), 51 deletions(-)
 
-diff --git a/lorie/src/main/cpp/lorie/InitInput.c b/lorie/src/main/cpp/lorie/InitInput.c
-index a344700..1ff6e52 100644
---- a/lorie/src/main/cpp/lorie/InitInput.c
-+++ b/lorie/src/main/cpp/lorie/InitInput.c
-@@ -284,11 +284,8 @@ InitInput(__unused int argc, __unused char *argv[]) {
-     AttachDevice(NULL, lorieTouch, inputInfo.pointer);
-     AttachDevice(NULL, lorieKeyboard, inputInfo.keyboard);
- 
--    // We should explicitly create stylus pen and eraser devices here for the case of X server reset.
--    if (loriePen && lorieEraser) {
--        loriePen = lorieEraser = NULL;
--        lorieSetStylusEnabled(true);
--    }
-+    loriePen = lorieEraser = NULL;
-+    lorieSetStylusEnabled(TRUE);
- 
-     (void) mieqInit();
- }
-diff --git a/lorie/src/main/cpp/lorie/activity.cpp b/lorie/src/main/cpp/lorie/activity.cpp
-index 2946a39..2768377 100644
---- a/lorie/src/main/cpp/lorie/activity.cpp
-+++ b/lorie/src/main/cpp/lorie/activity.cpp
-@@ -147,7 +147,8 @@ static jlong nativeInit(JNIEnv *env, jobject thiz) {
- 
+diff --git a/lorie/src/main/cpp/lorie/activity/activity.cpp b/lorie/src/main/cpp/lorie/activity/activity.cpp
+index 1ec125c..428330b 100644
+--- a/lorie/src/main/cpp/lorie/activity/activity.cpp
++++ b/lorie/src/main/cpp/lorie/activity/activity.cpp
+@@ -154,7 +154,8 @@ static jlong nativeInit(JNIEnv *env, jobject thiz) {
          MainActivity.self = FindClassOrDie(env,  "com/termux/x11/MainActivity");
          MainActivity.clientConnectedStateChanged = FindMethodOrDie(env, MainActivity.self, "clientConnectedStateChanged", "()V", JNI_FALSE);
+         MainActivity.lastServerHeartbeat = env->GetFieldID(MainActivity.self, "lastServerHeartbeat", "J");
 -        MainActivity.resetIme = FindMethodOrDie(env, env->GetObjectClass(thiz), "resetIme", "()V", JNI_FALSE);
 +        MainActivity.resetIme = env->GetMethodID(env->GetObjectClass(thiz), "resetIme", "()V");
 +        if (env->ExceptionCheck()) env->ExceptionClear();
+         MainActivity.setRendererViewport = FindMethodOrDie(env, env->GetObjectClass(thiz), "setRendererViewport", "(IIIIFFFF)V", JNI_FALSE);
      }
  
-     return (jlong) (intptr_t) new (malloc(sizeof(LorieViewResources))) LorieViewResources(env, thiz);
-@@ -273,12 +274,12 @@ int LorieViewResources::xcallback(int fd, int events) {
+@@ -288,7 +289,7 @@ int LorieViewResources::xcallback(int fd, int events) {
                      break;
                  }
                  case EVENT_WINDOW_FOCUS_CHANGED: {
 -                    env->CallVoidMethod(thiz, MainActivity.resetIme);
 +                    if (MainActivity.resetIme && thiz) env->CallVoidMethod(thiz, MainActivity.resetIme);
                      break;
+                 }
+                 case EVENT_HEARTBEAT: {
+@@ -298,7 +299,7 @@ int LorieViewResources::xcallback(int fd, int events) {
                  }
                  case EVENT_SYNC_REPLY: {
                      jmethodID id = env->GetMethodID(env->GetObjectClass(thiz), "onSyncReply", "(I)V");
@@ -57,7 +42,7 @@ index 2946a39..2768377 100644
                      break;
                  }
              }
-@@ -494,7 +495,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
+@@ -521,7 +522,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
                  lastInputTimestampMs = nowMs();
                  auto* r = (LorieViewResources*) ptr;
                  if (r && r->connFd != -1) {
@@ -66,7 +51,7 @@ index 2946a39..2768377 100644
                          env->CallVoidMethod(r->thiz, MainActivity.resetIme);
                      sendEvent(r, .mouse = { .t = EVENT_MOUSE, .x = x, .y = y, .detail = (uint8_t) which_button, .down = button_down, .relative = relative });
                  }
-@@ -505,11 +506,10 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
+@@ -532,11 +533,10 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
                  if (action != -1)
                      sendEvent(r, .touch = { .t = EVENT_TOUCH, .type = (uint16_t) action, .id = (uint16_t) id, .x = (uint16_t) x, .y = (uint16_t) y });
              }},
@@ -80,10 +65,10 @@ index 2946a39..2768377 100644
                  }
              }},
 diff --git a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-index f294521..e80882c 100644
+index 96a8a1a..4caca30 100644
 --- a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
 +++ b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-@@ -213,7 +213,9 @@ static jboolean start(JNIEnv *env, jobject self, jobjectArray args) {
+@@ -227,7 +227,9 @@ bool lorieStartServer(int serverArgc, char** serverArgv, JavaVM* javaVm, const l
  
      AChoreographer *choreographer = AChoreographer_getInstance();
      // Trigger it first time
@@ -92,9 +77,9 @@ index f294521..e80882c 100644
 +        AChoreographer_postFrameCallback(choreographer, (AChoreographer_frameCallback) lorieChoreographerFrameCallback, choreographer);
 +    }
  
-     xorg_list_init(&registeredBuffers);
      pthread_create(&t, nullptr, +[](void* cookie) -> void* {
-@@ -259,6 +261,54 @@ static Bool handleTouchEvent(__unused ClientPtr pClient, void *closure) {
+         if (cookie && ((JavaVM*) cookie)->AttachCurrentThread(&serverEnv, nullptr) != JNI_OK)
+@@ -272,6 +274,54 @@ static Bool handleTouchEvent(__unused ClientPtr pClient, void *closure) {
      return TRUE;
  }
  
@@ -149,7 +134,7 @@ index f294521..e80882c 100644
  void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
      ValuatorMask mask;
      lorieEvent e = {0};
-@@ -303,48 +353,18 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
+@@ -319,48 +369,18 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
                  break;
              }
              case EVENT_STYLUS: {
@@ -207,6 +192,24 @@ index f294521..e80882c 100644
                  break;
              }
              case EVENT_MOUSE: {
+diff --git a/lorie/src/main/cpp/lorie/xserver/InitInput.c b/lorie/src/main/cpp/lorie/xserver/InitInput.c
+index a608cf0..a6babc3 100644
+--- a/lorie/src/main/cpp/lorie/xserver/InitInput.c
++++ b/lorie/src/main/cpp/lorie/xserver/InitInput.c
+@@ -285,11 +285,8 @@ InitInput(__unused int argc, __unused char *argv[]) {
+     AttachDevice(NULL, lorieTouch, inputInfo.pointer);
+     AttachDevice(NULL, lorieKeyboard, inputInfo.keyboard);
+ 
+-    // We should explicitly create stylus pen and eraser devices here for the case of X server reset.
+-    if (loriePen && lorieEraser) {
+-        loriePen = lorieEraser = NULL;
+-        lorieSetStylusEnabled(true);
+-    }
++    loriePen = lorieEraser = NULL;
++    lorieSetStylusEnabled(TRUE);
+ 
+     (void) mieqInit();
+ }
 -- 
-2.56.0
+2.56.1
 

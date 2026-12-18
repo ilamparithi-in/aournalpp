@@ -1,7 +1,7 @@
-From 738178d776431de4862dd267796736ceccbb1265 Mon Sep 17 00:00:00 2001
+From 4482dbe026d64cd6c9c4fd9ffc50ef2b98e00490 Mon Sep 17 00:00:00 2001
 From: "Ilamparithi Murali (ilamparithi-in)" <ilamparithi.in@gmail.com>
 Date: Sat, 29 Aug 2026 19:30:59 +0530
-Subject: [PATCH 7/9] feat(input): add Touch Stylus mode with single finger
+Subject: [PATCH 07/10] feat(input): add Touch Stylus mode with single finger
  emulation, multi-touch passthrough, and auto-disable on stylus hover
 
 ---
@@ -13,10 +13,10 @@ Subject: [PATCH 7/9] feat(input): add Touch Stylus mode with single finger
  5 files changed, 249 insertions(+), 39 deletions(-)
 
 diff --git a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-index a201d11..848b4cd 100644
+index bcc841b..8ffba11 100644
 --- a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
 +++ b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-@@ -302,8 +302,14 @@ static Bool handleStylusEvent(__unused ClientPtr pClient, void *closure) {
+@@ -315,8 +315,14 @@ static Bool handleStylusEvent(__unused ClientPtr pClient, void *closure) {
      uint32_t released, pressed, diff;
      DeviceIntPtr device = e->stylus.mouse ? lorieMouse : (e->stylus.eraser ? lorieEraser : loriePen);
      if (!device) {
@@ -33,7 +33,7 @@ index a201d11..848b4cd 100644
      }
  
      double x = max(min((float) e->stylus.x, (float) pScreenPtr->width), 0.0f);
-@@ -316,21 +322,26 @@ static Bool handleStylusEvent(__unused ClientPtr pClient, void *closure) {
+@@ -329,21 +335,26 @@ static Bool handleStylusEvent(__unused ClientPtr pClient, void *closure) {
          valuator_mask_set_double(&mask, 4, e->stylus.tilt_y);
          valuator_mask_set_double(&mask, 5, e->stylus.orientation);
      }
@@ -70,10 +70,10 @@ index a201d11..848b4cd 100644
      buttons_prev = e->stylus.buttons;
  
 diff --git a/lorie/src/main/java/com/termux/x11/LorieView.java b/lorie/src/main/java/com/termux/x11/LorieView.java
-index 17d728b..d68620c 100644
+index 4ebc1e4..48f125b 100644
 --- a/lorie/src/main/java/com/termux/x11/LorieView.java
 +++ b/lorie/src/main/java/com/termux/x11/LorieView.java
-@@ -308,6 +308,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -392,6 +392,7 @@ public class LorieView extends FrameLayout implements InputStub {
          }
      };
  
@@ -81,7 +81,7 @@ index 17d728b..d68620c 100644
      public LorieView(Context context, AttributeSet attrs) { super(context, attrs); }
  
      {
-@@ -371,6 +372,10 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -495,6 +496,10 @@ public class LorieView extends FrameLayout implements InputStub {
          }
      }
  
@@ -92,7 +92,7 @@ index 17d728b..d68620c 100644
      private Prefs mPrefs;
  
      public void setPrefs(Prefs p) {
-@@ -640,8 +645,6 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -765,8 +770,6 @@ public class LorieView extends FrameLayout implements InputStub {
          }
          if (activity != null && activity.mInputHandler != null) {
              activity.mInputHandler.refreshInputDevices();
@@ -101,7 +101,7 @@ index 17d728b..d68620c 100644
          }
      }
  
-@@ -823,8 +826,6 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -948,8 +951,6 @@ public class LorieView extends FrameLayout implements InputStub {
  
          if (activity != null && activity.mInputHandler != null) {
              activity.mInputHandler.refreshInputDevices();
@@ -111,7 +111,7 @@ index 17d728b..d68620c 100644
      }
  
 diff --git a/lorie/src/main/java/com/termux/x11/MainActivity.java b/lorie/src/main/java/com/termux/x11/MainActivity.java
-index 00a321e..32d4f6b 100644
+index 49cb91a..6c91677 100644
 --- a/lorie/src/main/java/com/termux/x11/MainActivity.java
 +++ b/lorie/src/main/java/com/termux/x11/MainActivity.java
 @@ -8,6 +8,7 @@ import static android.view.WindowManager.LayoutParams.*;
@@ -122,7 +122,7 @@ index 00a321e..32d4f6b 100644
  import android.app.ActivityOptions;
  import android.app.AppOpsManager;
  import android.app.PictureInPictureParams;
-@@ -1268,6 +1269,30 @@ public class MainActivity extends AppCompatActivity {
+@@ -1339,6 +1340,30 @@ public class MainActivity extends AppCompatActivity {
              getLorieView().getDisplay().getRealMetrics(m);
      }
  
@@ -154,10 +154,10 @@ index 00a321e..32d4f6b 100644
          if (mInputHandler != null)
              mInputHandler.setCapturingEnabled(enabled);
 diff --git a/lorie/src/main/java/com/termux/x11/input/InputEventSender.java b/lorie/src/main/java/com/termux/x11/input/InputEventSender.java
-index d880eea..e7d1496 100644
+index 5f1aaec..c6fa517 100644
 --- a/lorie/src/main/java/com/termux/x11/input/InputEventSender.java
 +++ b/lorie/src/main/java/com/termux/x11/input/InputEventSender.java
-@@ -66,6 +66,10 @@ public final class InputEventSender {
+@@ -69,6 +69,10 @@ public final class InputEventSender {
          mPressedKeys = new TreeSet<>();
      }
  
@@ -169,7 +169,7 @@ index d880eea..e7d1496 100644
          {META_SHIFT_ON, KEYCODE_SHIFT_LEFT, KEYCODE_SHIFT_RIGHT},
          {META_CTRL_ON, KEYCODE_CTRL_LEFT, KEYCODE_CTRL_RIGHT},
 diff --git a/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java b/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java
-index 07246aa..7309399 100644
+index a71acb6..f9e1edd 100644
 --- a/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java
 +++ b/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java
 @@ -70,6 +70,14 @@ public class TouchInputHandler {
@@ -268,7 +268,7 @@ index 07246aa..7309399 100644
          android.util.Log.d("DEVICES", "external keyboard connected " + stylusAvailable.get());
          Arrays.stream(InputDevice.getDeviceIds())
                  .mapToObj(InputDevice::getDevice)
-@@ -443,8 +507,15 @@ public class TouchInputHandler {
+@@ -448,8 +512,15 @@ public class TouchInputHandler {
              setCapturingEnabled(true);
  
          if (event.getToolType(event.getActionIndex()) == MotionEvent.TOOL_TYPE_STYLUS
@@ -285,7 +285,7 @@ index 07246aa..7309399 100644
  
          if (!isDexEvent(event) && (event.getToolType(event.getActionIndex()) == MotionEvent.TOOL_TYPE_MOUSE
                  || (event.getSource() & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE)
-@@ -456,6 +527,60 @@ public class TouchInputHandler {
+@@ -461,6 +532,60 @@ public class TouchInputHandler {
              if (isDexEvent(event) && mDexListener.onTouch(view, event))
                  return true;
  
@@ -346,7 +346,7 @@ index 07246aa..7309399 100644
              // Give the underlying input strategy a chance to observe the current motion event before
              // passing it to the gesture detectors.  This allows the input strategy to react to the
              // event or save the payload for use in recreating the gesture remotely.
-@@ -515,7 +640,7 @@ public class TouchInputHandler {
+@@ -517,7 +642,7 @@ public class TouchInputHandler {
          mRenderData.screenWidth = screenWidth;
          mRenderData.screenHeight = screenHeight;
          mRenderData.setInputTransform(inputTransform);
@@ -355,7 +355,7 @@ index 07246aa..7309399 100644
  
          if (mTouchpadHandler != null)
              mTouchpadHandler.handleInputTransformChanged(screenWidth, screenHeight, inputTransform);
-@@ -596,7 +721,7 @@ public class TouchInputHandler {
+@@ -599,7 +724,7 @@ public class TouchInputHandler {
                  capturedPointerTransformation = CapturedPointerTransformation.NONE;
          }
  
@@ -364,7 +364,7 @@ index 07246aa..7309399 100644
  
          if (!p.pointerCapture.get() && getLorieView() != null && hasPointerCapture(getLorieView()))
              getLorieView().releasePointerCapture();
-@@ -857,7 +982,11 @@ public class TouchInputHandler {
+@@ -860,7 +985,11 @@ public class TouchInputHandler {
                  return false;
              }
  
@@ -377,7 +377,7 @@ index 07246aa..7309399 100644
              Rect viewport = view.getInputViewport();
              float focusX = detector.getFocusX(), focusY = detector.getFocusY();
              float fracX = viewport.width() > 0 ? (focusX - viewport.left) / (float) viewport.width() : 0.5f;
-@@ -912,7 +1041,8 @@ public class TouchInputHandler {
+@@ -915,7 +1044,8 @@ public class TouchInputHandler {
                  return;
              }
  
@@ -387,7 +387,7 @@ index 07246aa..7309399 100644
              RectF shown = view.getInputSourceRect();
              float marginX = shown.width() * PAN_EDGE_FRACTION;
              float marginY = shown.height() * PAN_EDGE_FRACTION;
-@@ -1057,8 +1187,9 @@ public class TouchInputHandler {
+@@ -1060,8 +1190,9 @@ public class TouchInputHandler {
  
          int k = e.getKeyCode();
  
@@ -504,5 +504,5 @@ index 07246aa..7309399 100644
              return true;
          }
 -- 
-2.56.0
+2.56.1
 

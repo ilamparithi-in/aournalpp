@@ -1,7 +1,7 @@
-From 52f433f1543f102f1451d6d2d7b211dccf8ea69a Mon Sep 17 00:00:00 2001
+From 545d314512f7c263e1b2c33e3beb37c4b16b4d6d Mon Sep 17 00:00:00 2001
 From: "Ilamparithi Murali (ilamparithi-in)" <ilamparithi.in@gmail.com>
 Date: Sat, 29 Aug 2026 21:38:50 +0530
-Subject: [PATCH 8/9] feat(input): optimize stylus button down event sequence
+Subject: [PATCH 08/10] feat(input): optimize stylus button down event sequence
  with micro-steps
 
 ---
@@ -9,7 +9,7 @@ Subject: [PATCH 8/9] feat(input): optimize stylus button down event sequence
  1 file changed, 14 insertions(+), 4 deletions(-)
 
 diff --git a/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java b/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java
-index 7309399..28999dd 100644
+index f9e1edd..5f624d5 100644
 --- a/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java
 +++ b/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java
 @@ -1434,10 +1434,20 @@ public class TouchInputHandler {
@@ -38,5 +38,5 @@ index 7309399..28999dd 100644
              }
  
 -- 
-2.56.0
+2.56.1
 

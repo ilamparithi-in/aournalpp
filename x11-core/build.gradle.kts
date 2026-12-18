@@ -27,13 +27,18 @@ android {
         buildConfigField("String", "COMMIT", "\"termux-x11\"")
         buildConfigField("String", "APPLICATION_ID", "\"dev.ilamparithi.aournalpp\"")
 
+        val aidlHeaders = layout.buildDirectory.dir("generated/aidl_headers").get().asFile
+
         externalNativeBuild {
             cmake {
                 cppFlags("-std=c++17 -fexceptions -frtti")
                 arguments(
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                     "-DANDROID_STL=c++_shared",
-                    "-DPython3_EXECUTABLE=/usr/bin/python3"
+                    "-DPython3_EXECUTABLE=/usr/bin/python3",
+                    "-DLOADER=${rootDir}/submodules/termux-x11/shell-loader/src/main/c/loader.cpp",
+                    "-DAIDL_HEADERS=${aidlHeaders.absolutePath}",
+                    "-DAPPLICATION_ID=dev.ilamparithi.aournalpp"
                 )
             }
         }
@@ -240,6 +245,37 @@ val applySubmodulePatches = tasks.register("applySubmodulePatches") {
     }
 }
 
+val generateAidlHeaders = tasks.register("generateAidlHeaders") {
+    val aidlSrcDir = tasks.named("compileDebugAidl", com.android.build.gradle.tasks.AidlCompile::class.java)
+        .flatMap { it.sourceOutputDir }
+    val aidlHeadersDir = layout.buildDirectory.dir("generated/aidl_headers").get().asFile
+    inputs.dir(aidlSrcDir)
+    outputs.dir(aidlHeadersDir)
+
+    doLast {
+        aidlHeadersDir.deleteRecursively()
+        aidlHeadersDir.mkdirs()
+        val srcDir = aidlSrcDir.get().asFile
+        val descriptorRegex = Regex("""DESCRIPTOR = "([^"]+)"""")
+        val txRegex = Regex("""TRANSACTION_(\w+) = \(android\.os\.IBinder\.FIRST_CALL_TRANSACTION \+ (\d+)\)""")
+        srcDir.walkTopDown().filter { it.isFile && it.extension == "java" }.forEach { javaFile ->
+            val name = javaFile.nameWithoutExtension
+            val text = javaFile.readText()
+            val descriptor = descriptorRegex.find(text)?.groupValues?.get(1)
+            if (descriptor != null) {
+                val codes = txRegex.findAll(text).joinToString("\n") { m ->
+                    val method = m.groupValues[1]
+                    val offset = m.groupValues[2].toInt()
+                    "    ${name}_${method} = ${1 + offset},"
+                }
+                File(aidlHeadersDir, "${name}.h").writeText(
+                    "#pragma once\n#define ${name}_DESCRIPTOR \"$descriptor\"\nenum {\n$codes\n};\n"
+                )
+            }
+        }
+    }
+}
+
 tasks.named("preBuild") {
     dependsOn(generatePrefs)
     dependsOn(generateShortcuts)
@@ -248,4 +284,5 @@ tasks.named("preBuild") {
 
 tasks.matching { it.name.startsWith("configureCMake") }.configureEach {
     dependsOn(applySubmodulePatches)
+    dependsOn(generateAidlHeaders)
 }

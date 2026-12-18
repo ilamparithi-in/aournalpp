@@ -1,27 +1,27 @@
-From 94d4d20ca942e6f4ebdb4d0d216af449d62c4d8c Mon Sep 17 00:00:00 2001
+From 5f996796f576ebe3d3f013477010122ffd6a1fda Mon Sep 17 00:00:00 2001
 From: "Ilamparithi Murali (ilamparithi-in)" <ilamparithi.in@gmail.com>
 Date: Sun, 23 Aug 2026 08:07:54 +0530
-Subject: [PATCH 3/9] feat(ui): add stylus settings, preference definitions,
+Subject: [PATCH 03/10] feat(ui): add stylus settings, preference definitions,
  and null-safety guards
 
 ---
- .../java/com/termux/x11/CmdEntryPoint.java    | 52 +++++++++-------
+ .../java/com/termux/x11/CmdEntryPoint.java    | 37 ++++++++----
  .../java/com/termux/x11/LoriePreferences.java | 60 ++++++++++++++++++-
- .../main/java/com/termux/x11/LorieView.java   | 39 +++++++++---
- .../java/com/termux/x11/MainActivity.java     | 12 +++-
+ .../main/java/com/termux/x11/LorieView.java   | 57 ++++++++++++++----
+ .../java/com/termux/x11/MainActivity.java     |  9 +++
  .../termux/x11/extrakeys/ExtraKeysView.java   |  4 +-
  .../termux/x11/utils/ImeHeightProvider.java   |  2 +
  .../termux/x11/utils/TermuxX11ExtraKeys.java  | 25 ++++++--
  lorie/src/main/res/values/arrays.xml          | 11 ++++
  lorie/src/main/res/values/strings.xml         | 21 +++++++
  lorie/src/main/res/xml/preferences.xml        | 52 ++++++++++++++++
- 10 files changed, 238 insertions(+), 40 deletions(-)
+ 10 files changed, 244 insertions(+), 34 deletions(-)
 
 diff --git a/lorie/src/main/java/com/termux/x11/CmdEntryPoint.java b/lorie/src/main/java/com/termux/x11/CmdEntryPoint.java
-index 876fa1b..f188ea9 100644
+index 8aebb42..a605bad 100644
 --- a/lorie/src/main/java/com/termux/x11/CmdEntryPoint.java
 +++ b/lorie/src/main/java/com/termux/x11/CmdEntryPoint.java
-@@ -49,8 +49,15 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
+@@ -61,8 +61,15 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
          Looper.loop();
      }
  
@@ -39,7 +39,7 @@ index 876fa1b..f188ea9 100644
              System.exit(1);
      }
  
-@@ -93,13 +100,15 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
+@@ -105,13 +112,20 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
  
      static void sendBroadcast(Intent intent) {
          try {
@@ -56,45 +56,31 @@ index 876fa1b..f188ea9 100644
 +        } catch (Throwable e) {
 +            Log.e("Broadcast", "Failed to broadcast intent through Context:", e);
 +        }
- 
++
++        if (ctx == null)
++            Log.i("Broadcast", "Context is null, falling back to manual broadcasting");
 +        try {
-             String packageName;
-             try {
-                 packageName = android.app.ActivityThread.getPackageManager().getPackagesForUid(getuid())[0];
-@@ -122,19 +131,20 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
-                 }
-             }
- 
--            assert am != null;
--            IIntentSender sender = am.getIntentSender(1, packageName, null, null, 0, new Intent[] { intent },
--                    null, PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_ONE_SHOT, null, 0);
--            try {
--                //noinspection JavaReflectionMemberAccess
--                IIntentSender.class
--                        .getMethod("send", int.class, Intent.class, String.class, IBinder.class, IIntentReceiver.class, String.class, Bundle.class)
--                        .invoke(sender, 0, intent, null, null, new IIntentReceiver.Stub() {
--                            @Override public void performReceive(Intent i, int r, String d, Bundle e, boolean o, boolean s, int a) {}
--                        }, null, null);
--            } catch (Exception ex) {
--                throw new RuntimeException(ex);
-+            if (am != null) {
-+                IIntentSender sender = am.getIntentSender(1, packageName, null, null, 0, new Intent[] { intent },
-+                        null, PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_ONE_SHOT, null, 0);
-+                if (sender != null) {
-+                    //noinspection JavaReflectionMemberAccess
-+                    IIntentSender.class
-+                            .getMethod("send", int.class, Intent.class, String.class, IBinder.class, IIntentReceiver.class, String.class, Bundle.class)
-+                            .invoke(sender, 0, intent, null, null, new IIntentReceiver.Stub() {
-+                                @Override public void performReceive(Intent i, int r, String d, Bundle e, boolean o, boolean s, int a) {}
-+                            }, null, null);
-+                }
-             }
+             sendBroadcastManually(intent);
 +        } catch (Throwable ex) {
 +            Log.w("Broadcast", "Manual broadcast via reflection not supported on this Android platform version: " + ex.getMessage());
          }
      }
  
-@@ -190,7 +200,7 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
+@@ -138,9 +152,12 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
+             }
+         }
+ 
+-        assert am != null;
++        if (am == null)
++            return;
+         IIntentSender sender = am.getIntentSender(1, packageName, null, null, 0, new Intent[] { intent },
+                 null, PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_ONE_SHOT, null, 0);
++        if (sender == null)
++            return;
+         IIntentReceiver receiver = new IIntentReceiver.Stub() {
+             @Override public void performReceive(Intent i, int r, String d, Bundle e, boolean o, boolean s, int a) {}
+         };
+@@ -219,7 +236,7 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
          } catch (Exception e) {
              Log.e("CmdEntryPoint", "Something went wrong when preparing MainLooper", e);
          }
@@ -102,9 +88,9 @@ index 876fa1b..f188ea9 100644
 +        handler = new Handler(Looper.getMainLooper());
      }
  
-     private static void initEntryPoint() {
+     // Path of the APK this class was loaded from; its native libraries are reachable as "<apk>!/lib/<abi>/<library>".
 diff --git a/lorie/src/main/java/com/termux/x11/LoriePreferences.java b/lorie/src/main/java/com/termux/x11/LoriePreferences.java
-index 58049c7..ab10a45 100644
+index 74eabf3..bb819c6 100644
 --- a/lorie/src/main/java/com/termux/x11/LoriePreferences.java
 +++ b/lorie/src/main/java/com/termux/x11/LoriePreferences.java
 @@ -29,6 +29,7 @@ import androidx.core.app.ActivityCompat;
@@ -115,7 +101,7 @@ index 58049c7..ab10a45 100644
  
  import android.os.Handler;
  import android.os.IBinder;
-@@ -255,7 +256,10 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
+@@ -256,7 +257,10 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
          @SuppressLint("DiscouragedApi")
          int findId(String name) {
              //noinspection DataFlowIssue
@@ -127,7 +113,7 @@ index 58049c7..ab10a45 100644
          }
  
          /** @noinspection DataFlowIssue*/
-@@ -319,12 +323,29 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
+@@ -320,12 +324,29 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
              setVisible("showStylusClickOverride", stylusAvailable);
              setVisible("stylusIsMouse", stylusAvailable);
              setVisible("stylusButtonContactModifierMode", stylusAvailable);
@@ -157,7 +143,7 @@ index 58049c7..ab10a45 100644
          private void setSummary(CharSequence key, int disabled) {
              Preference pref = findPreference(key);
              if (pref != null)
-@@ -384,6 +405,30 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
+@@ -385,6 +406,30 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
              setVisible("requestNotificationPermission", requestNotificationPermissionVisible);
  
              updateScreenIdleTimeoutSummary();
@@ -188,7 +174,7 @@ index 58049c7..ab10a45 100644
          }
  
          private static String formatTimeout(long timeoutMs) {
-@@ -507,6 +552,15 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
+@@ -508,6 +553,15 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
              if ("showAdditionalKbd".contentEquals(key) && (Boolean) newValue)
                  prefs().additionalKbdVisible.put(true);
  
@@ -204,7 +190,7 @@ index 58049c7..ab10a45 100644
              if ("enableAccessibilityServiceAutomatically".contentEquals(key)) {
                  if (!((Boolean) newValue))
                      KeyInterceptor.shutdown(false);
-@@ -948,14 +1002,14 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
+@@ -980,14 +1034,14 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
  
          @Override public void putBoolean(String k, boolean v) {
              checkAttached();
@@ -222,10 +208,10 @@ index 58049c7..ab10a45 100644
              return preferences.getBoolean(k, d);
          }
 diff --git a/lorie/src/main/java/com/termux/x11/LorieView.java b/lorie/src/main/java/com/termux/x11/LorieView.java
-index 7f4cb0a..951ea1c 100644
+index a190cf2..4f7e45c 100644
 --- a/lorie/src/main/java/com/termux/x11/LorieView.java
 +++ b/lorie/src/main/java/com/termux/x11/LorieView.java
-@@ -210,7 +210,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -231,7 +231,7 @@ public class LorieView extends FrameLayout implements InputStub {
  
              currentComposingText = reuse ? newText : null;
  
@@ -234,7 +220,55 @@ index 7f4cb0a..951ea1c 100644
                  activity.mExtraKeys.unsetSpecialKeys();
              commitedText = true;
              return true;
-@@ -354,8 +354,31 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -354,7 +354,8 @@ public class LorieView extends FrameLayout implements InputStub {
+         @Override public void surfaceCreated(@NonNull SurfaceHolder holder) {}
+ 
+         @Override public void surfaceChanged(@NonNull SurfaceHolder holder, int f, int width, int height) {
+-            activity.windowChanged(holder.getSurface());
++            if (activity != null)
++                activity.windowChanged(holder.getSurface());
+             width = getMeasuredWidth();
+             height = getMeasuredHeight();
+ 
+@@ -363,18 +364,21 @@ public class LorieView extends FrameLayout implements InputStub {
+         }
+ 
+         @Override public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
+-            activity.windowChanged(null);
++            if (activity != null)
++                activity.windowChanged(null);
+         }
+     };
+     private final SurfaceHolder.Callback mCursorSurfaceCallback = new SurfaceHolder.Callback() {
+         @Override public void surfaceCreated(@NonNull SurfaceHolder holder) {}
+ 
+         @Override public void surfaceChanged(@NonNull SurfaceHolder holder, int f, int width, int height) {
+-            activity.cursorWindowChanged(holder.getSurface());
++            if (activity != null)
++                activity.cursorWindowChanged(holder.getSurface());
+         }
+ 
+         @Override public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
+-            activity.cursorWindowChanged(null);
++            if (activity != null)
++                activity.cursorWindowChanged(null);
+         }
+     };
+ 
+@@ -426,8 +430,10 @@ public class LorieView extends FrameLayout implements InputStub {
+     void sendSurface() {
+         Surface surface = pictureView.getHolder().getSurface();
+         Surface cursorSurface = cursorView.getHolder().getSurface();
+-        activity.windowChanged(surface != null && surface.isValid() ? surface : null);
+-        activity.cursorWindowChanged(cursorSurface != null && cursorSurface.isValid() ? cursorSurface : null);
++        if (activity != null) {
++            activity.windowChanged(surface != null && surface.isValid() ? surface : null);
++            activity.cursorWindowChanged(cursorSurface != null && cursorSurface.isValid() ? cursorSurface : null);
++        }
+         updateViewport();
+     }
+ 
+@@ -472,8 +478,31 @@ public class LorieView extends FrameLayout implements InputStub {
          }
      }
  
@@ -267,7 +301,7 @@ index 7f4cb0a..951ea1c 100644
          int w = width;
          int h = height;
          switch(prefs.displayResolutionMode.get()) {
-@@ -419,7 +442,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -538,7 +567,7 @@ public class LorieView extends FrameLayout implements InputStub {
  
          if (getDisplay() == null || getDisplay().getDisplayId() == Display.DEFAULT_DISPLAY)
              name = "builtin";
@@ -276,7 +310,7 @@ index 7f4cb0a..951ea1c 100644
              name = "dex";
          else
              name = "external";
-@@ -479,7 +502,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -598,7 +627,7 @@ public class LorieView extends FrameLayout implements InputStub {
      }
  
      private void updateViewport() {
@@ -285,7 +319,7 @@ index 7f4cb0a..951ea1c 100644
  
          int surfaceW = getMeasuredWidth(), surfaceH = getMeasuredHeight();
          // Views the insets reserve room for are hidden while the dimensions are frozen.
-@@ -568,7 +591,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -687,7 +716,7 @@ public class LorieView extends FrameLayout implements InputStub {
          if (hardwareKbdScancodesWorkaround)
              return false;
  
@@ -294,7 +328,7 @@ index 7f4cb0a..951ea1c 100644
      }
  
      @Override
-@@ -586,6 +609,9 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -705,6 +734,9 @@ public class LorieView extends FrameLayout implements InputStub {
      ClipboardManager.OnPrimaryClipChangedListener clipboardListener = this::handleClipboardChange;
  
      public void reloadPreferences(Prefs p) {
@@ -304,7 +338,7 @@ index 7f4cb0a..951ea1c 100644
          String filtering = p.displayFilteringMode.get();
          setFiltering(mNativeContext, "nearest".equals(filtering) ? GLES20.GL_NEAREST : GLES20.GL_LINEAR);
          setFollowCursorPan(mNativeContext, p.zoomFollowsCursor.get());
-@@ -655,7 +681,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -774,7 +806,7 @@ public class LorieView extends FrameLayout implements InputStub {
  
      @Override
      public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
@@ -313,8 +347,8 @@ index 7f4cb0a..951ea1c 100644
              outAttrs.inputType = InputType.TYPE_NULL;
          else
              outAttrs.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_NORMAL;
-@@ -702,7 +728,6 @@ public class LorieView extends SurfaceView implements InputStub {
-     @FastNative private native long getCursorPosition(long ptr);
+@@ -821,7 +853,6 @@ public class LorieView extends FrameLayout implements InputStub {
+     @FastNative private native boolean getCursorState(long ptr, int[] state);
      @FastNative private native void sendSync(long ptr, int serial);
  
 -    // Public API stays free of the native pointer; it's threaded through to an overload below.
@@ -322,18 +356,10 @@ index 7f4cb0a..951ea1c 100644
      @FastNative private static native void connect(long ptr, int fd);
  
 diff --git a/lorie/src/main/java/com/termux/x11/MainActivity.java b/lorie/src/main/java/com/termux/x11/MainActivity.java
-index cb7f629..00a321e 100644
+index 735a5ee..49cb91a 100644
 --- a/lorie/src/main/java/com/termux/x11/MainActivity.java
 +++ b/lorie/src/main/java/com/termux/x11/MainActivity.java
-@@ -28,6 +28,7 @@ import android.os.Build.VERSION_CODES;
- import android.os.Bundle;
- import android.os.Handler;
- import android.os.IBinder;
-+import android.os.Looper;
- import android.os.ParcelFileDescriptor;
- import android.os.SystemClock;
- import android.provider.Settings;
-@@ -70,6 +71,7 @@ import androidx.viewpager.widget.ViewPager;
+@@ -73,6 +73,7 @@ import androidx.viewpager.widget.ViewPager;
  import com.termux.x11.extrakeys.ExtraKeysInfo;
  import com.termux.x11.input.InputEventSender;
  import com.termux.x11.input.InputStub;
@@ -341,12 +367,7 @@ index cb7f629..00a321e 100644
  import com.termux.x11.input.TouchInputHandler;
  import com.termux.x11.utils.ImeHeightProvider;
  import com.termux.x11.utils.KeyInterceptor;
-@@ -92,10 +94,11 @@ public class MainActivity extends AppCompatActivity {
-     public static final String ACTION_STOP = "com.termux.x11.ACTION_STOP";
-     public static final String ACTION_CUSTOM = "com.termux.x11.ACTION_CUSTOM";
- 
--    public static Handler handler = new Handler();
-+    public static Handler handler = new Handler(Looper.getMainLooper());
+@@ -99,6 +100,7 @@ public class MainActivity extends AppCompatActivity {
      private final Runnable connectRetry = this::tryConnect;
      FrameLayout frm;
      TouchInputHandler mInputHandler;
@@ -354,7 +375,7 @@ index cb7f629..00a321e 100644
      protected ICmdEntryInterface service = null;
      public TermuxX11ExtraKeys mExtraKeys;
      private DisplayManager displayManager;
-@@ -278,6 +281,7 @@ public class MainActivity extends AppCompatActivity {
+@@ -286,6 +288,7 @@ public class MainActivity extends AppCompatActivity {
          }
      }
  
@@ -362,7 +383,7 @@ index cb7f629..00a321e 100644
      /** Unwraps the {@link MainActivity} a view's {@link Context} was inflated with, if any. */
      public static MainActivity findActivity(Context context) {
          while (context instanceof ContextWrapper) {
-@@ -326,6 +330,8 @@ public class MainActivity extends AppCompatActivity {
+@@ -334,6 +337,8 @@ public class MainActivity extends AppCompatActivity {
          View lorieParent = (View) lorieView.getParent();
  
          mInputHandler = new TouchInputHandler(this, new InputEventSender(this, lorieView));
@@ -371,7 +392,7 @@ index cb7f629..00a321e 100644
          mLorieKeyListener = (v, k, e) -> {
              InputDevice dev = e.getDevice();
              boolean result = mInputHandler.sendKeyEvent(e);
-@@ -775,6 +781,8 @@ public class MainActivity extends AppCompatActivity {
+@@ -819,6 +824,8 @@ public class MainActivity extends AppCompatActivity {
          LorieView lorieView = getLorieView();
  
          mInputHandler.reloadPreferences(prefs);
@@ -380,7 +401,7 @@ index cb7f629..00a321e 100644
          lorieView.reloadPreferences(prefs);
  
          if (mExtraKeys != null)
-@@ -973,6 +981,8 @@ public class MainActivity extends AppCompatActivity {
+@@ -1041,6 +1048,8 @@ public class MainActivity extends AppCompatActivity {
      }
  
      public boolean handleKey(KeyEvent e) {
@@ -425,10 +446,10 @@ index 54dbbc7..d85d209 100644
          int imeHeight = 0;
          if (activity.hasWindowFocus() && !SamsungDexUtils.checkDeXEnabled(activity) && !activity.isInPictureInPictureMode()) {
 diff --git a/lorie/src/main/java/com/termux/x11/utils/TermuxX11ExtraKeys.java b/lorie/src/main/java/com/termux/x11/utils/TermuxX11ExtraKeys.java
-index 9547407..265fb27 100644
+index 37bdd5c..70adc24 100644
 --- a/lorie/src/main/java/com/termux/x11/utils/TermuxX11ExtraKeys.java
 +++ b/lorie/src/main/java/com/termux/x11/utils/TermuxX11ExtraKeys.java
-@@ -18,8 +18,10 @@ import android.widget.Toast;
+@@ -19,8 +19,10 @@ import android.widget.Toast;
  import androidx.annotation.NonNull;
  
  import com.termux.x11.extrakeys.*;
@@ -439,7 +460,7 @@ index 9547407..265fb27 100644
  
  import org.json.JSONException;
  
-@@ -194,6 +196,13 @@ public class TermuxX11ExtraKeys implements ExtraKeysView.IExtraKeysView {
+@@ -218,6 +220,13 @@ public class TermuxX11ExtraKeys implements ExtraKeysView.IExtraKeysView {
              onTerminalExtraKeyButtonClick(view, key, ctrlDown, altDown, shiftDown, metaDown, fnDown);
      }
  
@@ -453,7 +474,7 @@ index 9547407..265fb27 100644
      /**
       * Set the terminal extra keys and style.
       */
-@@ -202,19 +211,23 @@ public class TermuxX11ExtraKeys implements ExtraKeysView.IExtraKeysView {
+@@ -226,19 +235,23 @@ public class TermuxX11ExtraKeys implements ExtraKeysView.IExtraKeysView {
          mExtraKeysInfo = null;
  
          try {
@@ -504,10 +525,10 @@ index b34086f..2902d47 100644
 +    </string-array>
  </resources>
 diff --git a/lorie/src/main/res/values/strings.xml b/lorie/src/main/res/values/strings.xml
-index 4e3f52c..91ee274 100644
+index fcbac25..9bc2fe3 100644
 --- a/lorie/src/main/res/values/strings.xml
 +++ b/lorie/src/main/res/values/strings.xml
-@@ -127,4 +127,25 @@ E.g. <b>META</b> for <i>META key</i>, \n
+@@ -130,4 +130,25 @@ E.g. <b>META</b> for <i>META key</i>, \n
      <string name="lorie_pref_summary_requiresTrackpadAndNative">Requires "Touchscreen input mode" to be "Trackpad" and "Display resolution mode" to be not "native"</string>
      <string name="lorie_pref_summary_screenIdleTimeoutConflict">⚠️ System screen timeout (%s) is longer and takes priority</string>
      <string name="lorie_pref_screenIdleTimeoutSystem">System (%s)</string>
@@ -534,18 +555,18 @@ index 4e3f52c..91ee274 100644
 +    <string name="pref_lenovoPenLongPressClickTitle">Long Press and Click (604)</string>
  </resources>
 diff --git a/lorie/src/main/res/xml/preferences.xml b/lorie/src/main/res/xml/preferences.xml
-index 7adb171..64c0af8 100644
+index b1149da..bd2b554 100644
 --- a/lorie/src/main/res/xml/preferences.xml
 +++ b/lorie/src/main/res/xml/preferences.xml
-@@ -37,6 +37,7 @@
-         <SwitchPreferenceCompat app:key="tapToMove" app:defaultValue="true" />
+@@ -38,6 +38,7 @@
+         <SwitchPreferenceCompat app:key="invertScrolling" app:defaultValue="false" />
          <SwitchPreferenceCompat app:key="ignoreGamepadEvents" app:defaultValue="false" />
          <SwitchPreferenceCompat app:key="zoomFollowsCursor" app:defaultValue="true" />
 +        <Preference app:key="lenovoPenMappingEntry" app:title="@string/pref_lenovoPenMapping" app:fragment="lenovoPenMapping" />
      </PreferenceScreen>
      <PreferenceScreen app:key="kbd">
          <SwitchPreferenceCompat app:key="showAdditionalKbd" app:defaultValue="true" />
-@@ -79,4 +80,55 @@
+@@ -80,4 +81,55 @@
          <ListPreference app:key="notificationButton1Action" app:defaultValue="exit" app:entries="@array/userActionsValues" app:entryValues="@array/userActionsValues" />
          <ListPreference app:key="mediaKeysAction" app:defaultValue="no action" app:entries="@array/userActionsMediaKeyValues" app:entryValues="@array/userActionsMediaKeyValues" />
      </PreferenceScreen>
@@ -602,5 +623,5 @@ index 7adb171..64c0af8 100644
 +    </PreferenceScreen>
  </PreferenceScreen>
 -- 
-2.56.0
+2.56.1
 

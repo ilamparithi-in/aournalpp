@@ -239,7 +239,7 @@ class CanvasActivity : ComponentActivity() {
                     activeLorieView?.reloadPreferences(prefs)
                 }
                 "touchMode", "capturedPointerSpeedFactor", "transformCapturedPointer",
-                "tapToMove", "scaleTouchpad", "stylusIsMouse", "stylusButtonContactModifierMode" -> {
+                "tapToMove", "invertScrolling", "scaleTouchpad", "stylusIsMouse", "stylusButtonContactModifierMode" -> {
                     inputHandler?.reloadPreferences(prefs)
                 }
                 else -> {
@@ -271,10 +271,11 @@ class CanvasActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         activeLorieView?.let { view ->
-            if (view.width > 0 && view.height > 0 && view.holder.surface?.isValid == true) {
+            val surfaceView = view.pictureView
+            if (surfaceView.width > 0 && surfaceView.height > 0 && surfaceView.holder.surface?.isValid == true) {
                 try {
-                    val bmp = createBitmap(view.width, view.height)
-                    PixelCopy.request(view, bmp, { res ->
+                    val bmp = createBitmap(surfaceView.width, surfaceView.height)
+                    PixelCopy.request(surfaceView, bmp, { res ->
                         if (res == PixelCopy.SUCCESS) {
                             lifecycleScope.launch(Dispatchers.IO) {
                                 val openWins = supervisor.queryOpenWindows()
@@ -1118,10 +1119,11 @@ class CanvasActivity : ComponentActivity() {
                 DocumentRepository.getInstance(this@CanvasActivity).recordNoteOpened(targetPath)
             }
             activeLorieView?.let { view ->
-                if (view.width > 0 && view.height > 0 && view.holder.surface?.isValid == true) {
+                val surfaceView = view.pictureView
+                if (surfaceView.width > 0 && surfaceView.height > 0 && surfaceView.holder.surface?.isValid == true) {
                     try {
-                        val bmp = createBitmap(view.width, view.height)
-                        PixelCopy.request(view, bmp, { res ->
+                        val bmp = createBitmap(surfaceView.width, surfaceView.height)
+                        PixelCopy.request(surfaceView, bmp, { res ->
                             if (res == PixelCopy.SUCCESS) {
                                 lifecycleScope.launch(Dispatchers.IO) {
                                     val currentWins = supervisor.queryOpenWindows()

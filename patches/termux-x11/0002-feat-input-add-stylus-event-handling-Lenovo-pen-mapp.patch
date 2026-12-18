@@ -1,7 +1,7 @@
-From c810987264db5f42772184090240b56242043323 Mon Sep 17 00:00:00 2001
+From 28191a80f0445d8a62a8b3bb2a0330f873e7fe8c Mon Sep 17 00:00:00 2001
 From: "Ilamparithi Murali (ilamparithi-in)" <ilamparithi.in@gmail.com>
 Date: Sun, 23 Aug 2026 08:07:47 +0530
-Subject: [PATCH 2/9] feat(input): add stylus event handling, Lenovo pen
+Subject: [PATCH 02/10] feat(input): add stylus event handling, Lenovo pen
  mapper, and stylus state tracking
 
 ---
@@ -18,10 +18,10 @@ Subject: [PATCH 2/9] feat(input): add stylus event handling, Lenovo pen
  create mode 100644 lorie/src/main/java/dev/ilamparithi/lppdebug/helper/PenButtonEvent.java
 
 diff --git a/lorie/src/main/java/com/termux/x11/input/InputEventSender.java b/lorie/src/main/java/com/termux/x11/input/InputEventSender.java
-index 22135e6..d880eea 100644
+index 022d014..5f1aaec 100644
 --- a/lorie/src/main/java/com/termux/x11/input/InputEventSender.java
 +++ b/lorie/src/main/java/com/termux/x11/input/InputEventSender.java
-@@ -246,7 +246,7 @@ public final class InputEventSender {
+@@ -269,7 +269,7 @@ public final class InputEventSender {
          // For Enter getUnicodeChar() returns 10 (line feed), but we still
          // want to send it as KeyEvent.
          char unicode = keyCode != KEYCODE_ENTER ? (char) e.getUnicodeChar() : 0;
@@ -335,7 +335,7 @@ index 0000000..21e6de4
 +    }
 +}
 diff --git a/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java b/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java
-index ec1323a..07246aa 100644
+index 11309ed..a71acb6 100644
 --- a/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java
 +++ b/lorie/src/main/java/com/termux/x11/input/TouchInputHandler.java
 @@ -10,6 +10,7 @@ import static android.view.KeyEvent.KEYCODE_VOLUME_DOWN;
@@ -517,7 +517,7 @@ index ec1323a..07246aa 100644
      }
  
      boolean isDexEvent(MotionEvent event) {
-@@ -426,16 +533,17 @@ public class TouchInputHandler {
+@@ -428,16 +535,17 @@ public class TouchInputHandler {
      }
  
      private static boolean hasPointerCapture(View view) {
@@ -540,7 +540,7 @@ index ec1323a..07246aa 100644
          }
  
          if (mInjector.pauseKeyInterceptingWithEsc) {
-@@ -490,10 +598,10 @@ public class TouchInputHandler {
+@@ -493,10 +601,10 @@ public class TouchInputHandler {
  
          mActivity.getRealMetrics(mMetrics);
  
@@ -554,7 +554,7 @@ index ec1323a..07246aa 100644
          SamsungDexUtils.dexMetaKeyCapture(mActivity, mInjector.dexMetaKeyCapture && keyIntercepting);
  
          swipeUpAction = extractUserActionFromPreferences(p, "swipeUp");
-@@ -515,15 +623,20 @@ public class TouchInputHandler {
+@@ -518,15 +626,20 @@ public class TouchInputHandler {
              return noAction;
  
          switch(pref.asList().get()) {
@@ -582,7 +582,7 @@ index ec1323a..07246aa 100644
              default: return noAction;
          }
      }
-@@ -640,7 +753,8 @@ public class TouchInputHandler {
+@@ -643,7 +756,8 @@ public class TouchInputHandler {
          private static final long CURSOR_SYNC_RELEASE_GRACE_MS = 50;
          private final Runnable mCursorSyncTimeout = () -> {
              mPendingCursorSyncSerial = -1;
@@ -592,7 +592,7 @@ index ec1323a..07246aa 100644
          };
  
          /** Fires once the X server confirms the post-pinch cursor correction has taken effect. */
-@@ -650,10 +764,13 @@ public class TouchInputHandler {
+@@ -653,10 +767,13 @@ public class TouchInputHandler {
              mGestureListenerHandler.removeCallbacks(mCursorSyncTimeout);
              mPendingCursorSyncSerial = -1;
              // Small grace period on top of the server's own confirmation, as extra safety margin.
@@ -608,7 +608,7 @@ index ec1323a..07246aa 100644
              if (msg.what == InputStub.BUTTON_LEFT)
                  mInputStrategy.onTap(InputStub.BUTTON_LEFT);
              return true;
-@@ -978,8 +1095,10 @@ public class TouchInputHandler {
+@@ -981,8 +1098,10 @@ public class TouchInputHandler {
              if (e.isFromSource(InputDevice.SOURCE_MOUSE) || e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
                  if (e.getRepeatCount() != 0) // ignore auto-repeat
                      return true;
@@ -809,5 +809,5 @@ index 0000000..25516ff
 +    }
 +}
 -- 
-2.56.0
+2.56.1
 

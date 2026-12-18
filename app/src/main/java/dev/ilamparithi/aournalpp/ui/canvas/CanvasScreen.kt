@@ -522,14 +522,14 @@ fun CanvasScreen(
                 }
 
                 fun captureCurrentWindowPreview(onCaptured: ((Bitmap) -> Unit)? = null) {
-                    val view = activity.activeLorieView ?: return
-                    if (view.width <= 0 || view.height <= 0) return
-                    val surface = view.holder.surface
+                    val surfaceView = activity.activeLorieView?.pictureView ?: return
+                    if (surfaceView.width <= 0 || surfaceView.height <= 0) return
+                    val surface = surfaceView.holder.surface
                     if (surface == null || !surface.isValid) return
                     if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
                     try {
-                        val bitmap = createBitmap(view.width, view.height)
-                        PixelCopy.request(view, bitmap, { result ->
+                        val bitmap = createBitmap(surfaceView.width, surfaceView.height)
+                        PixelCopy.request(surfaceView, bitmap, { result ->
                             if (result == PixelCopy.SUCCESS) {
                                 onCaptured?.invoke(bitmap)
                             }

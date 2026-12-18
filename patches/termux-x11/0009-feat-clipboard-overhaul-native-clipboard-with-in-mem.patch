@@ -1,22 +1,22 @@
-From 122c2a64188653fe1a8edd805b651e9cd90282aa Mon Sep 17 00:00:00 2001
+From d4c4b3ffb68de6e6651fcd03bdf88519f256ac06 Mon Sep 17 00:00:00 2001
 From: "Ilamparithi Murali (ilamparithi-in)" <ilamparithi.in@gmail.com>
 Date: Sun, 30 Aug 2026 02:20:17 +0530
-Subject: [PATCH 9/9] feat(clipboard): overhaul native clipboard with in-memory
- pre-staging and selective TARGETS
+Subject: [PATCH 09/10] feat(clipboard): overhaul native clipboard with
+ in-memory pre-staging and selective TARGETS
 
 ---
- lorie/src/main/cpp/lorie/activity.cpp         |  15 -
+ .../src/main/cpp/lorie/activity/activity.cpp  |  15 -
  lorie/src/main/cpp/lorie/clipboard.c          | 454 +++++++-----------
  lorie/src/main/cpp/lorie/cmdentrypoint.cpp    |   9 +-
  lorie/src/main/cpp/lorie/lorie.h              |  10 +-
  .../main/java/com/termux/x11/LorieView.java   | 152 +++---
  5 files changed, 252 insertions(+), 388 deletions(-)
 
-diff --git a/lorie/src/main/cpp/lorie/activity.cpp b/lorie/src/main/cpp/lorie/activity.cpp
-index ed6cd5b..117d305 100644
---- a/lorie/src/main/cpp/lorie/activity.cpp
-+++ b/lorie/src/main/cpp/lorie/activity.cpp
-@@ -266,14 +266,6 @@ int LorieViewResources::xcallback(int fd, int events) {
+diff --git a/lorie/src/main/cpp/lorie/activity/activity.cpp b/lorie/src/main/cpp/lorie/activity/activity.cpp
+index 6a3db57..b563e0c 100644
+--- a/lorie/src/main/cpp/lorie/activity/activity.cpp
++++ b/lorie/src/main/cpp/lorie/activity/activity.cpp
+@@ -286,14 +286,6 @@ int LorieViewResources::xcallback(int fd, int events) {
                          }
                          env->DeleteLocalRef(mime);
                          env->DeleteLocalRef(byteArr);
@@ -31,7 +31,7 @@ index ed6cd5b..117d305 100644
                      } else {
                          log(DEBUG, "Clipboard text content (%u symbols)", e.clipboardSend.count);
                          jmethodID id = env->GetMethodID(env->GetObjectClass(thiz), "setClipboardText", "(Ljava/lang/String;)V");
-@@ -288,13 +280,6 @@ int LorieViewResources::xcallback(int fd, int events) {
+@@ -308,13 +300,6 @@ int LorieViewResources::xcallback(int fd, int events) {
                      free(clipboard);
                      break;
                  }
@@ -625,10 +625,10 @@ index b2509d2..17e564c 100644
 -        FatalError("Adding ClientStateCallback failed\n");
  }
 diff --git a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-index 848b4cd..714745d 100644
+index 8ffba11..5b00629 100644
 --- a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
 +++ b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-@@ -489,7 +489,7 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
+@@ -512,7 +512,7 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
                  QueueWorkProc(+[](__unused ClientPtr pClient, void *closure) -> Bool {
                      // This must be done only on X server thread.
                      auto *p = (ClipboardPayload*) closure;
@@ -637,7 +637,7 @@ index 848b4cd..714745d 100644
                      free(p);
                      return TRUE;
                  }, nullptr, p);
-@@ -561,13 +561,6 @@ void lorieSendSyncReply(uint32_t serial) {
+@@ -581,13 +581,6 @@ void lorieSendHeartbeat(void) {
      }
  }
  
@@ -648,16 +648,16 @@ index 848b4cd..714745d 100644
 -    }
 -}
 -
- bool lorieConnectionAlive(void) {
-     if (conn_fd == -1)
+ bool lorieConnectionAlive(int fd) {
+     if (fd == -1)
          return false;
 diff --git a/lorie/src/main/cpp/lorie/lorie.h b/lorie/src/main/cpp/lorie/lorie.h
-index ffb3d90..3240033 100644
+index 1c718a1..bffa320 100644
 --- a/lorie/src/main/cpp/lorie/lorie.h
 +++ b/lorie/src/main/cpp/lorie/lorie.h
-@@ -25,17 +25,17 @@ extern "C" {
- 
+@@ -26,17 +26,17 @@ extern "C" {
  struct lorie_shared_server_state;
+ struct lorie_renderer_state;
  
 -#define LORIE_CLIPBOARD_TEXT 0
 -#define LORIE_CLIPBOARD_IMAGE_PNG 1
@@ -677,12 +677,12 @@ index ffb3d90..3240033 100644
 -void lorieHandleClipboardData(uint8_t mimeType, const char* data, size_t len);
  void lorieSetStylusEnabled(Bool enabled);
  void lorieSyncLockKeysState(uint8_t state);
- void lorieWakeServer(void);
+ void lorieReleaseAllKeys(void);
 diff --git a/lorie/src/main/java/com/termux/x11/LorieView.java b/lorie/src/main/java/com/termux/x11/LorieView.java
-index d68620c..79f8c95 100644
+index 48f125b..f805004 100644
 --- a/lorie/src/main/java/com/termux/x11/LorieView.java
 +++ b/lorie/src/main/java/com/termux/x11/LorieView.java
-@@ -629,6 +629,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -754,6 +754,7 @@ public class LorieView extends FrameLayout implements InputStub {
      }
  
      ClipboardManager.OnPrimaryClipChangedListener clipboardListener = this::handleClipboardChange;
@@ -690,7 +690,7 @@ index d68620c..79f8c95 100644
  
      public void reloadPreferences(Prefs p) {
          if (p != null) {
-@@ -649,7 +650,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -774,7 +775,7 @@ public class LorieView extends FrameLayout implements InputStub {
      }
  
      // It is used in native code
@@ -699,7 +699,7 @@ index d68620c..79f8c95 100644
          if (clipboard == null || text == null) return;
          try {
              isUpdatingFromX11 = true;
-@@ -664,7 +665,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -789,7 +790,7 @@ public class LorieView extends FrameLayout implements InputStub {
      }
  
      // It is used in native code
@@ -708,7 +708,7 @@ index d68620c..79f8c95 100644
          if (clipboard == null || imageBytes == null || imageBytes.length == 0) return;
          try {
              File clipDir = new File(getContext().getCacheDir(), "clipboard");
-@@ -689,7 +690,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -814,7 +815,7 @@ public class LorieView extends FrameLayout implements InputStub {
      }
  
      // It is used in native code
@@ -717,7 +717,7 @@ index d68620c..79f8c95 100644
          if (clipboard == null || htmlBytes == null || htmlBytes.length == 0) return;
          try {
              String html = new String(htmlBytes, UTF_8);
-@@ -706,69 +707,17 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -831,69 +832,17 @@ public class LorieView extends FrameLayout implements InputStub {
          }
      }
  
@@ -797,7 +797,7 @@ index d68620c..79f8c95 100644
      }
  
      public void handleClipboardChange() {
-@@ -781,36 +730,63 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -906,36 +855,63 @@ public class LorieView extends FrameLayout implements InputStub {
              ClipDescription desc = clipboard.getPrimaryClipDescription();
              if (desc == null) return;
              long timestamp = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ? lastClipboardTimestamp + 1 : desc.getTimestamp();
@@ -885,5 +885,5 @@ index d68620c..79f8c95 100644
      public void onWindowFocusChanged(boolean hasFocus) {
          super.onWindowFocusChanged(hasFocus);
 -- 
-2.56.0
+2.56.1
 

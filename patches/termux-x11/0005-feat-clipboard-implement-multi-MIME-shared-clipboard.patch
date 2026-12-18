@@ -1,7 +1,7 @@
-From d9932ad16908b929897323183543a52085b5a70f Mon Sep 17 00:00:00 2001
+From 97b733fe50eb936667537c14f57c93bb6f47085d Mon Sep 17 00:00:00 2001
 From: "Ilamparithi Murali (ilamparithi-in)" <ilamparithi.in@gmail.com>
 Date: Tue, 25 Aug 2026 15:42:17 +0530
-Subject: [PATCH 5/9] feat(clipboard): implement multi-MIME shared clipboard
+Subject: [PATCH 05/10] feat(clipboard): implement multi-MIME shared clipboard
  bridge
 
 - Add support for text, HTML, and binary images (PNG, JPEG, BMP) across Android and X11
@@ -9,17 +9,17 @@ Subject: [PATCH 5/9] feat(clipboard): implement multi-MIME shared clipboard
 - Add reliable stream reading and writing loops across socket connection to prevent partial read desynchronization
 - Fix startup clipboard timestamp check and prevent recursive announcement loops
 ---
- lorie/src/main/cpp/lorie/activity.cpp         |  93 +++++--
+ .../src/main/cpp/lorie/activity/activity.cpp  |  93 +++++--
  lorie/src/main/cpp/lorie/clipboard.c          | 259 ++++++++++++------
- lorie/src/main/cpp/lorie/cmdentrypoint.cpp    |  70 ++++-
+ lorie/src/main/cpp/lorie/cmdentrypoint.cpp    |  72 +++--
  lorie/src/main/cpp/lorie/lorie.h              |  15 +-
  .../main/java/com/termux/x11/LorieView.java   | 191 +++++++++++--
- 5 files changed, 475 insertions(+), 153 deletions(-)
+ 5 files changed, 476 insertions(+), 154 deletions(-)
 
-diff --git a/lorie/src/main/cpp/lorie/activity.cpp b/lorie/src/main/cpp/lorie/activity.cpp
-index 2768377..ed6cd5b 100644
---- a/lorie/src/main/cpp/lorie/activity.cpp
-+++ b/lorie/src/main/cpp/lorie/activity.cpp
+diff --git a/lorie/src/main/cpp/lorie/activity/activity.cpp b/lorie/src/main/cpp/lorie/activity/activity.cpp
+index 428330b..6a3db57 100644
+--- a/lorie/src/main/cpp/lorie/activity/activity.cpp
++++ b/lorie/src/main/cpp/lorie/activity/activity.cpp
 @@ -20,9 +20,37 @@
  #pragma clang diagnostic ignored "-Wunknown-pragmas"
  #pragma ide diagnostic ignored "cppcoreguidelines-narrowing-conversions"
@@ -57,9 +57,9 @@ index 2768377..ed6cd5b 100644
 -#define sendEvent(r, ...) do { if ((r) && (r)->connFd != -1) { lorieEvent e = { __VA_ARGS__ }; write((r)->connFd, &e, sizeof(e)); } } while (0)
 +#define sendEvent(r, ...) do { if ((r) && (r)->connFd != -1) { lorieEvent e = { __VA_ARGS__ }; lorie_write_all((r)->connFd, &e, sizeof(e)); } } while (0)
  
- bool lorieDebugEnabled = false;
- 
-@@ -224,22 +252,47 @@ int LorieViewResources::xcallback(int fd, int events) {
+ // Timestamp of the last real input reaching the X session, from any source. Read/written only
+ // from the Android main thread via JNI.
+@@ -244,22 +272,47 @@ int LorieViewResources::xcallback(int fd, int events) {
                          log(ERROR, "Could not allocate clipboard buffer");
                          return xcallback(fd, ALOOPER_EVENT_HANGUP);
                      }
@@ -118,7 +118,7 @@ index 2768377..ed6cd5b 100644
                      break;
                  }
                  case EVENT_SHARED_SERVER_STATE: {
-@@ -470,14 +523,16 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
+@@ -497,14 +550,16 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
                  auto* r = (LorieViewResources*) ptr;
                  sendEvent(r, .type = EVENT_CLIPBOARD_ANNOUNCE);
              }},
@@ -553,10 +553,10 @@ index e5f6e37..b2509d2 100644
      if (!origProcConvertSelection) {
          origProcConvertSelection = ProcVector[X_ConvertSelection];
 diff --git a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-index e039e2a..a201d11 100644
+index 6ccf98f..bcc841b 100644
 --- a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
 +++ b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-@@ -32,6 +32,34 @@ extern "C" {
+@@ -33,6 +33,34 @@ extern "C" {
  #include <poll.h>
  #include "lorie.h"
  
@@ -591,7 +591,7 @@ index e039e2a..a201d11 100644
  #define log(prio, ...) __android_log_print(ANDROID_LOG_ ## prio, "LorieNative", __VA_ARGS__)
  
  static int argc = 0;
-@@ -435,14 +463,25 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
+@@ -458,14 +486,25 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
                  lorieWakeServer();
                  break;
              case EVENT_CLIPBOARD_SEND: {
@@ -622,7 +622,7 @@ index e039e2a..a201d11 100644
                  lorieWakeServer();
                  break;
              }
-@@ -494,26 +533,27 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
+@@ -507,33 +546,34 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
      }
  }
  
@@ -650,6 +650,14 @@ index e039e2a..a201d11 100644
      }
  }
  
+ void lorieSendHeartbeat(void) {
+     if (conn_fd != -1) {
+         lorieEvent e = { .type = EVENT_HEARTBEAT };
+-        write(conn_fd, &e, sizeof(e));
++        lorie_write_all(conn_fd, &e, sizeof(e));
+     }
+ }
+ 
 -void lorieRequestClipboard(void) {
 +void lorieRequestClipboard(uint8_t targetType) {
      if (conn_fd != -1) {
@@ -661,12 +669,12 @@ index e039e2a..a201d11 100644
  }
  
 diff --git a/lorie/src/main/cpp/lorie/lorie.h b/lorie/src/main/cpp/lorie/lorie.h
-index edf0631..ffb3d90 100644
+index 77e308d..1c718a1 100644
 --- a/lorie/src/main/cpp/lorie/lorie.h
 +++ b/lorie/src/main/cpp/lorie/lorie.h
-@@ -25,13 +25,17 @@ extern "C" {
- 
+@@ -26,13 +26,17 @@ extern "C" {
  struct lorie_shared_server_state;
+ struct lorie_renderer_state;
  
 +#define LORIE_CLIPBOARD_TEXT 0
 +#define LORIE_CLIPBOARD_IMAGE_PNG 1
@@ -684,8 +692,8 @@ index edf0631..ffb3d90 100644
 +void lorieHandleClipboardData(uint8_t mimeType, const char* data, size_t len);
  void lorieSetStylusEnabled(Bool enabled);
  void lorieSyncLockKeysState(uint8_t state);
- void lorieWakeServer(void);
-@@ -164,6 +168,11 @@ typedef union {
+ void lorieReleaseAllKeys(void);
+@@ -147,6 +151,11 @@ typedef union {
      } clipboardEnable;
      struct {
          uint8_t t;
@@ -698,7 +706,7 @@ index edf0631..ffb3d90 100644
      } clipboardSend;
      struct {
 diff --git a/lorie/src/main/java/com/termux/x11/LorieView.java b/lorie/src/main/java/com/termux/x11/LorieView.java
-index 951ea1c..80ce93b 100644
+index 4f7e45c..04e0baa 100644
 --- a/lorie/src/main/java/com/termux/x11/LorieView.java
 +++ b/lorie/src/main/java/com/termux/x11/LorieView.java
 @@ -5,6 +5,8 @@ import android.content.ClipData;
@@ -707,21 +715,21 @@ index 951ea1c..80ce93b 100644
  import android.content.Context;
 +import android.graphics.Bitmap;
 +import android.graphics.BitmapFactory;
+ import android.graphics.Canvas;
  import android.graphics.Color;
  import android.graphics.Matrix;
- import android.graphics.Point;
-@@ -12,6 +14,7 @@ import android.graphics.PointF;
- import android.graphics.Rect;
+@@ -16,6 +18,7 @@ import android.graphics.Rect;
  import android.graphics.RectF;
+ import android.graphics.Region;
  import android.graphics.drawable.ColorDrawable;
 +import android.net.Uri;
  import android.opengl.GLES20;
  import android.os.Build;
  import android.os.Handler;
-@@ -37,11 +40,16 @@ import android.view.inputmethod.SurroundingText;
- 
- import androidx.annotation.Keep;
+@@ -45,11 +48,16 @@ import androidx.annotation.Keep;
  import androidx.annotation.NonNull;
+ import android.widget.FrameLayout;
+ 
 +import androidx.core.content.FileProvider;
  import androidx.core.math.MathUtils;
  
@@ -735,7 +743,7 @@ index 951ea1c..80ce93b 100644
  import java.util.Set;
  import java.util.regex.PatternSyntaxException;
  
-@@ -61,7 +69,9 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -69,7 +77,9 @@ public class LorieView extends FrameLayout implements InputStub {
      }
  
      private ClipboardManager clipboard;
@@ -746,7 +754,7 @@ index 951ea1c..80ce93b 100644
      private long mNativeContext;
      private boolean clipboardSyncEnabled = false;
      private boolean hardwareKbdScancodesWorkaround = false;
-@@ -618,31 +628,137 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -743,31 +753,137 @@ public class LorieView extends FrameLayout implements InputStub {
          hardwareKbdScancodesWorkaround = p.hardwareKbdScancodesWorkaround.get();
          clipboardSyncEnabled = p.clipboardEnable.get();
          setClipboardSyncEnabled(mNativeContext, clipboardSyncEnabled, clipboardSyncEnabled);
@@ -899,7 +907,7 @@ index 951ea1c..80ce93b 100644
      }
  
      public void handleClipboardChange() {
-@@ -650,17 +766,38 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -775,17 +891,38 @@ public class LorieView extends FrameLayout implements InputStub {
      }
  
      public void checkForClipboardChange() {
@@ -948,7 +956,7 @@ index 951ea1c..80ce93b 100644
          }
      }
  
-@@ -718,7 +855,7 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -842,7 +979,7 @@ public class LorieView extends FrameLayout implements InputStub {
      @FastNative private native void setFiltering(long ptr, int filtering);
      @FastNative private native void setClipboardSyncEnabled(long ptr, boolean enabled, boolean ignored);
      @FastNative private native void sendClipboardAnnounce(long ptr);
@@ -958,5 +966,5 @@ index 951ea1c..80ce93b 100644
      @FastNative private native void setViewport(long ptr, int x, int y, int width, int height, int expectedWidth, int expectedHeight, int hiddenBottom);
      @FastNative private native void setRendererZoom(long ptr, int percent);
 -- 
-2.56.0
+2.56.1
 

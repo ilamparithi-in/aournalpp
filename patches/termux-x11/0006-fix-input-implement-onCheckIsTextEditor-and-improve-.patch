@@ -1,7 +1,7 @@
-From c48fb32fff81151ceee57d52d772583b3f60cc90 Mon Sep 17 00:00:00 2001
+From 0f82f511a3a3364dd0a7ca6276e9589d90cb55ad Mon Sep 17 00:00:00 2001
 From: "Ilamparithi Murali (ilamparithi-in)" <ilamparithi.in@gmail.com>
 Date: Tue, 25 Aug 2026 18:39:47 +0530
-Subject: [PATCH 6/9] fix(input): implement onCheckIsTextEditor and improve
+Subject: [PATCH 06/10] fix(input): implement onCheckIsTextEditor and improve
  soft keyboard dispatch
 
 ---
@@ -9,10 +9,10 @@ Subject: [PATCH 6/9] fix(input): implement onCheckIsTextEditor and improve
  1 file changed, 20 insertions(+), 3 deletions(-)
 
 diff --git a/lorie/src/main/java/com/termux/x11/LorieView.java b/lorie/src/main/java/com/termux/x11/LorieView.java
-index 80ce93b..17d728b 100644
+index 04e0baa..4ebc1e4 100644
 --- a/lorie/src/main/java/com/termux/x11/LorieView.java
 +++ b/lorie/src/main/java/com/termux/x11/LorieView.java
-@@ -347,11 +347,18 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -471,11 +471,18 @@ public class LorieView extends FrameLayout implements InputStub {
  
      /** Shows or hides the soft keyboard for this view, the same way focusing an editable field would. */
      public void setKeyboardVisible(boolean visible) {
@@ -32,7 +32,7 @@ index 80ce93b..17d728b 100644
      }
  
      public void toggleKeyboardVisible() {
-@@ -810,10 +817,20 @@ public class LorieView extends SurfaceView implements InputStub {
+@@ -935,10 +942,20 @@ public class LorieView extends FrameLayout implements InputStub {
          if (clipboardSyncEnabled && hasFocus) {
              clipboard.addPrimaryClipChangedListener(clipboardListener);
              checkForClipboardChange();
@@ -40,15 +40,15 @@ index 80ce93b..17d728b 100644
 +        } else if (clipboard != null && clipboardListener != null) {
              clipboard.removePrimaryClipChangedListener(clipboardListener);
 +        }
-+
+ 
+-        activity.mInputHandler.refreshInputDevices();
 +        if (activity != null && activity.mInputHandler != null) {
 +            activity.mInputHandler.refreshInputDevices();
 +        } else {
 +            TouchInputHandler.refreshInputDevices();
 +        }
 +    }
- 
--        activity.mInputHandler.refreshInputDevices();
++
 +    @Override
 +    public boolean onCheckIsTextEditor() {
 +        return true;
@@ -56,5 +56,5 @@ index 80ce93b..17d728b 100644
  
      @Override
 -- 
-2.56.0
+2.56.1
 
