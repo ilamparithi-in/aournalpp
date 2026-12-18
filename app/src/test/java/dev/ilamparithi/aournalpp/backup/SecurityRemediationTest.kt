@@ -173,4 +173,22 @@ class SecurityRemediationTest {
         )
         assertEquals("SHA256:abc123trustedfingerprint", sftpConfig.hostKeyFingerprint)
     }
+
+    @Test
+    fun testBackupEngineResolveLocalDestination_configDoesNotNestXournalpp() {
+        val notesDir = tempFolder.newFolder("notesHome")
+
+        val appSettingsDest = BackupEngine.resolveLocalDestination(notesDir, ".config/app_settings.json")
+        assertEquals(File(notesDir, ".config/app_settings.json").canonicalPath, appSettingsDest.canonicalPath)
+
+        val xoppSettingsDest = BackupEngine.resolveLocalDestination(notesDir, ".config/xournalpp/settings.xml")
+        assertEquals(File(notesDir, ".config/xournalpp/settings.xml").canonicalPath, xoppSettingsDest.canonicalPath)
+
+        val noteDest = BackupEngine.resolveLocalDestination(notesDir, "Notes/Math/lec1.xopp")
+        assertEquals(File(notesDir, "Math/lec1.xopp").canonicalPath, noteDest.canonicalPath)
+
+        assertThrows(SecurityException::class.java) {
+            BackupEngine.resolveLocalDestination(notesDir, ".config/../outside.xml")
+        }
+    }
 }

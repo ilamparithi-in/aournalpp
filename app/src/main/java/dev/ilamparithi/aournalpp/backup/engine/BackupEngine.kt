@@ -95,6 +95,27 @@ class BackupEngine(
             }
             return canonicalTarget
         }
+
+        /**
+         * Resolves a sync relative path to its local destination within [notesDir],
+         * keeping `.config/...` files under `<notesDir>/.config/...` rather than
+         * nesting them inside `xournalConfigDir`.
+         */
+        fun resolveLocalDestination(notesDir: File, relativePath: String): File {
+            return when {
+                relativePath.startsWith("Notes/") -> {
+                    val sub = relativePath.removePrefix("Notes/").trim('/')
+                    resolveSafeChild(notesDir, sub)
+                }
+
+                relativePath.startsWith(".config/") -> {
+                    val sub = relativePath.removePrefix(".config/").trim('/')
+                    resolveSafeChild(File(notesDir, ".config"), sub)
+                }
+
+                else -> resolveSafeChild(notesDir, relativePath)
+            }
+        }
     }
 
     private val reconciler = ThreeWayReconciler()
@@ -1443,19 +1464,7 @@ class BackupEngine(
     }
 
     private fun resolveLocalDestination(env: LinuxEnvironment, relativePath: String): File {
-        return when {
-            relativePath.startsWith("Notes/") -> {
-                val sub = relativePath.removePrefix("Notes/").trim('/')
-                resolveSafeChild(env.getNotesDirectory(), sub)
-            }
-
-            relativePath.startsWith(".config/") -> {
-                val sub = relativePath.removePrefix(".config/").trim('/')
-                resolveSafeChild(env.xournalConfigDir, sub)
-            }
-
-            else -> resolveSafeChild(env.getNotesDirectory(), relativePath)
-        }
+        return Companion.resolveLocalDestination(env.getNotesDirectory(), relativePath)
     }
 
     private suspend fun migrateLegacyRemoteConfigIfNeeded(
