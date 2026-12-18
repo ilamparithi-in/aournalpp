@@ -81,7 +81,6 @@ import dev.ilamparithi.aournalpp.runtime.WallpaperHelper
 import dev.ilamparithi.aournalpp.runtime.WindowOrientationAdvisor
 import dev.ilamparithi.aournalpp.model.FolderItem
 import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
-import dev.ilamparithi.aournalpp.ui.FloatingToolbarLayout
 import dev.ilamparithi.aournalpp.ui.SaveAsNoteDialog
 import dev.ilamparithi.aournalpp.utils.FileNameTemplateEngine
 import androidx.compose.ui.res.stringResource
@@ -245,10 +244,11 @@ fun CanvasScreen(
                         delay(250.milliseconds)
                         if (openWindows.isEmpty() && !activity.sessionManager.isModalOrDialogOpen() && !activity.isFinishing) {
                             Log.i("CanvasActivity", "All Xournal++ windows closed. Finishing session cleanly.")
-                            activity.sessionManager.stopSession()
-                            try {
-                                activity.sendBroadcast(Intent("dev.ilamparithi.aournalpp.ACTION_SESSION_CLOSED").setPackage(activity.packageName))
-                            } catch (_: Exception) {}
+                            if (!activity.sessionManager.stopSession()) {
+                                try {
+                                    activity.sendBroadcast(Intent("dev.ilamparithi.aournalpp.ACTION_SESSION_CLOSED").setPackage(activity.packageName))
+                                } catch (_: Exception) {}
+                            }
                             activity.navigateBackToHome()
                             activity.finish()
                         }

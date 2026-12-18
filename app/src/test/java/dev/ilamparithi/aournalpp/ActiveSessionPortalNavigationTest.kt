@@ -3,6 +3,7 @@ package dev.ilamparithi.aournalpp
 import dev.ilamparithi.aournalpp.runtime.ActiveSessionInfo
 import dev.ilamparithi.aournalpp.runtime.ActiveWindowEntry
 import dev.ilamparithi.aournalpp.runtime.ActiveWorkspaceState
+import dev.ilamparithi.aournalpp.ui.shell.AppTab
 import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutMode
 import org.junit.Assert.*
 import org.junit.Test

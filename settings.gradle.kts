@@ -36,4 +36,3 @@ if (!usePrebuiltX11) {
     include(":x11-core")
 }
 include(":runtime-manager")
-include(":scripts")

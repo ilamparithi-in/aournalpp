@@ -25,7 +25,6 @@ import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,7 +89,6 @@ class ModDeleteConflictResolutionTest {
                 env = env,
                 vault = vault,
                 syncDb = syncDb,
-                sharedHttpClient = OkHttpClient(),
                 conflictManager = conflictManager
             )
         )

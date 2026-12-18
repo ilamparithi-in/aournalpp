@@ -227,62 +227,6 @@ static int is_dialog_or_ignored_title(const char *title) {
     return 1;
   }
 
-  // Check exact matches
-  const char *exact_ignored[] = {"openbox",
-                                 "desktop",
-                                 "x11",
-                                 "xournal++",
-                                 "com.github.xournalpp.xournalpp",
-                                 "preferences",
-                                 "xournal++ preferences",
-                                 "about xournal++",
-                                 "about",
-                                 "plugin manager",
-                                 "manage plugins",
-                                 "page background",
-                                 "set page background",
-                                 "paper format",
-                                 "select font",
-                                 "font selection",
-                                 "choose font",
-                                 "font",
-                                 "select color",
-                                 "color selection",
-                                 "choose color",
-                                 "custom color",
-                                 "color",
-                                 "export as pdf",
-                                 "export pdf",
-                                 "export as...",
-                                 "export as",
-                                 "export",
-                                 "save file",
-                                 "save as",
-                                 "save document",
-                                 "save",
-                                 "open file",
-                                 "open document",
-                                 "open",
-                                 "select folder",
-                                 "choose folder",
-                                 "select destination folder",
-                                 "question",
-                                 "warning",
-                                 "error",
-                                 "information",
-                                 "confirm",
-                                 "print",
-                                 "page setup",
-                                 "insert text",
-                                 "edit text",
-                                 "latex",
-                                 NULL};
-
-  for (int i = 0; exact_ignored[i] != NULL; i++) {
-    if (strcasecmp(p, exact_ignored[i]) == 0)
-      return 1;
-  }
-
   // Substring / prefix checks
   if (case_str_search(p, "preferences") != NULL &&
       case_str_search(p, ".xopp") == NULL)
@@ -303,14 +247,6 @@ static int is_dialog_or_ignored_title(const char *title) {
     return 1;
   if (case_str_search(p, "error loading") != NULL)
     return 1;
-
-  // Dialog titles starting with "Xournal++ " (e.g. "Xournal++ Preferences",
-  // "Xournal++ Warning") Note: Document windows in Xournal++ format title as
-  // "<filename> - Xournal++" (ends with "- Xournal++")
-  if (strncasecmp(p, "xournal++ ", 10) == 0 &&
-      case_str_search(p, "- xournal++") == NULL) {
-    return 1;
-  }
 
   return 0;
 }

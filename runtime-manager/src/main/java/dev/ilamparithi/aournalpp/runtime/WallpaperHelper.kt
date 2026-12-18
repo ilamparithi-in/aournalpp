@@ -23,7 +23,7 @@ object WallpaperHelper {
     const val MODE_CUSTOM = "custom"
     const val MODE_THEME = "theme"
 
-    const val PREF_KEY_WALLPAPER_MODE = "pref_canvas_wallpaper_mode"
+    const val PREF_KEY_WALLPAPER_MODE = AppPreferences.PREF_KEY_WALLPAPER_MODE
     private const val CUSTOM_WALLPAPER_FILENAME = "custom_wallpaper.png"
 
     fun getCustomWallpaperFile(context: Context): File {
@@ -31,12 +31,12 @@ object WallpaperHelper {
     }
 
     fun getWallpaperMode(context: Context): String {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         return prefs.getString(PREF_KEY_WALLPAPER_MODE, MODE_SYSTEM) ?: MODE_SYSTEM
     }
 
     fun setWallpaperMode(context: Context, mode: String) {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         prefs.edit().putString(PREF_KEY_WALLPAPER_MODE, mode).apply()
     }
 

@@ -11,9 +11,6 @@ import java.nio.ByteOrder
  */
 object MoReader {
 
-    private const val MO_MAGIC_LITTLE = 0x950412de.toInt()
-    private const val MO_MAGIC_BIG = 0xde120495.toInt()
-
     /**
      * Reads translations for the given [keys] from a compiled `.mo` [file].
      * Uses binary search over the sorted original string offsets table.

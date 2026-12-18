@@ -85,42 +85,16 @@ fun ExpressiveNoteCard(
     onRestore: ((NoteDocument) -> Unit)? = null,
     thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current
 ) {
-    val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     val onOpenMenu = remember { { showMenu = true } }
     val onDismissMenu = remember { { showMenu = false } }
 
-    val thumbnailImage by produceState<ImageBitmap?>(
-        initialValue = if (isGridView) (thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
-            ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs))
-        else (thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
-            ?: thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)),
-        key1 = note.path,
-        key2 = note.lastModifiedMs,
-        key3 = isGridView
-    ) {
-        val cached = if (isGridView) (thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
-            ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs))
-        else (thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
-            ?: thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs))
-        if (cached != null) {
-            value = cached
-            return@produceState
-        }
-        if (note.fileType == NoteFileType.XOPP || note.fileType == NoteFileType.XOJ) {
-            val emb = thumbnailManager.getOrCreateEmbeddedPreviewBitmap(note.file, note.lastModifiedMs)
-            if (emb != null) {
-                value = emb
-                if (!isGridView) return@produceState
-            }
-        }
-        if (isGridView) {
-            val loaded = thumbnailManager.getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
-            if (loaded != null) {
-                value = loaded
-            }
-        }
-    }
+    val thumbnailImage by rememberNoteThumbnail(
+        note = note,
+        pdfExportManager = pdfExportManager,
+        thumbnailManager = thumbnailManager,
+        preferEmbeddedOnly = !isGridView
+    )
 
     val cardShape = RoundedCornerShape(16.dp)
 
@@ -159,23 +133,13 @@ fun ExpressiveNoteCard(
         )
     }
 
-    val customActionsList = rememberNoteAccessibilityActions(
+    val semanticsState = rememberNoteCardSemantics(
         note = note,
-        isTrashMode = isTrashMode,
+        isSelected = isSelected,
         isSelectionMode = isSelectionMode,
+        isTrashMode = isTrashMode,
         callbacks = callbacks
     )
-
-    val a11yNoteDescription = remember(note, isSelected, isSelectionMode) {
-        AccessibilityUtils.buildNoteCardA11yDescription(
-            title = note.title,
-            fileType = note.fileType,
-            folderName = note.folder,
-            lastModified = note.fuzzyLastModified,
-            isPinned = note.isPinned,
-            isSelected = if (isSelectionMode) isSelected else null
-        )
-    }
 
     val borderModifier = if (isSelected) {
         Modifier.border(width = 2.5.dp, color = MaterialTheme.colorScheme.primary, shape = cardShape)
@@ -188,8 +152,8 @@ fun ExpressiveNoteCard(
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
                 role = Role.Button
-                this.contentDescription = a11yNoteDescription
-                customActions = customActionsList
+                this.contentDescription = semanticsState.contentDescription
+                customActions = semanticsState.customActions
             }
             .combinedClickable(
                 onClick = handleCardClick,

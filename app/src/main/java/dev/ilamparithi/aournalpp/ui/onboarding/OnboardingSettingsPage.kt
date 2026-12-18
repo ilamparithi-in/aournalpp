@@ -1,12 +1,6 @@
 package dev.ilamparithi.aournalpp.ui.onboarding
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Environment
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -19,52 +13,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.data.AppPreferences
 import dev.ilamparithi.aournalpp.data.X11Preferences
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
-import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
-import dev.ilamparithi.aournalpp.ui.BootstrapState
-import dev.ilamparithi.aournalpp.ui.ExpressiveHeroSpinner
-import dev.ilamparithi.aournalpp.ui.promptWidth
-import dev.ilamparithi.aournalpp.ui.theme.CloverShape
-import dev.ilamparithi.aournalpp.ui.theme.SunnyShape
-import dev.ilamparithi.aournalpp.utils.FormatUtils
-import dev.ilamparithi.aournalpp.utils.a11yHeading
-import dev.ilamparithi.aournalpp.backup.engine.BackupEngine
-import dev.ilamparithi.aournalpp.backup.model.ConfigSyncStatus
-import dev.ilamparithi.aournalpp.backup.model.ConflictResolutionPolicy
-import dev.ilamparithi.aournalpp.backup.model.FileConflictGroup
-import dev.ilamparithi.aournalpp.backup.model.FileVersionItem
-import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
-import dev.ilamparithi.aournalpp.backup.security.CredentialsVault
-import dev.ilamparithi.aournalpp.runtime.NotesHomeConfigManager
-import dev.ilamparithi.aournalpp.ui.cloud.ConfigDiffActivity
-import dev.ilamparithi.aournalpp.ui.cloud.ConflictDialogMode
-import dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserDialog
-import dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserMode
-import dev.ilamparithi.aournalpp.ui.cloud.MultiServiceConflictDialog
-import dev.ilamparithi.aournalpp.ui.cloud.ServiceConfigDialog
-import dev.ilamparithi.aournalpp.ui.cloud.CloudProviderIcon
-import dev.ilamparithi.aournalpp.ui.InteractiveMarqueeText
-import java.io.File
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Suppress("DEPRECATION")
 @Composable

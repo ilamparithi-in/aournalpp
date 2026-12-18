@@ -2,14 +2,9 @@ package dev.ilamparithi.aournalpp.ui.canvas
 
 import android.graphics.BitmapFactory
 import android.os.SystemClock
-import android.view.KeyEvent
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import dev.ilamparithi.aournalpp.ui.animation.AppAnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -24,17 +19,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,29 +43,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import dev.ilamparithi.aournalpp.R
+import dev.ilamparithi.aournalpp.ui.FloatingToolbarContent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -118,7 +94,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import dev.ilamparithi.aournalpp.ui.FloatingToolbarLayout
 import dev.ilamparithi.aournalpp.ui.SafeAreaInsets
 import dev.ilamparithi.aournalpp.ui.animation.AppAnimationSpecs
 import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
@@ -597,553 +572,136 @@ fun FloatingToolbarOverlay(
                 label = "HeaderMorphTransition"
             ) { expanded ->
                 if (expanded) {
-                    FloatingToolbarLayout(
-                        modifier = Modifier
+                    val triggerLongPressHaptic: () -> Unit = {
+                        try {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    val triggerTickHaptic: () -> Unit = {
+                        try {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    FloatingToolbarContent(
+                        layoutModifier = Modifier
                             .widthIn(max = with(density) { (canvasWidthPx - 16.dp.toPx()).toDp() })
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) { interactionSignal.tryEmit(Unit) },
-                        mainContent = {
-                            if (showBack) {
-                                IconButton(
-                                    onClick = {
-                                        interactionSignal.tryEmit(Unit)
-                                        onSmartBackPress()
+                        showBack = showBack,
+                        showClose = showClose,
+                        showWindowSwitcher = showWindowSwitcher && openWindowCount > 1,
+                        showSnapLayouts = showSnapLayouts && openWindowCount > 1,
+                        showNewWindow = showNewWindow,
+                        showTitle = showTitle,
+                        showStylusClickOverride = showStylusClickOverride,
+                        stylusClickMode = stylusClickMode,
+                        onStylusClickModeChange = onStylusClickModeChange,
+                        showTouchStylus = showTouchStylus,
+                        isFingerAsStylus = isFingerAsStylus,
+                        onToggleFingerAsStylus = onToggleFingerAsStylus,
+                        showCut = showCut,
+                        showCopy = showCopy,
+                        showPaste = showPaste,
+                        showImage = showImage,
+                        showSync = showSync,
+                        showKeyboard = showKeyboard,
+                        isKeyboardOpen = isKeyboardOpen,
+                        onToggleKeyboard = onToggleKeyboard,
+                        pinButtonMode = pinButtonMode,
+                        isPinned = isPinned,
+                        onTogglePinOrCollapse = {
+                            if (pinButtonMode) {
+                                isPinned = !isPinned
+                            } else {
+                                lastCollapseTimeMs = SystemClock.uptimeMillis()
+                                isToolbarHovered = false
+                                isHeaderExpanded = false
+                            }
+                        },
+                        showDragHandle = showDragHandle,
+                        openWindowCount = openWindowCount,
+                        onSmartBackPress = onSmartBackPress,
+                        onCloseWindow = onCloseWindow,
+                        onQuickSwitchWindow = {
+                            heldDebounceWidthDp = maxOf(heldDebounceWidthDp, safeCurrentTitleWidthDp)
+                            altTabClickCount++
+                            onQuickSwitchWindow()
+                        },
+                        onOpenWindowGallery = onOpenWindowGallery,
+                        onOpenNewWindow = onOpenNewWindow,
+                        onOpenNewWindowDialog = onOpenNewWindowDialog,
+                        onOpenImageSelector = onOpenImageSelector,
+                        onInjectShortcut = onInjectShortcut,
+                        onSyncNow = onSyncNow,
+                        isSyncing = isSyncing,
+                        snapLayoutsContent = {
+                            SnapLayoutToolbarButton(
+                                activeMode = activeSnapMode,
+                                isMirrored = isSnapMirrored,
+                                openWindowCount = openWindowCount,
+                                isMenuOpen = isSnapDropdownOpen,
+                                onMenuOpenChange = { isSnapDropdownOpen = it },
+                                onSelectMode = { mode, mirrored ->
+                                    interactionSignal.tryEmit(Unit)
+                                    onSelectSnapMode(mode, mirrored)
+                                },
+                                onToggleMirror = {
+                                    interactionSignal.tryEmit(Unit)
+                                    onToggleSnapMirror()
+                                }
+                            )
+                        },
+                        titleContent = {
+                            val isDirty = displayTitle.startsWith("*")
+                            Box(
+                                modifier = Modifier.width(animatedTitleWidthDp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AnimatedContent(
+                                    targetState = currentTitleState,
+                                    transitionSpec = {
+                                        val isForward = targetState.index >= initialState.index
+                                        SpringSlideTransition.createSpec<TitleDisplayState>(
+                                            isForward = isForward,
+                                            reduceAnimations = reduceMotion,
+                                            isRapid = isRapidTitleSwitch
+                                        )(this)
                                     },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Return to Home",
-                                        modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-
-                            if (showClose) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
-                                    modifier = Modifier
-                                        .padding(horizontal = 2.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {
-                                            interactionSignal.tryEmit(Unit)
-                                            try {
-                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            } catch (_: Exception) {
-                                            }
-                                            onCloseWindow()
-                                        }
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Close Note (Ctrl+Q)",
-                                            modifier = Modifier.size(18.dp),
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (showWindowSwitcher && openWindowCount > 1) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                                    modifier = Modifier
-                                        .padding(horizontal = 2.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .combinedClickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = {
-                                                interactionSignal.tryEmit(Unit)
-                                                try {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                } catch (_: Exception) {
-                                                }
-                                                heldDebounceWidthDp =
-                                                    maxOf(heldDebounceWidthDp, safeCurrentTitleWidthDp)
-                                                altTabClickCount++
-                                                onQuickSwitchWindow()
-                                            },
-                                            onLongClick = {
-                                                interactionSignal.tryEmit(Unit)
-                                                try {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                } catch (_: Exception) {
-                                                }
-                                                onOpenWindowGallery()
-                                            }
-                                        )
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        BadgedBox(
-                                            badge = {
-                                                if (openWindowCount > 1) {
-                                                    Badge(
-                                                        containerColor = MaterialTheme.colorScheme.primary,
-                                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                                    ) {
-                                                        Text(
-                                                            text = "$openWindowCount",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Layers,
-                                                contentDescription = "Switch Note Window (Tap to cycle, Long press for gallery)",
-                                                modifier = Modifier.size(18.dp),
-                                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (showSnapLayouts && openWindowCount > 1) {
-                                SnapLayoutToolbarButton(
-                                    activeMode = activeSnapMode,
-                                    isMirrored = isSnapMirrored,
-                                    openWindowCount = openWindowCount,
-                                    isMenuOpen = isSnapDropdownOpen,
-                                    onMenuOpenChange = { isSnapDropdownOpen = it },
-                                    onSelectMode = { mode, mirrored ->
-                                        interactionSignal.tryEmit(Unit)
-                                        onSelectSnapMode(mode, mirrored)
-                                    },
-                                    onToggleMirror = {
-                                        interactionSignal.tryEmit(Unit)
-                                        onToggleSnapMirror()
-                                    }
-                                )
-                            }
-
-                            if (showNewWindow) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                                    modifier = Modifier
-                                        .padding(horizontal = 2.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .combinedClickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = {
-                                                interactionSignal.tryEmit(Unit)
-                                                try {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                } catch (_: Exception) {
-                                                }
-                                                onOpenNewWindow()
-                                            },
-                                            onLongClick = {
-                                                interactionSignal.tryEmit(Unit)
-                                                try {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                } catch (_: Exception) {
-                                                }
-                                                onOpenNewWindowDialog()
-                                            }
-                                        )
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.NoteAdd,
-                                            contentDescription = stringResource(R.string.toolbar_cd_new_window),
-                                            modifier = Modifier.size(18.dp),
-                                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (showTitle) {
-                                val isDirty = displayTitle.startsWith("*")
-                                Box(
-                                    modifier = Modifier.width(animatedTitleWidthDp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    AnimatedContent(
-                                        targetState = currentTitleState,
-                                        transitionSpec = {
-                                            val isForward = targetState.index >= initialState.index
-                                            SpringSlideTransition.createSpec<TitleDisplayState>(
-                                                isForward = isForward,
-                                                reduceAnimations = reduceMotion,
-                                                isRapid = isRapidTitleSwitch
-                                            )(this)
-                                        },
-                                        label = "windowTitleSwitchTransition"
-                                    ) { targetTitleState ->
-                                        val titleText = if (isDirty) "*${targetTitleState.cleanTitle}" else targetTitleState.cleanTitle
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.Center,
-                                            modifier = Modifier
-                                                .height(36.dp)
-                                                .padding(horizontal = 4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = targetTitleState.icon,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-
-                                            Spacer(modifier = Modifier.width(6.dp))
-
-                                            dev.ilamparithi.aournalpp.ui.InteractiveMarqueeText(
-                                                text = titleText,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                minWidth = 90.dp,
-                                                maxWidth = 220.dp
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (showStylusClickOverride) {
-                                val modes = listOf(1 to "L", 2 to "M", 4 to "R")
-                                val selectedIndex = when (stylusClickMode) {
-                                    2 -> 1
-                                    4 -> 2
-                                    else -> 0
-                                }
-
-                                val itemWidth = 26.dp
-                                val itemHeight = 24.dp
-                                val spacing = 2.dp
-                                val padding = 2.dp
-
-                                val indicatorOffset by appAnimateDpAsState(
-                                    targetValue = (itemWidth + spacing) * selectedIndex,
-                                    animationSpec = tween(
-                                        durationMillis = 240,
-                                        easing = m3MorphEasing
-                                    ),
-                                    label = "StylusIndicatorOffset"
-                                )
-
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                ) {
-                                    Box(modifier = Modifier.padding(padding)) {
-                                        Surface(
-                                            modifier = Modifier
-                                                .offset(x = indicatorOffset)
-                                                .size(itemWidth, itemHeight),
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            shadowElevation = 1.dp
-                                        ) {}
-
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(spacing),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            modes.forEach { (modeValue, label) ->
-                                                val isSelected = stylusClickMode == modeValue
-                                                val textColor by animateColorAsState(
-                                                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    animationSpec = AppAnimationSpecs.springColor(),
-                                                    label = "StylusTextColor"
-                                                )
-
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(itemWidth, itemHeight)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .clickable(
-                                                            interactionSource = remember { MutableInteractionSource() },
-                                                            indication = null
-                                                        ) {
-                                                            interactionSignal.tryEmit(Unit)
-                                                            onStylusClickModeChange(modeValue)
-                                                        },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        text = label,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                        color = textColor
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (showTouchStylus) {
-                                val activeBgColor by animateColorAsState(
-                                    targetValue = if (isFingerAsStylus) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(
-                                        alpha = 0.5f
-                                    ),
-                                    animationSpec = AppAnimationSpecs.springColor(),
-                                    label = "TouchStylusBgColor"
-                                )
-                                val activeIconColor by animateColorAsState(
-                                    targetValue = if (isFingerAsStylus) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    animationSpec = AppAnimationSpecs.springColor(),
-                                    label = "TouchStylusIconColor"
-                                )
-
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = activeBgColor,
-                                    modifier = Modifier
-                                        .padding(horizontal = 2.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {
-                                            interactionSignal.tryEmit(Unit)
-                                            try {
-                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            } catch (_: Exception) {
-                                            }
-                                            onToggleFingerAsStylus()
-                                        }
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Draw,
-                                            contentDescription = if (isFingerAsStylus) "Finger as Stylus (Enabled)" else "Finger as Stylus (Disabled)",
-                                            modifier = Modifier.size(17.dp),
-                                            tint = activeIconColor
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (showCut || showCopy || showPaste || showImage) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(horizontal = 2.dp)
-                                ) {
+                                    label = "windowTitleSwitchTransition"
+                                ) { targetTitleState ->
+                                    val titleText = if (isDirty) "*${targetTitleState.cleanTitle}" else targetTitleState.cleanTitle
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(0.dp)
-                                    ) {
-                                        if (showCut) {
-                                            IconButton(
-                                                onClick = {
-                                                    interactionSignal.tryEmit(Unit)
-                                                    try {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    } catch (_: Exception) {
-                                                    }
-                                                    onInjectShortcut(KeyEvent.KEYCODE_X, "ctrl+x")
-                                                },
-                                                modifier = Modifier.size(32.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.ContentCut,
-                                                    contentDescription = "Cut (Ctrl+X)",
-                                                    modifier = Modifier.size(16.dp),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-
-                                        if (showCopy) {
-                                            IconButton(
-                                                onClick = {
-                                                    interactionSignal.tryEmit(Unit)
-                                                    try {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    } catch (_: Exception) {
-                                                    }
-                                                    onInjectShortcut(KeyEvent.KEYCODE_C, "ctrl+c")
-                                                },
-                                                modifier = Modifier.size(32.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.ContentCopy,
-                                                    contentDescription = "Copy (Ctrl+C)",
-                                                    modifier = Modifier.size(16.dp),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-
-                                        if (showPaste) {
-                                            IconButton(
-                                                onClick = {
-                                                    interactionSignal.tryEmit(Unit)
-                                                    try {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    } catch (_: Exception) {
-                                                    }
-                                                    onInjectShortcut(KeyEvent.KEYCODE_V, "ctrl+v")
-                                                },
-                                                modifier = Modifier.size(32.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.ContentPaste,
-                                                    contentDescription = "Paste (Ctrl+V)",
-                                                    modifier = Modifier.size(16.dp),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-
-                                        if (showImage) {
-                                            IconButton(
-                                                onClick = {
-                                                    interactionSignal.tryEmit(Unit)
-                                                    try {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    } catch (_: Exception) {
-                                                    }
-                                                    onOpenImageSelector()
-                                                },
-                                                modifier = Modifier.size(32.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Image,
-                                                    contentDescription = "Insert Image (Camera, Gallery, Files)",
-                                                    modifier = Modifier.size(16.dp),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (showSync) {
-                                val syncBgColor by animateColorAsState(
-                                    targetValue = if (isSyncing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    animationSpec = AppAnimationSpecs.springColor(),
-                                    label = "SyncBgColor"
-                                )
-
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = syncBgColor,
-                                    modifier = Modifier
-                                        .padding(horizontal = 2.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .then(
-                                            if (!isSyncing) {
-                                                Modifier.clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) {
-                                                    interactionSignal.tryEmit(Unit)
-                                                    try {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    } catch (_: Exception) {
-                                                    }
-                                                    onSyncNow()
-                                                }
-                                            } else Modifier
-                                        )
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Crossfade(
-                                            targetState = isSyncing,
-                                            animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
-                                            label = "CanvasSyncButtonState"
-                                        ) { syncing ->
-                                            if (syncing) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(16.dp),
-                                                    strokeWidth = 2.dp,
-                                                    strokeCap = StrokeCap.Round,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            } else {
-                                                Icon(
-                                                    imageVector = Icons.Default.Sync,
-                                                    contentDescription = stringResource(R.string.toolbar_cd_sync),
-                                                    modifier = Modifier.size(17.dp),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (showKeyboard) {
-                                val activeBgColor by animateColorAsState(
-                                    targetValue = if (isKeyboardOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(
-                                        alpha = 0.5f
-                                    ),
-                                    animationSpec = AppAnimationSpecs.springColor(),
-                                    label = "KeyboardBgColor"
-                                )
-                                val activeIconColor by animateColorAsState(
-                                    targetValue = if (isKeyboardOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    animationSpec = AppAnimationSpecs.springColor(),
-                                    label = "KeyboardIconColor"
-                                )
-
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = activeBgColor,
-                                    modifier = Modifier
-                                        .padding(horizontal = 2.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {
-                                            interactionSignal.tryEmit(Unit)
-                                            onToggleKeyboard()
-                                        }
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(32.dp),
-                                        contentAlignment = Alignment.Center
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier
+                                            .height(36.dp)
+                                            .padding(horizontal = 4.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Keyboard,
-                                            contentDescription = if (isKeyboardOpen) "Hide Keyboard" else "Show Keyboard",
-                                            modifier = Modifier.size(17.dp),
-                                            tint = activeIconColor
+                                            imageVector = targetTitleState.icon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        dev.ilamparithi.aournalpp.ui.InteractiveMarqueeText(
+                                            text = titleText,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            minWidth = 90.dp,
+                                            maxWidth = 220.dp
                                         )
                                     }
                                 }
                             }
-
+                        },
+                        extraMainContent = {
                             AppAnimatedVisibility(
                                 visible = isMovedFromDefault,
                                 enter = fadeIn() + scaleIn(initialScale = 0.6f),
@@ -1152,10 +710,7 @@ fun FloatingToolbarOverlay(
                                 IconButton(
                                     onClick = {
                                         interactionSignal.tryEmit(Unit)
-                                        try {
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        } catch (_: Exception) {
-                                        }
+                                        triggerLongPressHaptic()
 
                                         val (startDeltaX, startDeltaY) = with(density) {
                                             val tW =
@@ -1229,104 +784,47 @@ fun FloatingToolbarOverlay(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.RestartAlt,
-                                        contentDescription = "Reset Toolbar Position",
+                                        contentDescription = stringResource(R.string.toolbar_cd_reset_position),
                                         modifier = Modifier.size(20.dp),
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
                         },
-                        trailingContent = {
-                            if (pinButtonMode) {
-                                IconButton(
-                                    onClick = {
-                                        interactionSignal.tryEmit(Unit)
-                                        isPinned = !isPinned
-                                        try {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        } catch (_: Exception) {
-                                        }
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                        contentDescription = if (isPinned) "Unpin Toolbar" else "Pin Toolbar",
-                                        modifier = Modifier.size(20.dp),
-                                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = {
-                                        interactionSignal.tryEmit(Unit)
-                                        lastCollapseTimeMs = SystemClock.uptimeMillis()
-                                        isToolbarHovered = false
-                                        isHeaderExpanded = false
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ExpandLess,
-                                        contentDescription = "Collapse Toolbar",
-                                        modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            if (showDragHandle) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .pointerInput(Unit) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = {
-                                                    coroutineScope.launch { animPixelOffset.snapTo(Offset.Zero) }
-                                                    interactionSignal.tryEmit(Unit)
-                                                    try {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    } catch (_: Exception) {
-                                                    }
-                                                },
-                                                onDrag = { change, dragAmount ->
-                                                    change.consume()
-                                                    interactionSignal.tryEmit(Unit)
-                                                    val tW =
-                                                        if (toolbarSizePx.width > 0) toolbarSizePx.width.toFloat() else 320f
-                                                    val tH =
-                                                        if (toolbarSizePx.height > 0) toolbarSizePx.height.toFloat() else 48f
-                                                    val spanX = maxOf(1f, canvasWidthPx - tW)
-                                                    val spanY = maxOf(1f, canvasHeightPx - tH)
-                                                    dragNormX = (dragNormX + dragAmount.x / spanX).coerceIn(0f, 1f)
-                                                    dragNormY = (dragNormY + dragAmount.y / spanY).coerceIn(0f, 1f)
-                                                    isMovedFromDefault =
-                                                        abs(dragNormX - defaultNormX) > 0.03f || abs(dragNormY - defaultNormY) > 0.03f
-                                                },
-                                                onDragEnd = {
-                                                    interactionSignal.tryEmit(Unit)
-                                                    try {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    } catch (_: Exception) {
-                                                    }
-                                                    isMovedFromDefault =
-                                                        abs(dragNormX - defaultNormX) > 0.03f || abs(dragNormY - defaultNormY) > 0.03f
-                                                },
-                                                onDragCancel = {}
-                                            )
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DragIndicator,
-                                        contentDescription = "Drag to Move Toolbar",
-                                        modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
+                        dragHandleModifier = Modifier.pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    coroutineScope.launch { animPixelOffset.snapTo(Offset.Zero) }
+                                    interactionSignal.tryEmit(Unit)
+                                    triggerLongPressHaptic()
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    interactionSignal.tryEmit(Unit)
+                                    val tW =
+                                        if (toolbarSizePx.width > 0) toolbarSizePx.width.toFloat() else 320f
+                                    val tH =
+                                        if (toolbarSizePx.height > 0) toolbarSizePx.height.toFloat() else 48f
+                                    val spanX = maxOf(1f, canvasWidthPx - tW)
+                                    val spanY = maxOf(1f, canvasHeightPx - tH)
+                                    dragNormX = (dragNormX + dragAmount.x / spanX).coerceIn(0f, 1f)
+                                    dragNormY = (dragNormY + dragAmount.y / spanY).coerceIn(0f, 1f)
+                                    isMovedFromDefault =
+                                        abs(dragNormX - defaultNormX) > 0.03f || abs(dragNormY - defaultNormY) > 0.03f
+                                },
+                                onDragEnd = {
+                                    interactionSignal.tryEmit(Unit)
+                                    triggerTickHaptic()
+                                    isMovedFromDefault =
+                                        abs(dragNormX - defaultNormX) > 0.03f || abs(dragNormY - defaultNormY) > 0.03f
+                                },
+                                onDragCancel = {}
+                            )
+                        },
+                        dragHandleTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onInteraction = { interactionSignal.tryEmit(Unit) },
+                        onHapticLongPress = triggerLongPressHaptic,
+                        onHapticTick = triggerTickHaptic
                     )
                 } else {
                     Row(

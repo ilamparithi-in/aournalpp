@@ -604,6 +604,4 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
             crossLock.release()
         }
     }
-
-    suspend fun installBootstrap(onProgress: (InstallProgress) -> Unit): Result<Unit> = installOrUpgrade(onProgress)
 }

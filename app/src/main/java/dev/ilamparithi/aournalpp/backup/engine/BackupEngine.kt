@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -61,7 +60,6 @@ class BackupEngine(
     private val env: LinuxEnvironment? = null,
     private val vault: CredentialsVault = CredentialsVault.getInstance(context),
     private val syncDb: SyncDatabase = SyncDatabase.getInstance(context),
-    private val sharedHttpClient: OkHttpClient = OkHttpClient(),
     private val conflictManager: ConflictPersistenceManager = ConflictPersistenceManager.getInstance(context)
 ) {
     companion object {
@@ -638,17 +636,6 @@ class BackupEngine(
         }
         results
     }
-
-    suspend fun performBackup(
-        serviceConfig: ServiceConfig,
-        concurrency: Int = 2,
-        onProgress: ((current: Int, total: Int, currentFile: String) -> Unit)? = null
-    ): SyncResult = performSync(serviceConfig, concurrency = concurrency, onProgress = onProgress)
-
-    suspend fun performMultiServiceBackup(
-        concurrency: Int = 2,
-        onProgress: ((current: Int, total: Int, currentFile: String) -> Unit)? = null
-    ): List<SyncResult> = performMultiServiceSync(concurrency = concurrency, onProgress = onProgress)
 
     suspend fun resolveConflicts(
         resolutions: List<FileConflictResolution>,

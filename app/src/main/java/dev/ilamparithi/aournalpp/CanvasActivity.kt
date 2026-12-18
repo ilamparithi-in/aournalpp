@@ -81,9 +81,11 @@ class CanvasActivity : ComponentActivity() {
             if (inst != null) {
                 inst.sessionManager.initiateParallelClose(
                     onAllClosed = {
-                        inst.sessionManager.stopSession()
+                        val broadcastSent = inst.sessionManager.stopSession()
                         inst.runOnUiThread {
-                            inst.sendBroadcast(Intent("dev.ilamparithi.aournalpp.ACTION_SESSION_CLOSED").setPackage(inst.packageName))
+                            if (!broadcastSent) {
+                                inst.sendBroadcast(Intent("dev.ilamparithi.aournalpp.ACTION_SESSION_CLOSED").setPackage(inst.packageName))
+                            }
                             inst.finish()
                         }
                     },
@@ -923,6 +925,59 @@ class CanvasActivity : ComponentActivity() {
     }
 
     private fun processAndPasteImageUri(uri: Uri) {
+        processAndPasteImage(
+            logErrorMsg = "Failed to process image URI",
+            successToast = "Image inserted",
+            errorToastPrefix = "Failed to insert image",
+            emptyToast = "Failed to read image data",
+            readExifOrientation = {
+                contentResolver.openInputStream(uri)?.use { exifStream ->
+                    ExifInterface(exifStream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            },
+            decodeBounds = { options ->
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            },
+            decodeBitmap = { options ->
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            },
+            readRawBytes = {
+                contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+            }
+        )
+    }
+
+    internal fun processAndPasteCameraImage(file: File) {
+        processAndPasteImage(
+            logErrorMsg = "Failed to process captured camera photo",
+            successToast = "Photo inserted",
+            errorToastPrefix = "Failed to insert photo",
+            emptyToast = null,
+            readExifOrientation = {
+                ExifInterface(file.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            },
+            decodeBounds = { options -> BitmapFactory.decodeFile(file.absolutePath, options) },
+            decodeBitmap = { options -> BitmapFactory.decodeFile(file.absolutePath, options) },
+            readRawBytes = null
+        )
+    }
+
+    private fun processAndPasteImage(
+        logErrorMsg: String,
+        successToast: String,
+        errorToastPrefix: String,
+        emptyToast: String?,
+        readExifOrientation: () -> Int,
+        decodeBounds: (BitmapFactory.Options) -> Unit,
+        decodeBitmap: (BitmapFactory.Options) -> Bitmap?,
+        readRawBytes: (() -> ByteArray)?
+    ) {
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 if (sessionManager.isModalOrDialogOpen()) {
@@ -932,29 +987,20 @@ class CanvasActivity : ComponentActivity() {
                     return@launch
                 }
 
-                var rotationDegrees = 0f
-                try {
-                    contentResolver.openInputStream(uri)?.use { exifStream ->
-                        val exif = ExifInterface(exifStream)
-                        val orientation = exif.getAttributeInt(
-                            ExifInterface.TAG_ORIENTATION,
-                            ExifInterface.ORIENTATION_NORMAL
-                        )
-                        rotationDegrees = when (orientation) {
-                            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                            else -> 0f
-                        }
+                val rotationDegrees = try {
+                    when (readExifOrientation()) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
                     }
                 } catch (e: Exception) {
-                    Log.w("CanvasActivity", "Could not parse EXIF from URI", e)
+                    Log.w("CanvasActivity", "Could not parse EXIF from image", e)
+                    0f
                 }
 
                 val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                contentResolver.openInputStream(uri)?.use { isStream ->
-                    BitmapFactory.decodeStream(isStream, null, boundsOptions)
-                }
+                decodeBounds(boundsOptions)
 
                 val maxDim = 2560
                 var sampleSize = 1
@@ -963,15 +1009,10 @@ class CanvasActivity : ComponentActivity() {
                 }
 
                 val isPng = boundsOptions.outMimeType?.equals("image/png", ignoreCase = true) == true
-
-                val pngBytes: ByteArray = if (isPng && sampleSize == 1 && rotationDegrees == 0f) {
-                    contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                val pngBytes: ByteArray = if (readRawBytes != null && isPng && sampleSize == 1 && rotationDegrees == 0f) {
+                    readRawBytes()
                 } else {
-                    val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                    val originalBitmap = contentResolver.openInputStream(uri)?.use { isStream ->
-                        BitmapFactory.decodeStream(isStream, null, decodeOptions)
-                    }
-
+                    val originalBitmap = decodeBitmap(BitmapFactory.Options().apply { inSampleSize = sampleSize })
                     if (originalBitmap != null) {
                         val finalBitmap = if (rotationDegrees != 0f) {
                             val matrix = Matrix().apply { postRotate(rotationDegrees) }
@@ -981,14 +1022,13 @@ class CanvasActivity : ComponentActivity() {
                         } else {
                             originalBitmap
                         }
-
                         val baos = ByteArrayOutputStream()
                         finalBitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
                         val bytes = baos.toByteArray()
                         finalBitmap.recycle()
                         bytes
                     } else {
-                        contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                        readRawBytes?.invoke() ?: ByteArray(0)
                     }
                 }
 
@@ -997,82 +1037,17 @@ class CanvasActivity : ComponentActivity() {
                         // Isolated in-memory X11 clipboard push: does NOT touch host Android clipboard!
                         activeLorieView?.stageClipboardImage(pngBytes)
                         injectKeyboardShortcut(KeyEvent.KEYCODE_V, "ctrl+v")
-                        Toast.makeText(this@CanvasActivity, "Image inserted", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@CanvasActivity, successToast, Toast.LENGTH_SHORT).show()
                     }
-                } else {
+                } else if (emptyToast != null) {
                     withContext(Dispatchers.Main.immediate) {
-                        Toast.makeText(this@CanvasActivity, "Failed to read image data", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@CanvasActivity, emptyToast, Toast.LENGTH_SHORT).show()
                     }
                 }
             } catch (e: Exception) {
-                Log.e("CanvasActivity", "Failed to process image URI", e)
+                Log.e("CanvasActivity", logErrorMsg, e)
                 withContext(Dispatchers.Main.immediate) {
-                    Toast.makeText(this@CanvasActivity, "Failed to insert image: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    internal fun processAndPasteCameraImage(file: File) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                if (sessionManager.isModalOrDialogOpen()) {
-                    withContext(Dispatchers.Main.immediate) {
-                        Toast.makeText(this@CanvasActivity, "Close open dialogs before inserting image", Toast.LENGTH_SHORT).show()
-                    }
-                    return@launch
-                }
-
-                val exif = ExifInterface(file.absolutePath)
-                val orientation = exif.getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
-                )
-                val rotationDegrees = when (orientation) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-
-                val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.absolutePath, boundsOptions)
-
-                val maxDim = 2560
-                var sampleSize = 1
-                while (boundsOptions.outWidth / sampleSize > maxDim || boundsOptions.outHeight / sampleSize > maxDim) {
-                    sampleSize *= 2
-                }
-
-                val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                val originalBitmap = BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
-
-                val finalBitmap = if (rotationDegrees != 0f && originalBitmap != null) {
-                    val matrix = Matrix().apply { postRotate(rotationDegrees) }
-                    Bitmap.createBitmap(originalBitmap, 0, 0, originalBitmap.width, originalBitmap.height, matrix, true).also {
-                        if (it != originalBitmap) originalBitmap.recycle()
-                    }
-                } else {
-                    originalBitmap
-                }
-
-                if (finalBitmap != null) {
-                    val baos = ByteArrayOutputStream()
-                    finalBitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
-                    val pngBytes = baos.toByteArray()
-                    finalBitmap.recycle()
-
-                    withContext(Dispatchers.Main.immediate) {
-                        // Isolated in-memory X11 clipboard push: does NOT touch host Android clipboard!
-                        activeLorieView?.stageClipboardImage(pngBytes)
-                        injectKeyboardShortcut(KeyEvent.KEYCODE_V, "ctrl+v")
-                        Toast.makeText(this@CanvasActivity, "Photo inserted", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("CanvasActivity", "Failed to process captured camera photo", e)
-                withContext(Dispatchers.Main.immediate) {
-                    Toast.makeText(this@CanvasActivity, "Failed to insert photo: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@CanvasActivity, "$errorToastPrefix: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }

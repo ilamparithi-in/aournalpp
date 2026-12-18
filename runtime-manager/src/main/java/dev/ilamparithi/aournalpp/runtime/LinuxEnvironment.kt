@@ -11,15 +11,15 @@ class LinuxEnvironment(private val context: Context) {
     companion object {
         private const val TAG = "LinuxEnvironment"
         const val PREF_KEY_NOTES_DIR = "pref_notes_dir"
-        const val PREF_KEY_APP_THEME = "pref_app_theme"
+        const val PREF_KEY_APP_THEME = AppPreferences.PREF_KEY_APP_THEME
         const val PREF_KEY_GTK_THEME = "pref_gtk_theme"
-        const val PREF_KEY_WALLPAPER_MODE = "pref_canvas_wallpaper_mode"
-        const val PREF_KEY_PENDING_AUTOLOAD_NOTIFICATION = "pref_pending_autoload_conflict_notification"
+        const val PREF_KEY_WALLPAPER_MODE = AppPreferences.PREF_KEY_WALLPAPER_MODE
+        const val PREF_KEY_PENDING_AUTOLOAD_NOTIFICATION = AppPreferences.PREF_KEY_PENDING_AUTOLOAD_NOTIFICATION
         const val PREF_KEY_AUDIO_DIR = "pref_special_audio_dir"
         const val PREF_KEY_IMPORTED_DIR = "pref_special_imported_dir"
         const val PREF_KEY_EMERGENCY_DIR = "pref_special_emergency_dir"
-        const val PREF_KEY_ONBOARDING_COMPLETED = "pref_onboarding_completed"
-        const val PREF_KEY_REDUCE_ANIMATIONS = "pref_reduce_animations"
+        const val PREF_KEY_ONBOARDING_COMPLETED = AppPreferences.PREF_KEY_ONBOARDING_COMPLETED
+        const val PREF_KEY_REDUCE_ANIMATIONS = AppPreferences.PREF_KEY_REDUCE_ANIMATIONS
 
         /**
          * Sanitizes Xournal++ settings XML content by ensuring 'autoloadMostRecent' and legacy 'autoloadLastFile'
@@ -108,7 +108,7 @@ class LinuxEnvironment(private val context: Context) {
         get() = File(Environment.getExternalStorageDirectory(), "Download")
 
     fun getNotesDirectory(): File {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         val savedPath = prefs.getString(PREF_KEY_NOTES_DIR, null)
         return if (!savedPath.isNullOrBlank()) {
             File(savedPath)
@@ -118,7 +118,7 @@ class LinuxEnvironment(private val context: Context) {
     }
 
     fun getEmergencySavesDirectory(): File {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         val savedPath = prefs.getString(PREF_KEY_EMERGENCY_DIR, null)
         return if (!savedPath.isNullOrBlank()) {
             val f = File(savedPath)
@@ -129,7 +129,7 @@ class LinuxEnvironment(private val context: Context) {
     }
 
     fun getImportedDirectory(): File {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         val savedPath = prefs.getString(PREF_KEY_IMPORTED_DIR, null)
         return if (!savedPath.isNullOrBlank()) {
             val f = File(savedPath)
@@ -140,7 +140,7 @@ class LinuxEnvironment(private val context: Context) {
     }
 
     fun getAudioDirectory(): File {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         val savedPath = prefs.getString(PREF_KEY_AUDIO_DIR, null)
         return if (!savedPath.isNullOrBlank()) {
             val f = File(savedPath)
@@ -216,7 +216,7 @@ class LinuxEnvironment(private val context: Context) {
     }
 
     fun setSpecialDirectoryPath(role: String, newPath: String) {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         val prefKey = when (role.lowercase()) {
             "emergency" -> PREF_KEY_EMERGENCY_DIR
             "import", "imported" -> PREF_KEY_IMPORTED_DIR
@@ -230,7 +230,7 @@ class LinuxEnvironment(private val context: Context) {
 
     fun setNotesDirectory(newPath: String) {
         val oldNotesDir = getNotesDirectory()
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         prefs.edit().putString(PREF_KEY_NOTES_DIR, newPath).apply()
         val newNotesDir = File(newPath)
         NotesHomeConfigManager.copyConfigToNewNotesHome(oldNotesDir, newNotesDir, context, this)
@@ -243,7 +243,7 @@ class LinuxEnvironment(private val context: Context) {
      * Use this during onboarding or restore flows before external configs are finalized.
      */
     fun setNotesDirectoryPathOnly(newPath: String) {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         prefs.edit().putString(PREF_KEY_NOTES_DIR, newPath).apply()
     }
 
@@ -258,7 +258,7 @@ class LinuxEnvironment(private val context: Context) {
         viewportWidth: Int = 0,
         viewportHeight: Int = 0
     ): String {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         val selectedScale = prefs.getString("pref_ui_scale", "1.0") ?: "1.0"
         val scaleFloat = (selectedScale.toFloatOrNull() ?: 1.0f).coerceIn(0.5f, 4.0f)
         val localeDir = File(shareDir, "locale").takeIf { it.exists() }
@@ -283,7 +283,7 @@ class LinuxEnvironment(private val context: Context) {
         viewportWidth: Int = 0,
         viewportHeight: Int = 0
     ) {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         val selectedScale = prefs.getString("pref_ui_scale", "1.0") ?: "1.0"
         val scaleFloat = (selectedScale.toFloatOrNull() ?: 1.0f).coerceIn(0.5f, 4.0f)
         val localeDir = File(shareDir, "locale").takeIf { it.exists() }
@@ -451,94 +451,9 @@ class LinuxEnvironment(private val context: Context) {
             }
         }
 
-        val titleWatcherBin = File(binDir, "xopp-title-watcher")
-        val gtkModulesDir = File(libDir, "gtk-3.0/modules")
-        val imeModuleInGtkDir = File(gtkModulesDir, "libgtk-android-ime.so")
-        val wallpaperBin = File(binDir, "xopp-wallpaper")
-
-        val currentVersionCode = try {
-            val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                pInfo.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                pInfo.versionCode.toLong()
-            }
-        } catch (_: Exception) {
-            1L
-        }
-
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
-        val lastProvisionedVersion = try {
-            prefs.getLong("pref_last_provisioned_asset_version", -1L)
-        } catch (_: ClassCastException) {
-            val fallback = try {
-                prefs.getInt("pref_last_provisioned_asset_version", -1).toLong()
-            } catch (_: Exception) {
-                -1L
-            }
-            prefs.edit().putLong("pref_last_provisioned_asset_version", fallback).apply()
-            fallback
-        }
-
-        val needsAssetExtraction = lastProvisionedVersion != currentVersionCode ||
-                !titleWatcherBin.exists() ||
-                !imeModuleInGtkDir.exists() ||
-                !wallpaperBin.exists()
-
-        if (needsAssetExtraction) {
-            // Provision xopp-title-watcher binary from assets if available
-            try {
-                context.assets.open("bin/xopp-title-watcher").use { input ->
-                    titleWatcherBin.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                titleWatcherBin.setExecutable(true, false)
-                Log.i(TAG, "Provisioned latest xopp-title-watcher binary")
-            } catch (e: Exception) {
-                if (titleWatcherBin.exists()) {
-                    titleWatcherBin.setExecutable(true, false)
-                }
-            }
-
-            // Provision libgtk-android-ime.so GTK focus bridge module
-            gtkModulesDir.mkdirs()
-            val imeModuleLib = File(libDir, "libgtk-android-ime.so")
-            try {
-                context.assets.open("lib/libgtk-android-ime.so").use { input ->
-                    imeModuleLib.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                imeModuleLib.copyTo(imeModuleInGtkDir, overwrite = true)
-                Log.i(TAG, "Provisioned latest libgtk-android-ime.so GTK focus bridge module")
-            } catch (e: Exception) {
-                // Ignore if in bootstrap
-            }
-
-            // Provision xopp-wallpaper binary from assets if available
-            try {
-                context.assets.open("bin/xopp-wallpaper").use { input ->
-                    wallpaperBin.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                wallpaperBin.setExecutable(true, false)
-                Log.i(TAG, "Provisioned latest xopp-wallpaper binary")
-            } catch (e: Exception) {
-                if (wallpaperBin.exists()) {
-                    wallpaperBin.setExecutable(true, false)
-                }
-            }
-
-            prefs.edit().putLong("pref_last_provisioned_asset_version", currentVersionCode).apply()
-        }
-
         if (isOnboardingCompleted()) {
             setupStorageSymlinks()
             ensureWorkspaceDirectories()
-            writeGtkBookmarks()
             writeGtkSettings()
             ensureXournalppSettings()
             ensureMenuBarShortcuts()
@@ -555,7 +470,7 @@ class LinuxEnvironment(private val context: Context) {
     }
 
     fun isEmergencyRecoveryEnabled(): Boolean {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         return prefs.getBoolean("pref_intelligent_emergency_recovery", true)
     }
 
@@ -613,7 +528,7 @@ class LinuxEnvironment(private val context: Context) {
     private fun isEmergencySaveDuplicateOfSavedFile(emergencyFile: File): Boolean {
         if (!emergencyFile.exists() || emergencyFile.length() == 0L) return true
 
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         val lastOpenedPath = prefs.getString("pref_last_opened_note_path", null)
 
         if (!lastOpenedPath.isNullOrBlank()) {
@@ -741,11 +656,8 @@ class LinuxEnvironment(private val context: Context) {
         }
     }
 
-    fun writeGtkBookmarks() =
-        DesktopConfigGenerator.writeGtkBookmarks(configDir, sharedDocumentsNotesDir, sharedDownloadsDir)
-
     fun isGtkDarkMode(): Boolean {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         return when (prefs.getString(PREF_KEY_GTK_THEME, "system")) {
             "light" -> false
             "dark" -> true
@@ -763,17 +675,17 @@ class LinuxEnvironment(private val context: Context) {
         DesktopConfigGenerator.ensureGtkBookmarks(configDir, homeDir, getNotesDirectory(), sharedDownloadsDir)
 
     fun hasPendingAutoloadOverrideNotification(): Boolean {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         return prefs.getBoolean(PREF_KEY_PENDING_AUTOLOAD_NOTIFICATION, false)
     }
 
     fun clearPendingAutoloadOverrideNotification() {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         prefs.edit().remove(PREF_KEY_PENDING_AUTOLOAD_NOTIFICATION).apply()
     }
 
     fun setPendingAutoloadOverrideNotification(pending: Boolean) {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         prefs.edit().putBoolean(PREF_KEY_PENDING_AUTOLOAD_NOTIFICATION, pending).apply()
     }
 
@@ -902,47 +814,13 @@ class LinuxEnvironment(private val context: Context) {
                     content.replace("</settings>", "  <property name=\"autosaveEnabled\" value=\"true\"/>\n</settings>")
                 }
 
-                var overridden = false
-                val propertyNames = listOf("autoloadMostRecent", "autoloadLastFile")
-                for (prop in propertyNames) {
-                    val propRegex = Regex("""<property\b(?=[^>]*\bname\s*=\s*["']$prop["'])(?=[^>]*\bvalue\s*=\s*["']([^"']*)["'])[^>]*/>""")
-                    val autoloadMatch = propRegex.find(content)
-                    if (autoloadMatch != null) {
-                        val currentValue = autoloadMatch.groupValues[1].trim()
-                        val isEnabled = currentValue.equals("true", ignoreCase = true) ||
-                                currentValue == "1" ||
-                                currentValue.equals("yes", ignoreCase = true) ||
-                                currentValue.equals("on", ignoreCase = true)
-                        if (isEnabled) {
-                            content = content.replace(autoloadMatch.value, "<property name=\"$prop\" value=\"false\"/>")
-                            overridden = true
-                            Log.i(TAG, "Overrode Xournal++ $prop preference from '$currentValue' to 'false' during ensureXournalppSettings.")
-                        }
-                    }
-                }
-
-                if (!content.contains("autoloadMostRecent") && content.contains("</settings>")) {
-                    content = content.replace("</settings>", "  <property name=\"autoloadMostRecent\" value=\"false\"/>\n</settings>")
-                }
+                val (autoloadUpdated, overridden) = overrideAutoloadInXml(content)
+                content = autoloadUpdated
 
                 // Sync preferredLocale bidirectionally between Xournal++ and Android preferences
-                val xmlMatch = Regex("<property\\s+name=\"preferredLocale\"\\s+value=\"([^\"]*)\"/>").find(content)
-                val prefLocaleValue = if (xmlMatch != null) {
-                    val xmlLocale = xmlMatch.groupValues[1].trim()
-                    val mappedTag = if (xmlLocale.isEmpty() || xmlLocale.equals("default", ignoreCase = true) || xmlLocale.equals("system", ignoreCase = true)) {
-                        LinuxLocaleManager.SYSTEM_DEFAULT_TAG
-                    } else if (!xmlLocale.endsWith(".UTF-8")) {
-                        "${xmlLocale}.UTF-8"
-                    } else {
-                        xmlLocale
-                    }
-                    val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
-                    val currentPref = prefs.getString(LinuxLocaleManager.PREF_KEY_LINUX_LOCALE, LinuxLocaleManager.SYSTEM_DEFAULT_TAG)
-                    if (mappedTag != currentPref) {
-                        prefs.edit().putString(LinuxLocaleManager.PREF_KEY_LINUX_LOCALE, mappedTag).apply()
-                        Log.i(TAG, "Preserved and synced preferredLocale from Xournal++: $mappedTag")
-                    }
-                    xmlLocale
+                val syncedLocale = LinuxLocaleManager.syncPreferredLocaleFromXml(context, content)
+                val prefLocaleValue = if (syncedLocale != null) {
+                    syncedLocale.second
                 } else {
                     val savedLocale = LinuxLocaleManager.getSavedLocale(context)
                     if (savedLocale == LinuxLocaleManager.SYSTEM_DEFAULT_TAG) "default" else savedLocale.removeSuffix(".UTF-8")
@@ -989,7 +867,7 @@ class LinuxEnvironment(private val context: Context) {
     }
 
     fun getEnvMap(): Map<String, String> {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         val selectedScale = prefs.getString("pref_ui_scale", "1.0") ?: "1.0"
         val scaleFloat = (selectedScale.toFloatOrNull() ?: 1.0f).coerceIn(0.5f, 4.0f)
         val gdkScaleInt = if (scaleFloat >= 2.0f) scaleFloat.toInt().coerceAtLeast(1) else 1

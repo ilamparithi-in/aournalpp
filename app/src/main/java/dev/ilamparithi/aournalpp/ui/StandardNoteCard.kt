@@ -46,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,7 +72,8 @@ import dev.ilamparithi.aournalpp.ui.hub.NoteActionDropdown
 import dev.ilamparithi.aournalpp.ui.hub.NoteCardCallbacks
 import dev.ilamparithi.aournalpp.ui.hub.PinnedBadge
 import dev.ilamparithi.aournalpp.ui.hub.SelectionCheckboxBadge
-import dev.ilamparithi.aournalpp.ui.hub.rememberNoteAccessibilityActions
+import dev.ilamparithi.aournalpp.ui.hub.rememberNoteCardSemantics
+import dev.ilamparithi.aournalpp.ui.hub.rememberNoteThumbnail
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.ui.preview.floatingPreviewLongPress
 import dev.ilamparithi.aournalpp.utils.ThumbnailManager
@@ -126,34 +126,16 @@ fun StandardNoteCard(
     enableFloatingPreview: Boolean = true,
     thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current
 ) {
-    val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     val onOpenMenu = remember { { showMenu = true } }
     val onDismissMenu = remember { { showMenu = false } }
 
-    val thumbnailImage by produceState<ImageBitmap?>(
-        initialValue = thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
-            ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs),
-        key1 = note.path,
-        key2 = note.lastModifiedMs
-    ) {
-        val cached = thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
-            ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
-        if (cached != null) {
-            value = cached
-            return@produceState
-        }
-        if (note.fileType == NoteFileType.XOPP || note.fileType == NoteFileType.XOJ) {
-            val emb = thumbnailManager.getOrCreateEmbeddedPreviewBitmap(note.file, note.lastModifiedMs)
-            if (emb != null) {
-                value = emb
-            }
-        }
-        val loaded = thumbnailManager.getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
-        if (loaded != null) {
-            value = loaded
-        }
-    }
+    val thumbnailImage by rememberNoteThumbnail(
+        note = note,
+        pdfExportManager = pdfExportManager,
+        thumbnailManager = thumbnailManager,
+        preferEmbeddedOnly = false
+    )
     val thumbnailFile = remember(thumbnailImage) { thumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs) }
 
     val folderAccentColor = remember(note.folderColorHex) {
@@ -186,23 +168,13 @@ fun StandardNoteCard(
         )
     }
 
-    val customActionsList = rememberNoteAccessibilityActions(
+    val semanticsState = rememberNoteCardSemantics(
         note = note,
-        isTrashMode = isTrashMode,
+        isSelected = isSelected,
         isSelectionMode = isSelectionMode,
+        isTrashMode = isTrashMode,
         callbacks = callbacks
     )
-
-    val a11yDescription = remember(note, isSelected, isSelectionMode) {
-        AccessibilityUtils.buildNoteCardA11yDescription(
-            title = note.title,
-            fileType = note.fileType,
-            folderName = note.folder,
-            lastModified = note.fuzzyLastModified,
-            isPinned = note.isPinned,
-            isSelected = if (isSelectionMode) isSelected else null
-        )
-    }
 
     val baseModifier = modifier
         .shadow(elevation = 4.dp, shape = shape)
@@ -215,8 +187,8 @@ fun StandardNoteCard(
         )
         .semantics(mergeDescendants = true) {
             role = Role.Button
-            this.contentDescription = a11yDescription
-            customActions = customActionsList
+            this.contentDescription = semanticsState.contentDescription
+            customActions = semanticsState.customActions
         }
 
     val interactiveModifier = if (enableFloatingPreview && !isSelectionMode && !isTrashMode) {

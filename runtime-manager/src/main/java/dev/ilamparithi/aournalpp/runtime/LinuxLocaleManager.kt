@@ -65,31 +65,41 @@ object LinuxLocaleManager {
     )
 
     /**
+     * Synchronizes a `preferredLocale` property from Xournal++ `settings.xml` content into
+     * Android preferences if present. Returns `(mappedTag, rawXmlValue)` or `null` when absent.
+     */
+    internal fun syncPreferredLocaleFromXml(context: Context, xmlContent: String): Pair<String, String>? {
+        val match = Regex("<property\\s+name=\"preferredLocale\"\\s+value=\"([^\"]*)\"/>").find(xmlContent)
+            ?: return null
+        val xmlValue = match.groupValues[1].trim()
+        val mappedTag = if (xmlValue.isEmpty() || xmlValue.equals("default", ignoreCase = true) || xmlValue.equals("system", ignoreCase = true)) {
+            SYSTEM_DEFAULT_TAG
+        } else if (!xmlValue.endsWith(".UTF-8")) {
+            "${xmlValue}.UTF-8"
+        } else {
+            xmlValue
+        }
+        val prefs = AppPreferences.getGeneralPrefs(context)
+        val currentPref = prefs.getString(PREF_KEY_LINUX_LOCALE, SYSTEM_DEFAULT_TAG) ?: SYSTEM_DEFAULT_TAG
+        if (mappedTag != currentPref) {
+            prefs.edit().putString(PREF_KEY_LINUX_LOCALE, mappedTag).apply()
+            Log.i(TAG, "Synchronized preferredLocale from Xournal++ settings.xml ($xmlValue) into Android preference: $mappedTag")
+        }
+        return mappedTag to xmlValue
+    }
+
+    /**
      * Gets the user's saved Linux locale preference tag (defaults to "system").
      * Syncs with Xournal++'s native settings.xml if the user modified the language inside Xournal++.
      */
     fun getSavedLocale(context: Context): String {
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         try {
             val env = LinuxEnvironment(context)
             val settingsFile = File(env.xournalConfigDir, "settings.xml")
             if (settingsFile.exists()) {
                 val content = settingsFile.readText()
-                val match = Regex("<property\\s+name=\"preferredLocale\"\\s+value=\"([^\"]*)\"/>").find(content)
-                if (match != null) {
-                    val xmlValue = match.groupValues[1].trim()
-                    val mappedTag = if (xmlValue.isEmpty() || xmlValue.equals("default", ignoreCase = true) || xmlValue.equals("system", ignoreCase = true)) {
-                        SYSTEM_DEFAULT_TAG
-                    } else if (!xmlValue.endsWith(".UTF-8")) {
-                        "${xmlValue}.UTF-8"
-                    } else {
-                        xmlValue
-                    }
-                    val currentPref = prefs.getString(PREF_KEY_LINUX_LOCALE, SYSTEM_DEFAULT_TAG) ?: SYSTEM_DEFAULT_TAG
-                    if (mappedTag != currentPref) {
-                        prefs.edit().putString(PREF_KEY_LINUX_LOCALE, mappedTag).apply()
-                        Log.i(TAG, "Synchronized preferredLocale from Xournal++ settings.xml ($xmlValue) into Android preference: $mappedTag")
-                    }
+                syncPreferredLocaleFromXml(context, content)?.let { (mappedTag, _) ->
                     return mappedTag
                 }
             }
@@ -104,7 +114,7 @@ object LinuxLocaleManager {
      */
     fun setSavedLocale(context: Context, localeTag: String) {
         val normalizedTag = localeTag.trim()
-        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+        val prefs = AppPreferences.getGeneralPrefs(context)
         prefs.edit().putString(PREF_KEY_LINUX_LOCALE, normalizedTag).apply()
         Log.i(TAG, "Updated Linux locale setting to: $normalizedTag")
         try {

@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,8 +62,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ilamparithi.aournalpp.R
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import dev.ilamparithi.aournalpp.ui.animation.AppAnimationSpecs
+import dev.ilamparithi.aournalpp.ui.animation.appAnimateDpAsState
 
 /**
  * Canonical Floating Toolbar Component.
@@ -132,102 +134,231 @@ fun FloatingToolbarBar(
             Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         }
 
-        FloatingToolbarLayout(
-            modifier = layoutModifier,
-            mainContent = {
-                if (showBack) {
-                    IconButton(
-                        onClick = { onSmartBackPress?.invoke() },
-                        enabled = onSmartBackPress != null,
-                        modifier = Modifier.size(36.dp)
+        FloatingToolbarContent(
+            layoutModifier = layoutModifier,
+            showBack = showBack,
+            showClose = showClose,
+            showWindowSwitcher = showWindowSwitcher,
+            showSnapLayouts = showSnapLayouts,
+            showNewWindow = showNewWindow,
+            showTitle = showTitle,
+            displayTitle = displayTitle,
+            titleIcon = titleIcon,
+            showStylusClickOverride = showStylusClickOverride,
+            stylusClickMode = stylusClickMode,
+            onStylusClickModeChange = onStylusClickModeChange,
+            showTouchStylus = showTouchStylus,
+            isFingerAsStylus = isFingerAsStylus,
+            onToggleFingerAsStylus = onToggleFingerAsStylus,
+            showCut = showCut,
+            showCopy = showCopy,
+            showPaste = showPaste,
+            showImage = showImage,
+            showSync = showSync,
+            showKeyboard = showKeyboard,
+            isKeyboardOpen = isKeyboardOpen,
+            onToggleKeyboard = onToggleKeyboard,
+            pinButtonMode = pinButtonMode,
+            isPinned = isPinned,
+            onTogglePinOrCollapse = onTogglePinOrCollapse,
+            showDragHandle = showDragHandle,
+            openWindowCount = openWindowCount,
+            onSmartBackPress = onSmartBackPress,
+            onCloseWindow = onCloseWindow,
+            onQuickSwitchWindow = onQuickSwitchWindow,
+            onOpenNewWindow = onOpenNewWindow,
+            onOpenImageSelector = onOpenImageSelector,
+            onInjectShortcut = onInjectShortcut,
+            onSyncNow = onSyncNow,
+            isSyncing = isSyncing
+        )
+    }
+}
+
+/**
+ * Shared expanded toolbar content renderer used by both [FloatingToolbarBar] (settings/editor previews)
+ * and the in-canvas [FloatingToolbarOverlay].
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun FloatingToolbarContent(
+    layoutModifier: Modifier = Modifier,
+    showBack: Boolean = true,
+    showClose: Boolean = true,
+    showWindowSwitcher: Boolean = true,
+    showSnapLayouts: Boolean = true,
+    showNewWindow: Boolean = true,
+    showTitle: Boolean = true,
+    displayTitle: String = stringResource(R.string.pref_toolbar_sample_filename),
+    titleIcon: ImageVector = Icons.Default.Description,
+    showStylusClickOverride: Boolean = false,
+    stylusClickMode: Int = 1,
+    onStylusClickModeChange: ((Int) -> Unit)? = null,
+    showTouchStylus: Boolean = true,
+    isFingerAsStylus: Boolean = false,
+    onToggleFingerAsStylus: (() -> Unit)? = null,
+    showCut: Boolean = false,
+    showCopy: Boolean = false,
+    showPaste: Boolean = false,
+    showImage: Boolean = false,
+    showSync: Boolean = true,
+    showKeyboard: Boolean = true,
+    isKeyboardOpen: Boolean = false,
+    onToggleKeyboard: (() -> Unit)? = null,
+    pinButtonMode: Boolean = true,
+    isPinned: Boolean = false,
+    onTogglePinOrCollapse: (() -> Unit)? = null,
+    showDragHandle: Boolean = true,
+    openWindowCount: Int = 1,
+    onSmartBackPress: (() -> Unit)? = null,
+    onCloseWindow: (() -> Unit)? = null,
+    onQuickSwitchWindow: (() -> Unit)? = null,
+    onOpenWindowGallery: (() -> Unit)? = null,
+    onOpenNewWindow: (() -> Unit)? = null,
+    onOpenNewWindowDialog: (() -> Unit)? = null,
+    onOpenImageSelector: (() -> Unit)? = null,
+    onInjectShortcut: ((Int, String) -> Unit)? = null,
+    onSyncNow: (() -> Unit)? = null,
+    isSyncing: Boolean = false,
+    snapLayoutsContent: (@Composable () -> Unit)? = null,
+    titleContent: (@Composable () -> Unit)? = null,
+    extraMainContent: (@Composable () -> Unit)? = null,
+    dragHandleModifier: Modifier = Modifier,
+    dragHandleTint: Color = MaterialTheme.colorScheme.primary,
+    onInteraction: (() -> Unit)? = null,
+    onHapticLongPress: (() -> Unit)? = null,
+    onHapticTick: (() -> Unit)? = null
+) {
+    FloatingToolbarLayout(
+        modifier = layoutModifier,
+        mainContent = {
+            if (showBack) {
+                IconButton(
+                    onClick = {
+                        onInteraction?.invoke()
+                        onSmartBackPress?.invoke()
+                    },
+                    enabled = onSmartBackPress != null,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.toolbar_cd_back),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            if (showClose) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(
+                            if (onCloseWindow != null) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    onInteraction?.invoke()
+                                    onHapticLongPress?.invoke()
+                                    onCloseWindow()
+                                }
+                            } else Modifier
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier.size(32.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.toolbar_cd_back),
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.toolbar_cd_close),
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.error
                         )
                     }
                 }
+            }
 
-                if (showClose) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
-                        modifier = Modifier
-                            .padding(horizontal = 2.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .then(
-                                if (onCloseWindow != null) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { onCloseWindow() }
-                                } else Modifier
-                            )
-                    ) {
-                        Box(
-                            modifier = Modifier.size(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.toolbar_cd_close),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                }
-
-                if (showWindowSwitcher) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                        modifier = Modifier
-                            .padding(horizontal = 2.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .then(
-                                if (onQuickSwitchWindow != null) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { onQuickSwitchWindow() }
-                                } else Modifier
-                            )
-                    ) {
-                        Box(
-                            modifier = Modifier.size(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BadgedBox(
-                                badge = {
-                                    if (openWindowCount > 1) {
-                                        Badge(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary
-                                        ) {
-                                            Text(
-                                                text = "$openWindowCount",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
+            if (showWindowSwitcher) {
+                val switcherModifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .let { base ->
+                        when {
+                            onQuickSwitchWindow != null && onOpenWindowGallery != null -> {
+                                base.combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {
+                                        onInteraction?.invoke()
+                                        onHapticLongPress?.invoke()
+                                        onQuickSwitchWindow()
+                                    },
+                                    onLongClick = {
+                                        onInteraction?.invoke()
+                                        onHapticLongPress?.invoke()
+                                        onOpenWindowGallery()
                                     }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Layers,
-                                    contentDescription = stringResource(R.string.toolbar_cd_switcher),
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
+                            onQuickSwitchWindow != null -> {
+                                base.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    onInteraction?.invoke()
+                                    onQuickSwitchWindow()
+                                }
+                            }
+                            else -> base
+                        }
+                    }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                    modifier = switcherModifier
+                ) {
+                    Box(
+                        modifier = Modifier.size(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (openWindowCount > 1) {
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ) {
+                                        Text(
+                                            text = "$openWindowCount",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Layers,
+                                contentDescription = stringResource(R.string.toolbar_cd_switcher),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
                         }
                     }
                 }
+            }
 
-                if (showSnapLayouts) {
+            if (showSnapLayouts) {
+                if (snapLayoutsContent != null) {
+                    snapLayoutsContent()
+                } else {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
@@ -248,38 +379,66 @@ fun FloatingToolbarBar(
                         }
                     }
                 }
+            }
 
-                if (showNewWindow) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                        modifier = Modifier
-                            .padding(horizontal = 2.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .then(
-                                if (onOpenNewWindow != null) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { onOpenNewWindow() }
-                                } else Modifier
-                            )
-                    ) {
-                        Box(
-                            modifier = Modifier.size(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.NoteAdd,
-                                contentDescription = stringResource(R.string.toolbar_cd_new_window),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
+            if (showNewWindow) {
+                val newWindowModifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .let { base ->
+                        when {
+                            onOpenNewWindow != null && onOpenNewWindowDialog != null -> {
+                                base.combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {
+                                        onInteraction?.invoke()
+                                        onHapticLongPress?.invoke()
+                                        onOpenNewWindow()
+                                    },
+                                    onLongClick = {
+                                        onInteraction?.invoke()
+                                        onHapticLongPress?.invoke()
+                                        onOpenNewWindowDialog()
+                                    }
+                                )
+                            }
+                            onOpenNewWindow != null -> {
+                                base.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    onInteraction?.invoke()
+                                    onOpenNewWindow()
+                                }
+                            }
+                            else -> base
                         }
                     }
-                }
 
-                if (showTitle) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                    modifier = newWindowModifier
+                ) {
+                    Box(
+                        modifier = Modifier.size(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.NoteAdd,
+                            contentDescription = stringResource(R.string.toolbar_cd_new_window),
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+
+            if (showTitle) {
+                if (titleContent != null) {
+                    titleContent()
+                } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
@@ -304,344 +463,384 @@ fun FloatingToolbarBar(
                         )
                     }
                 }
+            }
 
-                if (showStylusClickOverride) {
-                    val modes = listOf(1 to "L", 2 to "M", 4 to "R")
-                    val selectedIndex = when (stylusClickMode) {
-                        2 -> 1
-                        4 -> 2
-                        else -> 0
-                    }
-
-                    val itemWidth = 26.dp
-                    val itemHeight = 24.dp
-                    val spacing = 2.dp
-                    val padding = 2.dp
-
-                    val m3MorphEasing = remember { CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f) }
-                    val indicatorOffset by androidx.compose.animation.core.animateDpAsState(
-                        targetValue = (itemWidth + spacing) * selectedIndex,
-                        animationSpec = tween(
-                            durationMillis = 240,
-                            easing = m3MorphEasing
-                        ),
-                        label = "StylusIndicatorOffset"
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    ) {
-                        Box(modifier = Modifier.padding(padding)) {
-                            Surface(
-                                modifier = Modifier
-                                    .offset(x = indicatorOffset)
-                                    .size(itemWidth, itemHeight),
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                shadowElevation = 1.dp
-                            ) {}
-
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(spacing),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                modes.forEach { (modeValue, label) ->
-                                    val isSelected = stylusClickMode == modeValue
-                                    val textColor by animateColorAsState(
-                                        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        animationSpec = AppAnimationSpecs.springColor(),
-                                        label = "StylusTextColor"
-                                    )
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size(itemWidth, itemHeight)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .then(
-                                                if (onStylusClickModeChange != null) {
-                                                    Modifier.clickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = null
-                                                    ) { onStylusClickModeChange(modeValue) }
-                                                } else Modifier
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = textColor
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+            if (showStylusClickOverride) {
+                val modes = listOf(1 to "L", 2 to "M", 4 to "R")
+                val selectedIndex = when (stylusClickMode) {
+                    2 -> 1
+                    4 -> 2
+                    else -> 0
                 }
 
-                if (showTouchStylus) {
-                    val activeBgColor by animateColorAsState(
-                        targetValue = if (isFingerAsStylus) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        animationSpec = AppAnimationSpecs.springColor(),
-                        label = "TouchStylusBgColor"
-                    )
-                    val activeIconColor by animateColorAsState(
-                        targetValue = if (isFingerAsStylus) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = AppAnimationSpecs.springColor(),
-                        label = "TouchStylusIconColor"
-                    )
+                val itemWidth = 26.dp
+                val itemHeight = 24.dp
+                val spacing = 2.dp
+                val padding = 2.dp
 
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = activeBgColor,
-                        modifier = Modifier
-                            .padding(horizontal = 2.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .then(
-                                if (onToggleFingerAsStylus != null) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { onToggleFingerAsStylus() }
-                                } else Modifier
-                            )
-                    ) {
-                        Box(
-                            modifier = Modifier.size(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Draw,
-                                contentDescription = if (isFingerAsStylus) {
-                                    stringResource(R.string.toolbar_cd_touch_stylus_enabled)
-                                } else {
-                                    stringResource(R.string.toolbar_cd_touch_stylus_disabled)
-                                },
-                                modifier = Modifier.size(17.dp),
-                                tint = activeIconColor
-                            )
-                        }
-                    }
-                }
+                val m3MorphEasing = remember { CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f) }
+                val indicatorOffset by appAnimateDpAsState(
+                    targetValue = (itemWidth + spacing) * selectedIndex,
+                    animationSpec = tween(
+                        durationMillis = 240,
+                        easing = m3MorphEasing
+                    ),
+                    label = "StylusIndicatorOffset"
+                )
 
-                if (showCut || showCopy || showPaste || showImage) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(horizontal = 2.dp)
-                    ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                ) {
+                    Box(modifier = Modifier.padding(padding)) {
+                        Surface(
+                            modifier = Modifier
+                                .offset(x = indicatorOffset)
+                                .size(itemWidth, itemHeight),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            shadowElevation = 1.dp
+                        ) {}
+
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(0.dp)
+                            horizontalArrangement = Arrangement.spacedBy(spacing),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (showCut) {
-                                IconButton(
-                                    onClick = { onInjectShortcut?.invoke(android.view.KeyEvent.KEYCODE_X, "ctrl+x") },
-                                    enabled = onInjectShortcut != null,
-                                    modifier = Modifier.size(32.dp)
+                            modes.forEach { (modeValue, label) ->
+                                val isSelected = stylusClickMode == modeValue
+                                val textColor by animateColorAsState(
+                                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    animationSpec = AppAnimationSpecs.springColor(),
+                                    label = "StylusTextColor"
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(itemWidth, itemHeight)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .then(
+                                            if (onStylusClickModeChange != null) {
+                                                Modifier.clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null
+                                                ) {
+                                                    onInteraction?.invoke()
+                                                    onStylusClickModeChange(modeValue)
+                                                }
+                                            } else Modifier
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCut,
-                                        contentDescription = stringResource(R.string.toolbar_cd_cut),
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (showCopy) {
-                                IconButton(
-                                    onClick = { onInjectShortcut?.invoke(android.view.KeyEvent.KEYCODE_C, "ctrl+c") },
-                                    enabled = onInjectShortcut != null,
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = stringResource(R.string.toolbar_cd_copy),
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (showPaste) {
-                                IconButton(
-                                    onClick = { onInjectShortcut?.invoke(android.view.KeyEvent.KEYCODE_V, "ctrl+v") },
-                                    enabled = onInjectShortcut != null,
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentPaste,
-                                        contentDescription = stringResource(R.string.toolbar_cd_paste),
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (showImage) {
-                                IconButton(
-                                    onClick = { onOpenImageSelector?.invoke() },
-                                    enabled = onOpenImageSelector != null,
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Image,
-                                        contentDescription = stringResource(R.string.toolbar_cd_image),
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = textColor
                                     )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                if (showSync) {
-                    val syncBgColor by animateColorAsState(
-                        targetValue = if (isSyncing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        animationSpec = AppAnimationSpecs.springColor(),
-                        label = "SyncBgColor"
-                    )
+            if (showTouchStylus) {
+                val activeBgColor by animateColorAsState(
+                    targetValue = if (isFingerAsStylus) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    animationSpec = AppAnimationSpecs.springColor(),
+                    label = "TouchStylusBgColor"
+                )
+                val activeIconColor by animateColorAsState(
+                    targetValue = if (isFingerAsStylus) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = AppAnimationSpecs.springColor(),
+                    label = "TouchStylusIconColor"
+                )
 
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = syncBgColor,
-                        modifier = Modifier
-                            .padding(horizontal = 2.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .then(
-                                if (onSyncNow != null && !isSyncing) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { onSyncNow() }
-                                } else Modifier
-                            )
-                    ) {
-                        Box(
-                            modifier = Modifier.size(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Crossfade(
-                                targetState = isSyncing,
-                                animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
-                                label = "SyncButtonState"
-                            ) { syncing ->
-                                if (syncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        strokeCap = StrokeCap.Round,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Sync,
-                                        contentDescription = stringResource(R.string.toolbar_cd_sync),
-                                        modifier = Modifier.size(17.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = activeBgColor,
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(
+                            if (onToggleFingerAsStylus != null) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    onInteraction?.invoke()
+                                    onHapticLongPress?.invoke()
+                                    onToggleFingerAsStylus()
                                 }
-                            }
-                        }
-                    }
-                }
-
-                if (showKeyboard) {
-                    val activeBgColor by animateColorAsState(
-                        targetValue = if (isKeyboardOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        animationSpec = AppAnimationSpecs.springColor(),
-                        label = "KeyboardBgColor"
-                    )
-                    val activeIconColor by animateColorAsState(
-                        targetValue = if (isKeyboardOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = AppAnimationSpecs.springColor(),
-                        label = "KeyboardIconColor"
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = activeBgColor,
-                        modifier = Modifier
-                            .padding(horizontal = 2.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .then(
-                                if (onToggleKeyboard != null) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { onToggleKeyboard() }
-                                } else Modifier
-                            )
-                    ) {
-                        Box(
-                            modifier = Modifier.size(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Keyboard,
-                                contentDescription = if (isKeyboardOpen) {
-                                    stringResource(R.string.toolbar_cd_keyboard_hide)
-                                } else {
-                                    stringResource(R.string.toolbar_cd_keyboard_show)
-                                },
-                                modifier = Modifier.size(17.dp),
-                                tint = activeIconColor
-                            )
-                        }
-                    }
-                }
-            },
-            trailingContent = {
-                if (pinButtonMode) {
-                    IconButton(
-                        onClick = { onTogglePinOrCollapse?.invoke() },
-                        enabled = onTogglePinOrCollapse != null,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                            contentDescription = if (isPinned) {
-                                stringResource(R.string.toolbar_cd_unpin)
-                            } else {
-                                stringResource(R.string.toolbar_cd_pin)
-                            },
-                            modifier = Modifier.size(20.dp),
-                            tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            } else Modifier
                         )
-                    }
-                } else {
-                    IconButton(
-                        onClick = { onTogglePinOrCollapse?.invoke() },
-                        enabled = onTogglePinOrCollapse != null,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ExpandLess,
-                            contentDescription = stringResource(R.string.toolbar_cd_collapse),
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                if (showDragHandle) {
+                ) {
                     Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape),
+                        modifier = Modifier.size(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.DragIndicator,
-                            contentDescription = stringResource(R.string.toolbar_cd_drag_handle),
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                            imageVector = Icons.Default.Draw,
+                            contentDescription = if (isFingerAsStylus) {
+                                stringResource(R.string.toolbar_cd_touch_stylus_enabled)
+                            } else {
+                                stringResource(R.string.toolbar_cd_touch_stylus_disabled)
+                            },
+                            modifier = Modifier.size(17.dp),
+                            tint = activeIconColor
                         )
                     }
                 }
             }
-        )
-    }
+
+            if (showCut || showCopy || showPaste || showImage) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        if (showCut) {
+                            IconButton(
+                                onClick = {
+                                    onInteraction?.invoke()
+                                    onHapticTick?.invoke()
+                                    onInjectShortcut?.invoke(android.view.KeyEvent.KEYCODE_X, "ctrl+x")
+                                },
+                                enabled = onInjectShortcut != null,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCut,
+                                    contentDescription = stringResource(R.string.toolbar_cd_cut),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (showCopy) {
+                            IconButton(
+                                onClick = {
+                                    onInteraction?.invoke()
+                                    onHapticTick?.invoke()
+                                    onInjectShortcut?.invoke(android.view.KeyEvent.KEYCODE_C, "ctrl+c")
+                                },
+                                enabled = onInjectShortcut != null,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = stringResource(R.string.toolbar_cd_copy),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (showPaste) {
+                            IconButton(
+                                onClick = {
+                                    onInteraction?.invoke()
+                                    onHapticTick?.invoke()
+                                    onInjectShortcut?.invoke(android.view.KeyEvent.KEYCODE_V, "ctrl+v")
+                                },
+                                enabled = onInjectShortcut != null,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentPaste,
+                                    contentDescription = stringResource(R.string.toolbar_cd_paste),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (showImage) {
+                            IconButton(
+                                onClick = {
+                                    onInteraction?.invoke()
+                                    onHapticLongPress?.invoke()
+                                    onOpenImageSelector?.invoke()
+                                },
+                                enabled = onOpenImageSelector != null,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Image,
+                                    contentDescription = stringResource(R.string.toolbar_cd_image),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showSync) {
+                val syncBgColor by animateColorAsState(
+                    targetValue = if (isSyncing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    animationSpec = AppAnimationSpecs.springColor(),
+                    label = "SyncBgColor"
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = syncBgColor,
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(
+                            if (onSyncNow != null && !isSyncing) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    onInteraction?.invoke()
+                                    onHapticLongPress?.invoke()
+                                    onSyncNow()
+                                }
+                            } else Modifier
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier.size(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Crossfade(
+                            targetState = isSyncing,
+                            animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+                            label = "SyncButtonState"
+                        ) { syncing ->
+                            if (syncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    strokeCap = StrokeCap.Round,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Sync,
+                                    contentDescription = stringResource(R.string.toolbar_cd_sync),
+                                    modifier = Modifier.size(17.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showKeyboard) {
+                val activeBgColor by animateColorAsState(
+                    targetValue = if (isKeyboardOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    animationSpec = AppAnimationSpecs.springColor(),
+                    label = "KeyboardBgColor"
+                )
+                val activeIconColor by animateColorAsState(
+                    targetValue = if (isKeyboardOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = AppAnimationSpecs.springColor(),
+                    label = "KeyboardIconColor"
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = activeBgColor,
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(
+                            if (onToggleKeyboard != null) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    onInteraction?.invoke()
+                                    onToggleKeyboard()
+                                }
+                            } else Modifier
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier.size(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Keyboard,
+                            contentDescription = if (isKeyboardOpen) {
+                                stringResource(R.string.toolbar_cd_keyboard_hide)
+                            } else {
+                                stringResource(R.string.toolbar_cd_keyboard_show)
+                            },
+                            modifier = Modifier.size(17.dp),
+                            tint = activeIconColor
+                        )
+                    }
+                }
+            }
+
+            extraMainContent?.invoke()
+        },
+        trailingContent = {
+            if (pinButtonMode) {
+                IconButton(
+                    onClick = {
+                        onInteraction?.invoke()
+                        onHapticTick?.invoke()
+                        onTogglePinOrCollapse?.invoke()
+                    },
+                    enabled = onTogglePinOrCollapse != null,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (isPinned) {
+                            stringResource(R.string.toolbar_cd_unpin)
+                        } else {
+                            stringResource(R.string.toolbar_cd_pin)
+                        },
+                        modifier = Modifier.size(20.dp),
+                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = {
+                        onInteraction?.invoke()
+                        onTogglePinOrCollapse?.invoke()
+                    },
+                    enabled = onTogglePinOrCollapse != null,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ExpandLess,
+                        contentDescription = stringResource(R.string.toolbar_cd_collapse),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (showDragHandle) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .then(dragHandleModifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DragIndicator,
+                        contentDescription = stringResource(R.string.toolbar_cd_drag_handle),
+                        modifier = Modifier.size(20.dp),
+                        tint = dragHandleTint
+                    )
+                }
+            }
+        }
+    )
 }

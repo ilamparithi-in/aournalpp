@@ -106,10 +106,6 @@ class XournalConfigManager(private val env: LinuxEnvironment) {
         } ?: error("Failed to open destination stream for export")
     }
 
-    fun exportConfig(context: Context, destUri: Uri): Result<Unit> {
-        return exportConfigFile(context, ConfigFileType.SETTINGS_XML, destUri)
-    }
-
     fun exportFullBackupZip(context: Context, destUri: Uri): Result<Int> = runCatching {
         val configDir = env.xournalConfigDir
         if (!configDir.exists()) {
@@ -178,9 +174,6 @@ class XournalConfigManager(private val env: LinuxEnvironment) {
 
         detectedType
     }
-
-    fun importConfig(context: Context, sourceUri: Uri): Result<Unit> =
-        importConfigFile(context, sourceUri, ConfigFileType.SETTINGS_XML).map { }
 
     fun importFullBackupZip(context: Context, sourceUri: Uri): Result<Int> = runCatching {
         env.xournalConfigDir.mkdirs()

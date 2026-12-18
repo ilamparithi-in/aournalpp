@@ -15,7 +15,7 @@ object NotesHomeConfigManager {
     private const val XOURNALPP_DIR_NAME = "xournalpp"
     private const val SYNC_METADATA_FILE = "notes_home_sync_meta.json"
 
-    private const val APP_SETTINGS_PREFS_NAME = "aournal_prefs"
+    private const val APP_SETTINGS_PREFS_NAME = AppPreferences.PREFS_NAME
     private const val SYNC_MAPPINGS_FILE = "sync_mappings.json"
     private const val META_TYPES_KEY = "__meta_types"
 

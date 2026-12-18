@@ -460,26 +460,6 @@ $fullscreenPreferencesRules
         }
     }
 
-    fun writeGtkBookmarks(configDir: File, sharedDocumentsNotesDir: File, sharedDownloadsDir: File) {
-        try {
-            val gtk3ConfigDir = File(configDir, "gtk-3.0")
-            if (!gtk3ConfigDir.exists()) {
-                gtk3ConfigDir.mkdirs()
-            }
-            val bookmarksFile = File(gtk3ConfigDir, "bookmarks")
-            val storageNotes = sharedDocumentsNotesDir.absolutePath
-            val storageDownloads = sharedDownloadsDir.absolutePath
-            val content = buildString {
-                appendLine("file://$storageNotes Notes")
-                appendLine("file://$storageDownloads Downloads")
-            }
-            bookmarksFile.writeText(content)
-            Log.i(TAG, "Provisioned GTK bookmarks at ${bookmarksFile.absolutePath}")
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to write GTK bookmarks", e)
-        }
-    }
-
     fun ensureGtkBookmarks(
         configDir: File,
         homeDir: File,

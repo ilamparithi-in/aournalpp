@@ -107,7 +107,6 @@ import dev.ilamparithi.aournalpp.ui.OnboardingScreen
 import dev.ilamparithi.aournalpp.ui.StoragePromptDialog
 import dev.ilamparithi.aournalpp.ui.cloud.CloudScreen
 import dev.ilamparithi.aournalpp.backup.worker.BackupScheduler
-import dev.ilamparithi.aournalpp.SettingsScreen
 import dev.ilamparithi.aournalpp.data.DocumentRepository
 import dev.ilamparithi.aournalpp.utils.ExternalFileHandler
 import dev.ilamparithi.aournalpp.utils.NoteOpenAction
@@ -306,7 +305,7 @@ class MainActivity : ComponentActivity() {
                                     if (dev.ilamparithi.aournalpp.utils.NetworkUtils.isOnline(this@MainActivity)) {
                                         withContext(Dispatchers.IO) {
                                             try {
-                                                val results = engine.performMultiServiceBackup()
+                                                val results = engine.performMultiServiceSync()
                                                 val allConflicts = results.flatMap { it.detectedConflicts }
                                                 if (allConflicts.isNotEmpty()) {
                                                     ConflictPersistenceManager.getInstance(this@MainActivity).addConflicts(allConflicts)

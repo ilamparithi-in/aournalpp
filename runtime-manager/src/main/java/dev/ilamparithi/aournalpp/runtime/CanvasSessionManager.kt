@@ -164,7 +164,7 @@ class CanvasSessionManager @JvmOverloads constructor(
                     supervisor.startXournal(targetFilePath)
                 }
 
-                val aournalPrefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+                val aournalPrefs = AppPreferences.getGeneralPrefs(context)
                 val baseUiScale = aournalPrefs.getString("pref_ui_scale", "1.0") ?: "1.0"
                 val baseLocale = LinuxLocaleManager.getSavedLocale(context)
                 val baseGtkTheme = aournalPrefs.getString(LinuxEnvironment.PREF_KEY_GTK_THEME, "system") ?: "system"
@@ -368,7 +368,7 @@ class CanvasSessionManager @JvmOverloads constructor(
                                     while (line != null && isSessionRunning) {
                                         val cmd = line.trim()
                                         Log.i(TAG, "IME focus bridge received: '$cmd'")
-                                        val prefs = context.getSharedPreferences("aournal_prefs", Context.MODE_PRIVATE)
+                                        val prefs = AppPreferences.getGeneralPrefs(context)
                                         val autoShowEnabled = prefs.getBoolean("pref_auto_show_ime_on_focus", true)
 
                                         if (autoShowEnabled) {
@@ -446,18 +446,6 @@ class CanvasSessionManager @JvmOverloads constructor(
 
     fun queryOpenWindows(): List<ProcessSupervisor.X11WindowInfo> {
         return supervisor.queryOpenWindows()
-    }
-
-    fun switchToNextWindow(): ProcessSupervisor.X11WindowInfo? {
-        if (!isSessionRunning) return null
-        val wins = supervisor.queryOpenWindows()
-        if (wins.isEmpty()) return null
-        val currentIdx = wins.indexOfFirst { it.isActive }
-        val nextIdx = if (currentIdx >= 0) (currentIdx + 1) % wins.size else 0
-        val target = wins[nextIdx]
-        supervisor.activateWindow(target.id)
-        ActiveSessionTracker.updateTitle(context, env, target.title)
-        return target
     }
 
     fun closeSpecificWindow(windowId: String): Boolean {
@@ -751,8 +739,8 @@ class CanvasSessionManager @JvmOverloads constructor(
         injectShortcut("ctrl+q")
     }
 
-    fun stopSession() {
-        if (!isSessionRunning) return
+    fun stopSession(): Boolean {
+        if (!isSessionRunning) return false
         Log.i(TAG, "Stopping canvas session...")
         imeServerRunning = false
         try {
@@ -783,6 +771,7 @@ class CanvasSessionManager @JvmOverloads constructor(
         env.checkAndOverrideAutoloadPreference()
         isSessionRunning = false
         NotesHomeConfigManager.sync(context, env)
+        return true
     }
 }
 

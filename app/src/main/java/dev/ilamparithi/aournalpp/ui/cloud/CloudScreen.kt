@@ -245,7 +245,6 @@ fun CloudScreen(
         }
     }
     var selectedDetailServiceId by remember { mutableStateOf<String?>(null) }
-    var showMappingSetsDialog by remember { mutableStateOf(false) }
     var showDeviceRenameDialog by remember { mutableStateOf(false) }
 
     var hasNotificationPermission by remember {

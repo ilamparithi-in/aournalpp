@@ -1,11 +1,110 @@
 package dev.ilamparithi.aournalpp.ui.hub
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.model.NoteDocument
+import dev.ilamparithi.aournalpp.model.NoteFileType
+import dev.ilamparithi.aournalpp.runtime.PdfExportManager
+import dev.ilamparithi.aournalpp.utils.AccessibilityUtils
+import dev.ilamparithi.aournalpp.utils.IThumbnailManager
+
+/**
+ * Shared asynchronous thumbnail loader for note cards.
+ * When [preferEmbeddedOnly] is true (e.g., compact list rows), prefers embedded previews
+ * and skips full PDF/Xournal++ thumbnail rendering.
+ */
+@Composable
+fun rememberNoteThumbnail(
+    note: NoteDocument,
+    pdfExportManager: PdfExportManager,
+    thumbnailManager: IThumbnailManager,
+    preferEmbeddedOnly: Boolean = false
+): State<ImageBitmap?> {
+    val context = LocalContext.current
+    return produceState<ImageBitmap?>(
+        initialValue = if (preferEmbeddedOnly) {
+            thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
+                ?: thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+        } else {
+            thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+                ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
+        },
+        key1 = note.path,
+        key2 = note.lastModifiedMs,
+        key3 = preferEmbeddedOnly
+    ) {
+        val cached = if (preferEmbeddedOnly) {
+            thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
+                ?: thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+        } else {
+            thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+                ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
+        }
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        if (note.fileType == NoteFileType.XOPP || note.fileType == NoteFileType.XOJ) {
+            val emb = thumbnailManager.getOrCreateEmbeddedPreviewBitmap(note.file, note.lastModifiedMs)
+            if (emb != null) {
+                value = emb
+                if (preferEmbeddedOnly) return@produceState
+            }
+        }
+        if (!preferEmbeddedOnly) {
+            val loaded = thumbnailManager.getOrCreateThumbnailBitmap(
+                context,
+                note.file,
+                pdfExportManager,
+                note.lastModifiedMs
+            )
+            if (loaded != null) {
+                value = loaded
+            }
+        }
+    }
+}
+
+data class NoteCardSemanticsState(
+    val contentDescription: String,
+    val customActions: List<CustomAccessibilityAction>
+)
+
+@Composable
+fun rememberNoteCardSemantics(
+    note: NoteDocument,
+    isSelected: Boolean,
+    isSelectionMode: Boolean,
+    isTrashMode: Boolean,
+    callbacks: NoteCardCallbacks
+): NoteCardSemanticsState {
+    val customActionsList = rememberNoteAccessibilityActions(
+        note = note,
+        isTrashMode = isTrashMode,
+        isSelectionMode = isSelectionMode,
+        callbacks = callbacks
+    )
+    val a11yDescription = remember(note, isSelected, isSelectionMode) {
+        AccessibilityUtils.buildNoteCardA11yDescription(
+            title = note.title,
+            fileType = note.fileType,
+            folderName = note.folder,
+            lastModified = note.fuzzyLastModified,
+            isPinned = note.isPinned,
+            isSelected = if (isSelectionMode) isSelected else null
+        )
+    }
+    return remember(a11yDescription, customActionsList) {
+        NoteCardSemanticsState(a11yDescription, customActionsList)
+    }
+}
 
 /**
  * Standard callback action set for Note card interactions.

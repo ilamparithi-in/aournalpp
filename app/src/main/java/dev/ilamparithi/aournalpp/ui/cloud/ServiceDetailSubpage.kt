@@ -51,7 +51,6 @@ import dev.ilamparithi.aournalpp.backup.model.FolderValidationResult
 import dev.ilamparithi.aournalpp.backup.model.MappingSet
 import dev.ilamparithi.aournalpp.backup.model.MappingTemplateItem
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
-import dev.ilamparithi.aournalpp.backup.model.StorageProviderType
 import dev.ilamparithi.aournalpp.backup.security.CustomMappingRepository
 import dev.ilamparithi.aournalpp.backup.model.TransferStatus
 import dev.ilamparithi.aournalpp.backup.queue.FileTransferQueueManager

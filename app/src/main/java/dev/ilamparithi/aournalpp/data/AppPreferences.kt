@@ -12,7 +12,7 @@ import dev.ilamparithi.aournalpp.model.NoteFileType
  * across the application.
  */
 object AppPreferences {
-    const val PREFS_GENERAL = "aournal_prefs"
+    const val PREFS_GENERAL = dev.ilamparithi.aournalpp.runtime.AppPreferences.PREFS_NAME
     const val PREFS_DOCUMENT_HUB = "aournalpp_document_hub"
     const val PREFS_X11 = "aournalpp_x11"
     const val PREFS_BACKUP = "aournalpp_backup"
@@ -98,6 +98,10 @@ object AppPreferences {
                     is String -> {
                         putExtra("value_type", "string")
                         putExtra("value_string", value)
+                    }
+                    is Set<*> -> {
+                        putExtra("value_type", "string_set")
+                        putStringArrayListExtra("value_string_set", ArrayList(value.filterIsInstance<String>()))
                     }
                 }
                 setPackage(context.packageName)

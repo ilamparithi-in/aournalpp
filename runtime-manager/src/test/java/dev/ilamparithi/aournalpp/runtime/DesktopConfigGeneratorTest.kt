@@ -243,17 +243,20 @@ class DesktopConfigGeneratorTest {
     }
 
     @Test
-    fun `test writeGtkBookmarks creates valid bookmarks file`() {
+    fun `test ensureGtkBookmarks creates valid bookmarks files`() {
         val configDir = tempFolder.newFolder("config")
+        val homeDir = tempFolder.newFolder("home")
         val notesDir = tempFolder.newFolder("Notes")
         val downloadsDir = tempFolder.newFolder("Download")
 
-        DesktopConfigGenerator.writeGtkBookmarks(configDir, notesDir, downloadsDir)
+        DesktopConfigGenerator.ensureGtkBookmarks(configDir, homeDir, notesDir, downloadsDir)
 
         val bookmarksFile = File(configDir, "gtk-3.0/bookmarks")
+        val legacyFile = File(homeDir, ".gtk-bookmarks")
         assertTrue(bookmarksFile.exists())
+        assertTrue(legacyFile.exists())
         val text = bookmarksFile.readText()
-        assertTrue(text.contains("file://${notesDir.absolutePath} Notes"))
+        assertTrue(text.contains("file://${notesDir.absolutePath} Notes Home"))
         assertTrue(text.contains("file://${downloadsDir.absolutePath} Downloads"))
     }
 }

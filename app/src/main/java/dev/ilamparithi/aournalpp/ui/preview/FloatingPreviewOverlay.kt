@@ -2,8 +2,6 @@ package dev.ilamparithi.aournalpp.ui.preview
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.RuntimeShader
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -66,14 +64,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
@@ -87,7 +83,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ilamparithi.aournalpp.model.NoteDocument
 import dev.ilamparithi.aournalpp.model.NoteFileType
-import org.intellij.lang.annotations.Language
 import java.io.File
 import java.util.Random
 import kotlin.math.PI
@@ -95,51 +90,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-@Language("AGSL")
-private const val PERSISTENT_TURBULENCE_SHADER = """
-    uniform float2 resolution;
-    uniform float2 origin;
-    uniform float time;
-    uniform float progress;
-    uniform float maxRadius;
-    uniform float4 color;
-
-    // High-frequency hash for crisp micro-sparkle grain (not cloudy blobs)
-    float hash(float2 p) {
-        return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
-    }
-
-    float grain(float2 p) {
-        float2 i = floor(p);
-        float2 f = fract(p);
-        float2 u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i + float2(0.0, 0.0)), hash(i + float2(1.0, 0.0)), u.x),
-                   mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x), u.y);
-    }
-
-    half4 main(float2 fragCoord) {
-        float dist = distance(fragCoord, origin);
-        float currentRadius = maxRadius * progress;
-
-        if (dist > currentRadius + 20.0) {
-            return half4(0.0);
-        }
-
-        // High frequency fine sparkle noise (crisp pinpoints, zero cloudiness)
-        float g1 = grain(fragCoord * 0.35 + float2(time * 0.8, time * 0.4));
-        float g2 = grain(fragCoord * 0.70 - float2(time * 0.6, time * 0.7));
-        float g = g1 * 0.6 + g2 * 0.4;
-
-        // Sharp threshold for delicate, subtle pinpoint sparkles
-        float sparkle = smoothstep(0.78, 0.94, g);
-        float waveFront = 1.0 - clamp(abs(dist - currentRadius) / 60.0, 0.0, 1.0);
-        float edgeFade = 1.0 - smoothstep(currentRadius - 10.0, currentRadius + 20.0, dist);
-
-        float a = color.a * (sparkle * 0.75 + waveFront * 0.25) * edgeFade;
-        return half4(color.rgb, clamp(a, 0.0, 1.0));
-    }
-"""
 
 /**
  * Material 3 Standard / Emphasized Motion Easing.
@@ -335,7 +285,7 @@ private fun FloatingPreviewOverlay(
         )
 
         // 3. Persistent AGSL Noise Turbulence
-        PersistentTurbulenceOverlay(
+        PersistentTurbulenceLayer(
             origin = origin,
             progress = morphProgress.value,
             alpha = currentAlpha,
@@ -1011,68 +961,5 @@ private fun PixelParticleField(
                 center = Offset(x, y)
             )
         }
-    }
-}
-
-/**
- * Persistent AGSL runtime noise turbulence layer.
- */
-@Composable
-private fun PersistentTurbulenceOverlay(
-    origin: Offset,
-    progress: Float,
-    alpha: Float,
-    modifier: Modifier = Modifier
-) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-    if (alpha <= 0.01f || progress <= 0.001f) return
-
-    val infiniteTransition = rememberAppInfiniteTransition(label = "agslTurbulence")
-    val time by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 100f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 60000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "agslTime"
-    )
-
-    val shader = remember {
-        try {
-            RuntimeShader(PERSISTENT_TURBULENCE_SHADER)
-        } catch (e: Throwable) {
-            null
-        }
-    }
-
-    if (shader != null) {
-        Box(
-            modifier = modifier.drawWithCache {
-                try {
-                    val maxDist = hypot(
-                        max(origin.x, size.width - origin.x),
-                        max(origin.y, size.height - origin.y)
-                    ) * 1.15f
-
-                    shader.setFloatUniform("resolution", size.width, size.height)
-                    shader.setFloatUniform("origin", origin.x, origin.y)
-                    shader.setFloatUniform("time", time)
-                    shader.setFloatUniform("progress", progress)
-                    shader.setFloatUniform("maxRadius", maxDist)
-                    shader.setFloatUniform("color", 1.0f, 1.0f, 1.0f, 0.35f * alpha)
-                    val brush = ShaderBrush(shader)
-
-                    onDrawWithContent {
-                        drawContent()
-                        drawRect(brush = brush)
-                    }
-                } catch (e: Throwable) {
-                    onDrawWithContent {
-                        drawContent()
-                    }
-                }
-            }
-        )
     }
 }

@@ -731,35 +731,6 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
         }
     }
 
-    fun launchBinary(name: String, command: List<String>): Process? {
-        val rawPath = command.first()
-        val binFile = if (File(rawPath).isAbsolute) {
-            val f = File(rawPath)
-            if (f.exists() && f.canExecute()) f else env.resolveExecutable(f.name)
-        } else {
-            env.resolveExecutable(rawPath)
-        }
-        if (!binFile.exists() || !binFile.canExecute()) {
-            Log.w("ProcessSupervisor", "$name binary not found or not executable at ${binFile.absolutePath}")
-            return null
-        }
-        val resolvedCommand = listOf(binFile.absolutePath) + command.drop(1)
-        return try {
-            Log.i("ProcessSupervisor", "Launching binary $name: $resolvedCommand")
-            val process = ProcessBuilder(resolvedCommand)
-                .directory(env.homeDir)
-                .redirectErrorStream(true)
-                .apply { environment().putAll(env.getEnvMap()) }
-                .start()
-            activeProcesses.add(process)
-            monitorProcessOutput(process, "NativeProcess:$name")
-            process
-        } catch (e: Exception) {
-            Log.e("ProcessSupervisor", "Failed to launch binary $name", e)
-            null
-        }
-    }
-
     fun runBinary(command: List<String>): Pair<Int, String> {
         val rawPath = command.first()
         val binFile = if (File(rawPath).isAbsolute) {

@@ -44,7 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ilamparithi.aournalpp.CanvasActivity
 import dev.ilamparithi.aournalpp.CanvasCommandReceiver
 import dev.ilamparithi.aournalpp.MainActivity
-import dev.ilamparithi.aournalpp.SettingsScreen
+import dev.ilamparithi.aournalpp.ui.settings.SettingsScreen
 import dev.ilamparithi.aournalpp.backup.engine.ConflictPersistenceManager
 import dev.ilamparithi.aournalpp.runtime.ActiveSessionTracker
 import dev.ilamparithi.aournalpp.ui.AppLogoBadge

@@ -3,6 +3,7 @@ package dev.ilamparithi.aournalpp
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.util.Log
 import dev.ilamparithi.aournalpp.data.X11Preferences
 
@@ -54,44 +55,18 @@ class CanvasCommandReceiver : BroadcastReceiver() {
                 CanvasActivity.executeCloseWindowFromReceiver(context, targetWid)
             }
             X11Preferences.ACTION_PREFERENCES_CHANGED -> {
-                val key = intent.getStringExtra("key")
-                val valueType = intent.getStringExtra("value_type")
-                Log.d("CanvasCommandReceiver", "Received ACTION_PREFERENCES_CHANGED in :canvas process: key=$key, type=$valueType")
-                if (key != null && valueType != null) {
-                    val prefs = X11Preferences.getPrefs(context)
-                    val editor = prefs.edit()
-                    when (valueType) {
-                        "boolean" -> editor.putBoolean(key, intent.getBooleanExtra("value_boolean", false))
-                        "int" -> editor.putInt(key, intent.getIntExtra("value_int", 0))
-                        "float" -> editor.putFloat(key, intent.getFloatExtra("value_float", 0f))
-                        "long" -> editor.putLong(key, intent.getLongExtra("value_long", 0L))
-                        "string" -> editor.putString(key, intent.getStringExtra("value_string"))
-                    }
-                    editor.commit()
-                }
-                if (key != null) {
-                    CanvasActivity.notifyPreferenceChanged(key)
-                }
+                applyPreferenceBroadcast(
+                    prefs = X11Preferences.getPrefs(context),
+                    intent = intent,
+                    actionName = "ACTION_PREFERENCES_CHANGED"
+                )
             }
             dev.ilamparithi.aournalpp.data.AppPreferences.ACTION_AOURNAL_PREFS_CHANGED -> {
-                val key = intent.getStringExtra("key")
-                val valueType = intent.getStringExtra("value_type")
-                Log.d("CanvasCommandReceiver", "Received ACTION_AOURNAL_PREFS_CHANGED in :canvas process: key=$key, type=$valueType")
-                if (key != null && valueType != null) {
-                    val prefs = dev.ilamparithi.aournalpp.data.AppPreferences.getGeneral(context)
-                    val editor = prefs.edit()
-                    when (valueType) {
-                        "boolean" -> editor.putBoolean(key, intent.getBooleanExtra("value_boolean", false))
-                        "int" -> editor.putInt(key, intent.getIntExtra("value_int", 0))
-                        "float" -> editor.putFloat(key, intent.getFloatExtra("value_float", 0f))
-                        "long" -> editor.putLong(key, intent.getLongExtra("value_long", 0L))
-                        "string" -> editor.putString(key, intent.getStringExtra("value_string"))
-                    }
-                    editor.commit()
-                }
-                if (key != null) {
-                    CanvasActivity.notifyPreferenceChanged(key)
-                }
+                applyPreferenceBroadcast(
+                    prefs = dev.ilamparithi.aournalpp.data.AppPreferences.getGeneral(context),
+                    intent = intent,
+                    actionName = "ACTION_AOURNAL_PREFS_CHANGED"
+                )
             }
             ACTION_SYNC_STATE_CHANGED -> {
                 val isSyncing = intent.getBooleanExtra(EXTRA_IS_SYNCING, false)
@@ -110,6 +85,31 @@ class CanvasCommandReceiver : BroadcastReceiver() {
                     )
                 }
             }
+        }
+    }
+
+    private fun applyPreferenceBroadcast(
+        prefs: SharedPreferences,
+        intent: Intent,
+        actionName: String
+    ) {
+        val key = intent.getStringExtra("key")
+        val valueType = intent.getStringExtra("value_type")
+        Log.d("CanvasCommandReceiver", "Received $actionName in :canvas process: key=$key, type=$valueType")
+        if (key != null && valueType != null) {
+            val editor = prefs.edit()
+            when (valueType) {
+                "boolean" -> editor.putBoolean(key, intent.getBooleanExtra("value_boolean", false))
+                "int" -> editor.putInt(key, intent.getIntExtra("value_int", 0))
+                "float" -> editor.putFloat(key, intent.getFloatExtra("value_float", 0f))
+                "long" -> editor.putLong(key, intent.getLongExtra("value_long", 0L))
+                "string" -> editor.putString(key, intent.getStringExtra("value_string"))
+                "string_set" -> editor.putStringSet(key, intent.getStringArrayListExtra("value_string_set")?.toSet())
+            }
+            editor.commit()
+        }
+        if (key != null) {
+            CanvasActivity.notifyPreferenceChanged(key)
         }
     }
 }

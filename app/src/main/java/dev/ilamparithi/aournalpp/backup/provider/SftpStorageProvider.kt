@@ -10,7 +10,6 @@ import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.common.StreamCopier
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.SFTPClient
-import net.schmizz.sshj.transport.verification.PromiscuousVerifier
 import net.schmizz.sshj.xfer.FileSystemFile
 import net.schmizz.sshj.xfer.TransferListener
 import java.io.File

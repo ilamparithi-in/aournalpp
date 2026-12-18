@@ -13,7 +13,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import dev.ilamparithi.aournalpp.AppTab
+import dev.ilamparithi.aournalpp.ui.shell.AppTab
 import dev.ilamparithi.aournalpp.CanvasCommandReceiver
 import dev.ilamparithi.aournalpp.MainActivity
 import dev.ilamparithi.aournalpp.R
@@ -127,7 +127,7 @@ class BackupWorker(
                 if (targetServiceId != null) {
                     val service = vault.getAllServices().firstOrNull { it.id == targetServiceId }
                     if (service != null && service.isEnabled) {
-                        val singleResult = engine.performBackup(
+                        val singleResult = engine.performSync(
                             serviceConfig = service,
                             concurrency = prefs.concurrencyWorkers,
                             onProgress = { current, total, currentFile ->
@@ -152,7 +152,7 @@ class BackupWorker(
                         emptyList()
                     }
                 } else {
-                    engine.performMultiServiceBackup(
+                    engine.performMultiServiceSync(
                         concurrency = prefs.concurrencyWorkers,
                         onProgress = { current, total, currentFile ->
                             val srvName = currentFile.substringAfter("[").substringBefore("]").takeIf { currentFile.startsWith("[") }
