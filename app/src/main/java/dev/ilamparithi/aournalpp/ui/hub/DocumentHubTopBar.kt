@@ -400,7 +400,7 @@ fun DocumentHubTopBar(
                                     }
                                 )
                                 AppDropdownMenuItem(
-                                    text = { Text("Delete Folder", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text(stringResource(R.string.action_move_to_trash), color = MaterialTheme.colorScheme.error) },
                                     leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         showTopMenu = false

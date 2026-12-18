@@ -45,7 +45,11 @@ fun rememberNoteAccessibilityActions(
     val renameActionLabel = stringResource(R.string.action_rename)
     val duplicateActionLabel = stringResource(R.string.action_duplicate)
     val copyMoveActionLabel = stringResource(R.string.action_copy_move)
-    val deleteActionLabel = stringResource(R.string.action_delete)
+    val deleteActionLabel = if (isTrashMode) {
+        stringResource(R.string.action_delete_permanent)
+    } else {
+        stringResource(R.string.action_move_to_trash)
+    }
     val restoreActionLabel = stringResource(R.string.action_restore_note)
 
     return remember(

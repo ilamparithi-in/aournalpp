@@ -106,7 +106,7 @@ fun FolderCard(
     val renameFolderActionLabel = stringResource(R.string.action_rename_folder)
     val copyMoveFolderActionLabel = stringResource(R.string.action_copy_move)
     val customizeFolderActionLabel = stringResource(R.string.action_customize_folder)
-    val deleteFolderActionLabel = stringResource(R.string.action_delete_folder)
+    val deleteFolderActionLabel = stringResource(R.string.action_move_to_trash)
 
     val handleFolderClick = remember(folder, onFolderClick) { { onFolderClick(folder) } }
     val handleFolderLongClick = remember(folder, onFolderLongClick) { { onFolderLongClick(folder) } }
@@ -347,7 +347,7 @@ fun FolderCard(
                             )
                             AppMenuDefaults.InsetDivider()
                             AppDropdownMenuItem(
-                                text = { Text("Delete Folder", color = MaterialTheme.colorScheme.error) },
+                                text = { Text(stringResource(R.string.action_move_to_trash), color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = {
                                     showFolderMenu = false

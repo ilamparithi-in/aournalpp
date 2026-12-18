@@ -64,7 +64,7 @@ fun DeleteNoteDialog(
             ) {
                 Text(
                     if (isViewingTrash) stringResource(R.string.action_delete_permanent)
-                    else stringResource(R.string.action_delete)
+                    else stringResource(R.string.action_move_to_trash)
                 )
             }
         },

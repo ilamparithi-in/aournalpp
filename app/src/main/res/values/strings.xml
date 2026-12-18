@@ -20,6 +20,8 @@
     <string name="action_save">Save</string>
     <!-- Generic delete action -->
     <string name="action_delete">Delete</string>
+    <!-- Move item to Trash action -->
+    <string name="action_move_to_trash">Move to Trash</string>
     <!-- Generic retry action -->
     <string name="action_retry">Retry</string>
     <!-- Generic continue action -->
@@ -777,10 +779,10 @@
     <string name="action_change_emoji">Change Emoji</string>
     <!-- Folder context menu action: Map folder to cloud -->
     <string name="action_map_to_cloud">Map to Cloud</string>
-    <!-- Delete single note confirmation dialog title -->
-    <string name="dialog_delete_note_title">Delete Note?</string>
-    <!-- Delete single note confirmation body text. %1$s is note name -->
-    <string name="dialog_delete_note_body">Are you sure you want to permanently delete \"%1$s\"? This action cannot be undone.</string>
+    <!-- Move single note to trash confirmation dialog title -->
+    <string name="dialog_delete_note_title">Move Note to Trash?</string>
+    <!-- Move single note to trash confirmation body text. %1$s is note name -->
+    <string name="dialog_delete_note_body">Move \"%1$s\" to Trash? You can restore it later from Trash.</string>
     <!-- Delete single folder confirmation dialog title -->
     <string name="dialog_delete_folder_title">Delete Folder?</string>
     <!-- Delete single folder confirmation body text. %1$s is folder name -->

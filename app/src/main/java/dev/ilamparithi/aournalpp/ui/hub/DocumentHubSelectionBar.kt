@@ -177,7 +177,7 @@ fun DocumentHubSelectionBar(
                     }
 
                     if (selectedFolders.isEmpty()) {
-                        val deleteLabel = stringResource(R.string.action_delete)
+                        val deleteLabel = stringResource(R.string.action_move_to_trash)
                         AppIconButton(
                             onClick = onMoveToTrashSelected,
                             tooltip = deleteLabel

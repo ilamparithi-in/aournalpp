@@ -1142,7 +1142,7 @@ private fun HomeDialogHost(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_delete))
+                        Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_move_to_trash))
                     }
                 },
                 dismissButton = {

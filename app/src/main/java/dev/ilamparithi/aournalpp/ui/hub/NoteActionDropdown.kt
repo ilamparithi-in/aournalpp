@@ -128,7 +128,7 @@ fun NoteActionDropdown(
         if (onDelete != null) {
             AppMenuDefaults.InsetDivider()
             AppDropdownMenuItem(
-                text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
+                text = { Text(stringResource(R.string.action_move_to_trash), color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                 onClick = { onDismiss(); onDelete() }
             )
