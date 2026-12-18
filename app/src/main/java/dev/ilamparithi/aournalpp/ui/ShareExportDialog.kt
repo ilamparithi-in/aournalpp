@@ -91,15 +91,8 @@ fun SingleShareExportDialog(
     onSave: (sanitizedName: String, format: ShareExportFormat) -> Unit,
     onShare: (sanitizedName: String, format: ShareExportFormat) -> Unit
 ) {
-    val isSourcePdf = remember(note.file.name) {
-        note.file.extension.equals("pdf", ignoreCase = true)
-    }
-    val isSourceXoj = remember(note.file.name) {
-        note.file.extension.equals("xoj", ignoreCase = true)
-    }
-
     // PDF files cannot be exported as XOPP, and XOJ cannot be converted to XOPP headlessly.
-    val canExportAsXopp = !isSourcePdf && !isSourceXoj
+    val canExportAsXopp = dev.ilamparithi.aournalpp.data.DocumentRepository.canExportNoteAsXopp(note.file)
 
     var selectedFormat by remember {
         mutableStateOf(ShareExportFormat.PDF)
@@ -123,11 +116,10 @@ fun SingleShareExportDialog(
     val isError = textFieldValue.text.isNotBlank() && sanitized.isEmpty()
     val isActionEnabled = sanitized.isNotBlank() && !isError
 
-    val currentExtension = when (selectedFormat) {
-        ShareExportFormat.PDF -> ".pdf"
-        ShareExportFormat.XOPP -> ".xopp"
-        ShareExportFormat.ORIGINAL -> if (isSourcePdf) ".pdf" else ".xopp"
-    }
+    val currentExtension = dev.ilamparithi.aournalpp.data.DocumentRepository.resolveShareExportExtension(
+        selectedFormat,
+        note.file.extension
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -320,7 +312,7 @@ fun BatchShareExportDialog(
 ) {
     val totalCount = selectedNotes.size
     val allXopp = remember(selectedNotes) {
-        selectedNotes.all { it.file.extension.equals("xopp", ignoreCase = true) }
+        dev.ilamparithi.aournalpp.data.DocumentRepository.areAllXoppFiles(selectedNotes.map { it.file })
     }
     val hasMultipleTypes = remember(selectedNotes) {
         val distinctExts = selectedNotes.map { it.file.extension.lowercase() }.distinct()

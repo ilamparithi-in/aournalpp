@@ -594,7 +594,7 @@ fun FloatingToolbarOverlay(
                             ) { interactionSignal.tryEmit(Unit) },
                         showBack = showBack,
                         showClose = showClose,
-                        showWindowSwitcher = showWindowSwitcher && openWindowCount > 1,
+                        showWindowSwitcher = FloatingToolbarUtils.isWindowSwitcherVisibleInToolbar(showWindowSwitcher, openWindowCount),
                         showSnapLayouts = showSnapLayouts && openWindowCount > 1,
                         showNewWindow = showNewWindow,
                         showTitle = showTitle,

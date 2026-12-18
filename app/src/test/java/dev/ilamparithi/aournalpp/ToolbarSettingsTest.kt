@@ -3,6 +3,8 @@ package dev.ilamparithi.aournalpp
 import dev.ilamparithi.aournalpp.data.X11Preferences
 import dev.ilamparithi.aournalpp.ui.STANDARD_TOOLBAR_PRESETS
 import dev.ilamparithi.aournalpp.ui.settings.SettingsCategory
+import dev.ilamparithi.aournalpp.ui.settings.screens.TOOLBAR_AUTO_COLLAPSE_TIMEOUT_RANGE
+import dev.ilamparithi.aournalpp.ui.settings.screens.isValidAutoCollapseTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -66,18 +68,14 @@ class ToolbarSettingsTest {
 
     @Test
     fun testAutoCollapseTimeoutValidation() {
-        fun isValidTimeout(input: String): Boolean {
-            val parsed = input.toIntOrNull() ?: return false
-            return parsed in 500..60000
-        }
-
-        assertTrue(isValidTimeout("500"))
-        assertTrue(isValidTimeout("5000"))
-        assertTrue(isValidTimeout("60000"))
-        assertFalse(isValidTimeout("499"))
-        assertFalse(isValidTimeout("60001"))
-        assertFalse(isValidTimeout("invalid"))
-        assertFalse(isValidTimeout("-100"))
+        assertEquals(500..60000, TOOLBAR_AUTO_COLLAPSE_TIMEOUT_RANGE)
+        assertTrue(isValidAutoCollapseTimeout("500"))
+        assertTrue(isValidAutoCollapseTimeout("5000"))
+        assertTrue(isValidAutoCollapseTimeout("60000"))
+        assertFalse(isValidAutoCollapseTimeout("499"))
+        assertFalse(isValidAutoCollapseTimeout("60001"))
+        assertFalse(isValidAutoCollapseTimeout("invalid"))
+        assertFalse(isValidAutoCollapseTimeout("-100"))
     }
 
     @Test

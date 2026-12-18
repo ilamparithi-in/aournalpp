@@ -56,6 +56,75 @@ class LinuxEnvironment(private val context: Context) {
 
             return Pair(content, overridden)
         }
+
+        /**
+         * Creates workspace special directories (`Emergency Saves`, `Imported`, `Audio`) and
+         * seeds missing `.aoppfolder` metadata files.
+         */
+        fun ensureWorkspaceDirectories(emergencyDir: File, importedDir: File, audioDir: File) {
+            if (!emergencyDir.exists()) {
+                emergencyDir.mkdirs()
+            }
+            val emergencyMeta = File(emergencyDir, ".aoppfolder")
+            if (!emergencyMeta.exists()) {
+                try {
+                    emergencyMeta.writeText(
+                        """
+                        {
+                          "role": "emergency",
+                          "color": "#F44336",
+                          "icon": "emergency",
+                          "pinned": true
+                        }
+                        """.trimIndent()
+                    )
+                } catch (_: Exception) {
+                }
+            }
+
+            if (!importedDir.exists()) {
+                importedDir.mkdirs()
+            }
+            val importedMeta = File(importedDir, ".aoppfolder")
+            if (!importedMeta.exists()) {
+                try {
+                    importedMeta.writeText(
+                        """
+                        {
+                          "role": "import",
+                          "icon": "import",
+                          "pinned": true
+                        }
+                        """.trimIndent()
+                    )
+                } catch (_: Exception) {
+                }
+            }
+
+            if (!audioDir.exists()) {
+                audioDir.mkdirs()
+            }
+            val audioMeta = File(audioDir, ".aoppfolder")
+            if (!audioMeta.exists()) {
+                try {
+                    audioMeta.writeText(
+                        """
+                        {
+                          "role": "audio",
+                          "icon": "audio"
+                        }
+                        """.trimIndent()
+                    )
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        fun resolveGtkDarkTheme(pref: String?, systemInDark: Boolean): Boolean = when (pref) {
+            "light" -> false
+            "dark" -> true
+            else -> systemInDark
+        }
     }
 
     val appPreferences = AppPreferences(context)
@@ -151,68 +220,11 @@ class LinuxEnvironment(private val context: Context) {
     }
 
     fun ensureWorkspaceDirectories() {
-        val emergencyDir = getEmergencySavesDirectory()
-        if (!emergencyDir.exists()) {
-            emergencyDir.mkdirs()
-        }
-        val emergencyMeta = File(emergencyDir, ".aoppfolder")
-        if (!emergencyMeta.exists()) {
-            try {
-                emergencyMeta.writeText(
-                    """
-                    {
-                      "role": "emergency",
-                      "color": "#F44336",
-                      "icon": "emergency",
-                      "pinned": true
-                    }
-                    """.trimIndent()
-                )
-            } catch (e: Exception) {
-                // ignore
-            }
-        }
-
-        val importedDir = getImportedDirectory()
-        if (!importedDir.exists()) {
-            importedDir.mkdirs()
-        }
-        val importedMeta = File(importedDir, ".aoppfolder")
-        if (!importedMeta.exists()) {
-            try {
-                importedMeta.writeText(
-                    """
-                    {
-                      "role": "import",
-                      "icon": "import",
-                      "pinned": true
-                    }
-                    """.trimIndent()
-                )
-            } catch (e: Exception) {
-                // ignore
-            }
-        }
-
-        val audioDir = getAudioDirectory()
-        if (!audioDir.exists()) {
-            audioDir.mkdirs()
-        }
-        val audioMeta = File(audioDir, ".aoppfolder")
-        if (!audioMeta.exists()) {
-            try {
-                audioMeta.writeText(
-                    """
-                    {
-                      "role": "audio",
-                      "icon": "audio"
-                    }
-                    """.trimIndent()
-                )
-            } catch (e: Exception) {
-                // ignore
-            }
-        }
+        ensureWorkspaceDirectories(
+            emergencyDir = getEmergencySavesDirectory(),
+            importedDir = getImportedDirectory(),
+            audioDir = getAudioDirectory()
+        )
     }
 
     fun setSpecialDirectoryPath(role: String, newPath: String) {
@@ -658,14 +670,9 @@ class LinuxEnvironment(private val context: Context) {
 
     fun isGtkDarkMode(): Boolean {
         val prefs = AppPreferences.getGeneralPrefs(context)
-        return when (prefs.getString(PREF_KEY_GTK_THEME, "system")) {
-            "light" -> false
-            "dark" -> true
-            else -> {
-                val nightModeFlags = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-                nightModeFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            }
-        }
+        val nightModeFlags = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        val systemInDark = nightModeFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return resolveGtkDarkTheme(prefs.getString(PREF_KEY_GTK_THEME, "system"), systemInDark)
     }
 
     fun writeGtkSettings() =

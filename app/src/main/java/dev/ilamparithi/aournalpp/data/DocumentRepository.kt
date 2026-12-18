@@ -70,6 +70,25 @@ class DocumentRepository internal constructor(
             cache.invalidateAll()
         }
 
+        internal fun canExportNoteAsXopp(file: File): Boolean =
+            !file.extension.equals("pdf", ignoreCase = true) && !file.extension.equals("xoj", ignoreCase = true)
+
+        internal fun areAllXoppFiles(files: List<File>): Boolean =
+            files.all { it.extension.equals("xopp", ignoreCase = true) }
+
+        internal fun resolveShareExportExtension(
+            format: ShareExportFormat,
+            sourceExtension: String,
+            includeDot: Boolean = true
+        ): String {
+            val raw = when (format) {
+                ShareExportFormat.PDF -> "pdf"
+                ShareExportFormat.XOPP -> "xopp"
+                ShareExportFormat.ORIGINAL -> sourceExtension.trimStart('.').ifBlank { "xopp" }
+            }
+            return if (includeDot) ".$raw" else raw
+        }
+
         // Internal accessors delegating to DocumentCache
         private var cachedPinnedNotes: List<String>?
             get() = cache.cachedPinnedNotes
@@ -1416,11 +1435,7 @@ class DocumentRepository internal constructor(
 
             docs.forEachIndexed { index, doc ->
                 onProgress?.invoke(index + 1, docs.size, doc.title)
-                val targetExt = when (format) {
-                    ShareExportFormat.PDF -> "pdf"
-                    ShareExportFormat.XOPP -> "xopp"
-                    ShareExportFormat.ORIGINAL -> doc.file.extension.ifEmpty { "xopp" }
-                }
+                val targetExt = resolveShareExportExtension(format, doc.file.extension, includeDot = false)
                 val mimeType = when (targetExt.lowercase()) {
                     "pdf" -> "application/pdf"
                     "xopp" -> "application/x-xopp"

@@ -2,7 +2,8 @@ package dev.ilamparithi.aournalpp.backup
 
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
 import dev.ilamparithi.aournalpp.backup.model.StorageProviderType
-import org.json.JSONObject
+import dev.ilamparithi.aournalpp.backup.provider.GoogleDriveProvider
+import dev.ilamparithi.aournalpp.backup.security.CredentialsVault
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,33 +27,8 @@ class GoogleDriveTokenRefreshTest {
             lastSyncStatus = "Success"
         )
 
-        // Simulate CredentialsVault serialization
-        val json = JSONObject().apply {
-            put("id", originalConfig.id)
-            put("name", originalConfig.name)
-            put("providerType", originalConfig.providerType.id)
-            put("authToken", originalConfig.authToken)
-            put("refreshToken", originalConfig.refreshToken)
-            put("tokenExpiryEpochMs", originalConfig.tokenExpiryEpochMs)
-            put("accountIdentifier", originalConfig.accountIdentifier)
-            put("isEnabled", originalConfig.isEnabled)
-            put("lastSyncedAtEpochMs", originalConfig.lastSyncedAtEpochMs)
-            put("lastSyncStatus", originalConfig.lastSyncStatus ?: "")
-        }
-
-        // Simulate CredentialsVault deserialization
-        val deserialized = ServiceConfig(
-            id = json.getString("id"),
-            name = json.getString("name"),
-            providerType = StorageProviderType.fromId(json.getString("providerType")),
-            authToken = json.optString("authToken", ""),
-            refreshToken = json.optString("refreshToken", ""),
-            tokenExpiryEpochMs = json.optLong("tokenExpiryEpochMs", 0L),
-            accountIdentifier = json.optString("accountIdentifier", ""),
-            isEnabled = json.optBoolean("isEnabled", true),
-            lastSyncedAtEpochMs = json.optLong("lastSyncedAtEpochMs", 0L),
-            lastSyncStatus = json.optString("lastSyncStatus", "").ifEmpty { null }
-        )
+        val json = CredentialsVault.serializeServiceConfig(originalConfig)
+        val deserialized = CredentialsVault.deserializeServiceConfig(json)
 
         assertEquals("ya29.old_token", deserialized.authToken)
         assertEquals("1//refresh_token_secret", deserialized.refreshToken)
@@ -63,24 +39,20 @@ class GoogleDriveTokenRefreshTest {
 
     @Test
     fun testTokenExpiryDetection() {
-        fun isTokenExpired(tokenExpiryEpochMs: Long, currentTimeMs: Long): Boolean {
-            return tokenExpiryEpochMs > 0L && currentTimeMs >= (tokenExpiryEpochMs - 60_000L)
-        }
-
         val expiryTime = 1700000000000L
 
         // Current time is well before expiry
-        assertFalse(isTokenExpired(expiryTime, expiryTime - 120_000L))
+        assertFalse(GoogleDriveProvider.isTokenExpired(expiryTime, expiryTime - 120_000L))
 
         // Current time is within the 60-second proactive refresh window
-        assertTrue(isTokenExpired(expiryTime, expiryTime - 30_000L))
+        assertTrue(GoogleDriveProvider.isTokenExpired(expiryTime, expiryTime - 30_000L))
 
         // Current time is at or after expiry
-        assertTrue(isTokenExpired(expiryTime, expiryTime))
-        assertTrue(isTokenExpired(expiryTime, expiryTime + 10_000L))
+        assertTrue(GoogleDriveProvider.isTokenExpired(expiryTime, expiryTime))
+        assertTrue(GoogleDriveProvider.isTokenExpired(expiryTime, expiryTime + 10_000L))
 
         // No expiry set (0L)
-        assertFalse(isTokenExpired(0L, expiryTime))
+        assertFalse(GoogleDriveProvider.isTokenExpired(0L, expiryTime))
     }
 
     @Test

@@ -1,6 +1,8 @@
 package dev.ilamparithi.aournalpp.ui.canvas
 
 import androidx.compose.ui.input.pointer.PointerType
+import dev.ilamparithi.aournalpp.data.X11Preferences
+import dev.ilamparithi.aournalpp.runtime.ProcessSupervisor
 import java.io.File
 
 /**
@@ -87,5 +89,66 @@ object FloatingToolbarUtils {
      */
     fun canTriggerNewWindow(isSpawning: Boolean, isModalOrDialogOpen: Boolean): Boolean {
         return !isSpawning && !isModalOrDialogOpen
+    }
+
+    /**
+     * Selects the next window to focus when cycling windows (Alt+Tab / quick switcher).
+     */
+    fun calculateNextWindow(
+        windows: List<ProcessSupervisor.X11WindowInfo>,
+        activeTransitionWindowId: String? = null
+    ): ProcessSupervisor.X11WindowInfo? {
+        if (windows.isEmpty()) return null
+        val currentIdx = if (activeTransitionWindowId != null) {
+            windows.indexOfFirst { it.id == activeTransitionWindowId }
+        } else {
+            windows.indexOfFirst { it.isActive }
+        }
+        val nextIdx = if (currentIdx >= 0) (currentIdx + 1) % windows.size else 0
+        return windows[nextIdx]
+    }
+
+    /**
+     * Returns true when close button behavior is configured to close all windows sequentially.
+     */
+    fun shouldPerformSequentialClose(behaviorConfig: String?): Boolean {
+        return behaviorConfig == X11Preferences.CLOSE_BEHAVIOR_ALL_SEQUENTIAL
+    }
+
+    /**
+     * Window switcher button is visible only when enabled in preferences and > 1 window is open.
+     */
+    fun isWindowSwitcherVisibleInToolbar(configEnabled: Boolean, openWindowCount: Int): Boolean {
+        return configEnabled && openWindowCount > 1
+    }
+
+    /**
+     * Suppresses slide transition animation when selecting the already-active window.
+     */
+    fun shouldPlaySlideAnimation(selectedWindowId: String, activeWindowId: String?): Boolean {
+        return selectedWindowId != activeWindowId
+    }
+
+    /**
+     * Returns true when any modal dialog, prompt, gallery, or transition overlay blocks canvas snap borders.
+     */
+    fun isSnapOverlayBlocked(
+        isModalOrDialogOpen: Boolean,
+        activePromptTitle: String?,
+        showEmergencyForceCloseDialog: Boolean,
+        showImageSourceDialog: Boolean,
+        showNewNoteDialogInCanvas: Boolean,
+        showWindowSwitcherGallery: Boolean,
+        showSnapAssistHost: Boolean,
+        isSwitchTransitionActive: Boolean
+    ): Boolean {
+        return isModalOrDialogOpen ||
+            (activePromptTitle != null) ||
+            showEmergencyForceCloseDialog ||
+            showImageSourceDialog ||
+            showNewNoteDialogInCanvas ||
+            showWindowSwitcherGallery ||
+            showSnapAssistHost ||
+            isSwitchTransitionActive
     }
 }

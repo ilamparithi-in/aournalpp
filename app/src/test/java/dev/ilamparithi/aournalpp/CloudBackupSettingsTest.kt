@@ -2,8 +2,10 @@ package dev.ilamparithi.aournalpp
 
 import dev.ilamparithi.aournalpp.backup.model.LocalDeletionPolicy
 import dev.ilamparithi.aournalpp.backup.model.RemoteDeletionPolicy
+import dev.ilamparithi.aournalpp.backup.worker.BackupPreferences
 import dev.ilamparithi.aournalpp.ui.settings.SettingsCategory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,15 +41,19 @@ class CloudBackupSettingsTest {
 
     @Test
     fun testCircuitBreakerValidationRanges() {
-        val maxFilesRange = 1..25
-        val maxPercentageRange = 5..50
+        assertEquals(1..25, BackupPreferences.CIRCUIT_BREAKER_MAX_FILES_RANGE)
+        assertEquals(5..50, BackupPreferences.CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE)
 
-        assertTrue(maxFilesRange.contains(1))
-        assertTrue(maxFilesRange.contains(25))
-        assertTrue(maxFilesRange.contains(10))
+        assertTrue(BackupPreferences.isValidMaxDeletionCount(1))
+        assertTrue(BackupPreferences.isValidMaxDeletionCount(25))
+        assertTrue(BackupPreferences.isValidMaxDeletionCount(10))
+        assertFalse(BackupPreferences.isValidMaxDeletionCount(0))
+        assertFalse(BackupPreferences.isValidMaxDeletionCount(26))
 
-        assertTrue(maxPercentageRange.contains(5))
-        assertTrue(maxPercentageRange.contains(50))
-        assertTrue(maxPercentageRange.contains(20))
+        assertTrue(BackupPreferences.isValidMaxDeletionPercentage(5))
+        assertTrue(BackupPreferences.isValidMaxDeletionPercentage(50))
+        assertTrue(BackupPreferences.isValidMaxDeletionPercentage(20))
+        assertFalse(BackupPreferences.isValidMaxDeletionPercentage(4))
+        assertFalse(BackupPreferences.isValidMaxDeletionPercentage(51))
     }
 }

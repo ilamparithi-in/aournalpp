@@ -29,6 +29,12 @@ class BackupPreferences(context: Context) {
         private const val KEY_LOCAL_DELETION_POLICY = "local_deletion_policy"
         private const val KEY_MAX_DELETION_COUNT = "max_deletion_count"
         private const val KEY_MAX_DELETION_PERCENTAGE = "max_deletion_percentage"
+
+        val CIRCUIT_BREAKER_MAX_FILES_RANGE = 1..25
+        val CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE = 5..50
+
+        fun isValidMaxDeletionCount(count: Int): Boolean = count in CIRCUIT_BREAKER_MAX_FILES_RANGE
+        fun isValidMaxDeletionPercentage(percentage: Int): Boolean = percentage in CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE
     }
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

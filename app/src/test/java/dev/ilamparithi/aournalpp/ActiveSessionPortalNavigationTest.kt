@@ -4,7 +4,11 @@ import dev.ilamparithi.aournalpp.runtime.ActiveSessionInfo
 import dev.ilamparithi.aournalpp.runtime.ActiveWindowEntry
 import dev.ilamparithi.aournalpp.runtime.ActiveWorkspaceState
 import dev.ilamparithi.aournalpp.ui.shell.AppTab
+import dev.ilamparithi.aournalpp.ui.shell.computeVisibleAppTabs
 import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutMode
+import dev.ilamparithi.aournalpp.ui.workspace.canAutoSaveWindowWithoutPrompt
+import dev.ilamparithi.aournalpp.ui.workspace.canDirectExportPdf
+import dev.ilamparithi.aournalpp.ui.workspace.shouldPromptSaveBeforeShare
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -20,21 +24,14 @@ class ActiveSessionPortalNavigationTest {
 
     @Test
     fun `test dynamic tab list injection based on session state`() {
-        fun computeVisibleTabs(isSessionRunning: Boolean): List<AppTab> {
-            return if (isSessionRunning) {
-                listOf(AppTab.HOME, AppTab.FILES, AppTab.WORKSPACE, AppTab.CLOUD, AppTab.SETTINGS, AppTab.ABOUT)
-            } else {
-                listOf(AppTab.HOME, AppTab.FILES, AppTab.CLOUD, AppTab.SETTINGS, AppTab.ABOUT)
-            }
-        }
-
-        val inactiveTabs = computeVisibleTabs(isSessionRunning = false)
+        val inactiveTabs = computeVisibleAppTabs(isSessionRunning = false)
         assertFalse("Inactive session should NOT include WORKSPACE tab", inactiveTabs.contains(AppTab.WORKSPACE))
-        assertEquals(listOf(AppTab.HOME, AppTab.FILES, AppTab.CLOUD, AppTab.SETTINGS, AppTab.ABOUT), inactiveTabs)
+        assertEquals(listOf(AppTab.HOME, AppTab.FILES, AppTab.CLOUD, AppTab.SETTINGS), inactiveTabs)
 
-        val activeTabs = computeVisibleTabs(isSessionRunning = true)
+        val activeTabs = computeVisibleAppTabs(isSessionRunning = true)
         assertTrue("Active session MUST include WORKSPACE tab", activeTabs.contains(AppTab.WORKSPACE))
-        assertEquals(2, activeTabs.indexOf(AppTab.WORKSPACE)) // Injected between FILES and CLOUD
+        assertEquals(0, activeTabs.indexOf(AppTab.WORKSPACE))
+        assertEquals(listOf(AppTab.WORKSPACE, AppTab.HOME, AppTab.FILES, AppTab.CLOUD, AppTab.SETTINGS), activeTabs)
     }
 
     @Test
@@ -93,10 +90,6 @@ class ActiveSessionPortalNavigationTest {
         val dirtyWin = ActiveWindowEntry("0x301", "*Draft - Xournal++", "Draft", "/notes/draft.xopp", isDirty = true)
         val cleanWin = ActiveWindowEntry("0x302", "Final - Xournal++", "Final", "/notes/final.xopp", isDirty = false)
 
-        fun canDirectExportPdf(entry: ActiveWindowEntry): Boolean {
-            return !entry.isDirty && !entry.filePath.isNullOrBlank()
-        }
-
         assertFalse("Dirty notes cannot be directly exported without prior save", canDirectExportPdf(dirtyWin))
         assertTrue("Clean notes can be directly exported", canDirectExportPdf(cleanWin))
     }
@@ -106,27 +99,8 @@ class ActiveSessionPortalNavigationTest {
         val dirtyWin = ActiveWindowEntry("0x401", "*Lecture Notes - Xournal++", "Lecture Notes", "/notes/lecture.xopp", isDirty = true)
         val cleanWin = ActiveWindowEntry("0x402", "Lecture Notes - Xournal++", "Lecture Notes", "/notes/lecture.xopp", isDirty = false)
 
-        var promptShownFor: ActiveWindowEntry? = null
-        var directSharedFor: ActiveWindowEntry? = null
-
-        fun onShareClicked(window: ActiveWindowEntry) {
-            if (window.isDirty) {
-                promptShownFor = window
-            } else {
-                directSharedFor = window
-            }
-        }
-
-        onShareClicked(dirtyWin)
-        assertNotNull("Dirty window should trigger native save prompt", promptShownFor)
-        assertEquals("0x401", promptShownFor?.id)
-        assertNull(directSharedFor)
-
-        promptShownFor = null
-        onShareClicked(cleanWin)
-        assertNull("Clean window should NOT trigger save prompt", promptShownFor)
-        assertNotNull("Clean window should proceed directly to share", directSharedFor)
-        assertEquals("0x402", directSharedFor?.id)
+        assertTrue("Dirty window should trigger save prompt", shouldPromptSaveBeforeShare(dirtyWin))
+        assertFalse("Clean window should NOT trigger save prompt", shouldPromptSaveBeforeShare(cleanWin))
     }
 
     @Test
@@ -143,13 +117,8 @@ class ActiveSessionPortalNavigationTest {
 
     @Test
     fun `test new note cannot be auto-saved and requires user attention`() {
-        fun canAutoSaveWithoutPrompt(title: String): Boolean {
-            val clean = dev.ilamparithi.aournalpp.runtime.ProcessSupervisor.sanitizeWindowTitle(title)
-            return !(clean.isBlank() || clean.equals("New Note", ignoreCase = true) || clean.equals("Unsaved Document", ignoreCase = true))
-        }
-
-        assertFalse("Unnamed new note cannot be auto-saved without user attention", canAutoSaveWithoutPrompt("New Note - Xournal++"))
-        assertFalse("Unsaved Document cannot be auto-saved without user attention", canAutoSaveWithoutPrompt("Unsaved Document - Xournal++"))
-        assertTrue("Named document can be auto-saved", canAutoSaveWithoutPrompt("*Physics.xopp - Xournal++"))
+        assertFalse("Unnamed new note cannot be auto-saved without user attention", canAutoSaveWindowWithoutPrompt("New Note - Xournal++"))
+        assertFalse("Unsaved Document cannot be auto-saved without user attention", canAutoSaveWindowWithoutPrompt("Unsaved Document - Xournal++"))
+        assertTrue("Named document can be auto-saved", canAutoSaveWindowWithoutPrompt("*Physics.xopp - Xournal++"))
     }
 }

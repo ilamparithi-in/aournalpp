@@ -114,6 +114,92 @@ class BackupEngine(
                 else -> resolveSafeChild(notesDir, relativePath)
             }
         }
+
+        /**
+         * Executes items concurrently with dynamic worker scaling based on [concurrencyFlow].
+         * If concurrency is adjusted during execution (e.g. from UI settings), workers scale up
+         * immediately or scale down gracefully as in-flight items complete.
+         */
+        internal suspend fun <T> processWithDynamicConcurrency(
+            items: List<T>,
+            concurrencyFlow: StateFlow<Int> = FileTransferQueueManager.concurrencyWorkers,
+            processItem: suspend (T) -> Unit
+        ) = coroutineScope {
+            if (items.isEmpty()) return@coroutineScope
+
+            val totalItems = items.size
+            val processedItems = AtomicInteger(0)
+
+            val channel = Channel<T>(Channel.UNLIMITED)
+            for (item in items) {
+                channel.send(item)
+            }
+            channel.close()
+
+            val activeWorkers = AtomicInteger(0)
+            lateinit var supervisor: Job
+
+            fun launchWorker() {
+                launch {
+                    try {
+                        while (isActive) {
+                            if (activeWorkers.get() > concurrencyFlow.value.coerceIn(1, 4)) {
+                                // Target concurrency reduced: worker gracefully steps down
+                                break
+                            }
+                            val receive = channel.receiveCatching()
+                            if (receive.isClosed) {
+                                break
+                            }
+                            val item = receive.getOrNull() ?: break
+                            try {
+                                processItem(item)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                Log.e(TAG, "Error in dynamic concurrency worker", e)
+                            } finally {
+                                val finished = processedItems.incrementAndGet()
+                                if (finished >= totalItems) {
+                                    supervisor.cancel()
+                                }
+                            }
+                        }
+                    } finally {
+                        val remaining = activeWorkers.decrementAndGet()
+                        if (remaining == 0 && processedItems.get() >= totalItems) {
+                            supervisor.cancel()
+                        } else if (processedItems.get() < totalItems && activeWorkers.get() < concurrencyFlow.value.coerceIn(
+                                1,
+                                4
+                            )
+                        ) {
+                            val current = activeWorkers.incrementAndGet()
+                            if (current <= concurrencyFlow.value.coerceIn(1, 4)) {
+                                launchWorker()
+                            } else {
+                                activeWorkers.decrementAndGet()
+                            }
+                        }
+                    }
+                }
+            }
+
+            supervisor = launch {
+                concurrencyFlow.collect { desired ->
+                    val target = desired.coerceIn(1, 4)
+                    while (activeWorkers.get() < target && processedItems.get() < totalItems) {
+                        val current = activeWorkers.incrementAndGet()
+                        if (current <= target) {
+                            launchWorker()
+                        } else {
+                            activeWorkers.decrementAndGet()
+                            break
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private val reconciler = ThreeWayReconciler()
@@ -1638,80 +1724,5 @@ class BackupEngine(
         items: List<T>,
         concurrencyFlow: StateFlow<Int> = FileTransferQueueManager.concurrencyWorkers,
         processItem: suspend (T) -> Unit
-    ) = coroutineScope {
-        if (items.isEmpty()) return@coroutineScope
-
-        val totalItems = items.size
-        val processedItems = AtomicInteger(0)
-
-        val channel = Channel<T>(Channel.UNLIMITED)
-        for (item in items) {
-            channel.send(item)
-        }
-        channel.close()
-
-        val activeWorkers = AtomicInteger(0)
-        lateinit var supervisor: Job
-
-        fun launchWorker() {
-            launch {
-                try {
-                    while (isActive) {
-                        if (activeWorkers.get() > concurrencyFlow.value.coerceIn(1, 4)) {
-                            // Target concurrency reduced: worker gracefully steps down
-                            break
-                        }
-                        val receive = channel.receiveCatching()
-                        if (receive.isClosed) {
-                            break
-                        }
-                        val item = receive.getOrNull() ?: break
-                        try {
-                            processItem(item)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "Error in dynamic concurrency worker", e)
-                        } finally {
-                            val finished = processedItems.incrementAndGet()
-                            if (finished >= totalItems) {
-                                supervisor.cancel()
-                            }
-                        }
-                    }
-                } finally {
-                    val remaining = activeWorkers.decrementAndGet()
-                    if (remaining == 0 && processedItems.get() >= totalItems) {
-                        supervisor.cancel()
-                    } else if (processedItems.get() < totalItems && activeWorkers.get() < concurrencyFlow.value.coerceIn(
-                            1,
-                            4
-                        )
-                    ) {
-                        val current = activeWorkers.incrementAndGet()
-                        if (current <= concurrencyFlow.value.coerceIn(1, 4)) {
-                            launchWorker()
-                        } else {
-                            activeWorkers.decrementAndGet()
-                        }
-                    }
-                }
-            }
-        }
-
-        supervisor = launch {
-            concurrencyFlow.collect { desired ->
-                val target = desired.coerceIn(1, 4)
-                while (activeWorkers.get() < target && processedItems.get() < totalItems) {
-                    val current = activeWorkers.incrementAndGet()
-                    if (current <= target) {
-                        launchWorker()
-                    } else {
-                        activeWorkers.decrementAndGet()
-                        break
-                    }
-                }
-            }
-        }
-    }
+    ) = Companion.processWithDynamicConcurrency(items, concurrencyFlow, processItem)
 }

@@ -168,11 +168,7 @@ fun MainResponsiveAppShell(
     val isSessionRunning = isCanvasSessionActive?.isRunning == true
 
     val visibleTabs = remember(isSessionRunning) {
-        if (isSessionRunning) {
-            listOf(AppTab.WORKSPACE, AppTab.HOME, AppTab.FILES, AppTab.CLOUD, AppTab.SETTINGS)
-        } else {
-            listOf(AppTab.HOME, AppTab.FILES, AppTab.CLOUD, AppTab.SETTINGS)
-        }
+        computeVisibleAppTabs(isSessionRunning)
     }
 
     LaunchedEffect(isSessionRunning) {
@@ -438,5 +434,13 @@ private fun RenderTabContent(
             onNavigateToSettings = { onTabSelect(AppTab.SETTINGS.id) },
             onNavigateToAbout = { onTabSelect(AppTab.ABOUT.id) }
         )
+    }
+}
+
+internal fun computeVisibleAppTabs(isSessionRunning: Boolean): List<AppTab> {
+    return if (isSessionRunning) {
+        listOf(AppTab.WORKSPACE, AppTab.HOME, AppTab.FILES, AppTab.CLOUD, AppTab.SETTINGS)
+    } else {
+        listOf(AppTab.HOME, AppTab.FILES, AppTab.CLOUD, AppTab.SETTINGS)
     }
 }

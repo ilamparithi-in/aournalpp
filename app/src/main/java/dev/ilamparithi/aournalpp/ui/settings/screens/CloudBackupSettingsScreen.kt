@@ -389,7 +389,7 @@ fun CloudBackupSettingsScreen(
                                     maxDeletionCount = count
                                     backupPrefs.defaultMaxDeletionCount = count
                                 },
-                                valueRange = 1..25,
+                                valueRange = BackupPreferences.CIRCUIT_BREAKER_MAX_FILES_RANGE,
                                 unitSuffix = " files",
                                 limitToastMessage = "Threshold must be between 1 and 25 files"
                             )
@@ -401,7 +401,7 @@ fun CloudBackupSettingsScreen(
                                 maxDeletionCount = intVal
                                 backupPrefs.defaultMaxDeletionCount = intVal
                             },
-                            valueRange = 1f..25f,
+                            valueRange = BackupPreferences.CIRCUIT_BREAKER_MAX_FILES_RANGE.first.toFloat()..BackupPreferences.CIRCUIT_BREAKER_MAX_FILES_RANGE.last.toFloat(),
                             steps = 23,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -424,7 +424,7 @@ fun CloudBackupSettingsScreen(
                                     maxDeletionPercentage = pct
                                     backupPrefs.defaultMaxDeletionPercentage = pct
                                 },
-                                valueRange = 5..50,
+                                valueRange = BackupPreferences.CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE,
                                 unitSuffix = "%",
                                 limitToastMessage = "Percentage must be between 5% and 50%"
                             )
@@ -436,7 +436,7 @@ fun CloudBackupSettingsScreen(
                                 maxDeletionPercentage = intVal
                                 backupPrefs.defaultMaxDeletionPercentage = intVal
                             },
-                            valueRange = 5f..50f,
+                            valueRange = BackupPreferences.CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE.first.toFloat()..BackupPreferences.CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE.last.toFloat(),
                             steps = 8,
                             modifier = Modifier.fillMaxWidth()
                         )

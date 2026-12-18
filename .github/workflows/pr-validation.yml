@@ -80,7 +80,7 @@ jobs:
           key: ${{ steps.x11-cache-key.outputs.key }}
 
       - name: Run Static Analysis & Lint
-        run: ./gradlew lintArm64Debug --stacktrace
+        run: ./gradlew lintArm64Debug :runtime-manager:lintDebug --stacktrace
 
       - name: Upload Lint Reports
         if: always()

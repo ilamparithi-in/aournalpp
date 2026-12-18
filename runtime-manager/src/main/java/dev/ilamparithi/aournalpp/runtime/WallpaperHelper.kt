@@ -1,5 +1,6 @@
 package dev.ilamparithi.aournalpp.runtime
 
+import android.annotation.SuppressLint
 import android.app.WallpaperManager
 import android.content.Context
 import android.content.res.Configuration
@@ -13,6 +14,8 @@ import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.util.Log
 import java.io.File
 
@@ -83,15 +86,7 @@ object WallpaperHelper {
 
         if (mode == MODE_SYSTEM) {
             try {
-                val wallpaperManager = WallpaperManager.getInstance(context)
-                val drawable: Drawable? = try {
-                    wallpaperManager.drawable
-                } catch (e: SecurityException) {
-                    null
-                } catch (e: Exception) {
-                    null
-                }
-
+                val drawable = tryGetSystemWallpaperDrawable(context)
                 if (drawable != null) {
                     return drawableToBitmap(drawable, w, h)
                 }
@@ -101,6 +96,24 @@ object WallpaperHelper {
         }
 
         return generateThemeBackdrop(context, w, h)
+    }
+
+    /**
+     * Fetches the system wallpaper when storage access is available; falls back to null on SecurityException.
+     * Suppressed because :runtime-manager is a library module and MANAGE_EXTERNAL_STORAGE is declared in :app.
+     */
+    @SuppressLint("MissingPermission")
+    private fun tryGetSystemWallpaperDrawable(context: Context): Drawable? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            return null
+        }
+        return try {
+            WallpaperManager.getInstance(context).drawable
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun drawableToBitmap(drawable: Drawable, targetWidth: Int, targetHeight: Int): Bitmap {

@@ -43,6 +43,37 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+internal data class DividerHitboxBounds(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int
+)
+
+internal fun calculateDividerHitbox(
+    div: DividerGeometry,
+    viewportWidth: Int,
+    viewportHeight: Int,
+    density: Float,
+    ratioOverride: Float = div.currentRatio
+): DividerHitboxBounds {
+    val hitThicknessPx = (18f * density).roundToInt()
+    val maxHitLengthPx = (56f * density).roundToInt()
+    val hitLengthPx = minOf(maxHitLengthPx, div.length)
+
+    return if (div.orientation == DividerOrientation.VERTICAL) {
+        val handleX = (ratioOverride * viewportWidth).roundToInt()
+        val handleLeftPx = handleX - (hitThicknessPx / 2f).toInt()
+        val centerYPx = div.y + ((div.length - hitLengthPx) / 2f).toInt()
+        DividerHitboxBounds(x = handleLeftPx, y = centerYPx, width = hitThicknessPx, height = hitLengthPx)
+    } else {
+        val handleY = (ratioOverride * viewportHeight).roundToInt()
+        val handleTopPx = handleY - (hitThicknessPx / 2f).toInt()
+        val centerXPx = div.x + ((div.length - hitLengthPx) / 2f).toInt()
+        DividerHitboxBounds(x = centerXPx, y = handleTopPx, width = hitLengthPx, height = hitThicknessPx)
+    }
+}
+
 @Composable
 fun SnapDividerOverlay(
     viewportWidth: Int,
@@ -107,10 +138,8 @@ fun SnapDividerOverlay(
                         .offset {
                             val effRatio =
                                 if (isResetAnimating) animRatio.value else if (isDragging) currentLiveRatio else currentDiv.currentRatio
-                            val handleX = (effRatio * viewportWidth).roundToInt()
-                            val handleLeftPx = handleX - (hitThicknessPx / 2f).toInt()
-                            val centerYPx = currentDiv.y + ((currentDiv.length - hitLengthPx) / 2f).toInt()
-                            IntOffset(handleLeftPx, centerYPx)
+                            val bounds = calculateDividerHitbox(currentDiv, viewportWidth, viewportHeight, density.density, effRatio)
+                            IntOffset(bounds.x, bounds.y)
                         }
                         .width(hitThicknessDp)
                         .height(hitLengthDp)
@@ -223,10 +252,8 @@ fun SnapDividerOverlay(
                         .offset {
                             val effRatio =
                                 if (isResetAnimating) animRatio.value else if (isDragging) currentLiveRatio else currentDiv.currentRatio
-                            val handleY = (effRatio * viewportHeight).roundToInt()
-                            val handleTopPx = handleY - (hitThicknessPx / 2f).toInt()
-                            val centerXPx = currentDiv.x + ((currentDiv.length - hitLengthPx) / 2f).toInt()
-                            IntOffset(centerXPx, handleTopPx)
+                            val bounds = calculateDividerHitbox(currentDiv, viewportWidth, viewportHeight, density.density, effRatio)
+                            IntOffset(bounds.x, bounds.y)
                         }
                         .width(hitLengthDp)
                         .height(hitThicknessDp)

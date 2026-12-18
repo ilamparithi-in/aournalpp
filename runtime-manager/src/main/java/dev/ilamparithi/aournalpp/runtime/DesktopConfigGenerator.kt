@@ -464,7 +464,8 @@ $fullscreenPreferencesRules
         configDir: File,
         homeDir: File,
         notesDir: File,
-        sharedDownloadsDir: File
+        sharedDownloadsDir: File,
+        docsDir: File = File(Environment.getExternalStorageDirectory(), "Documents")
     ) {
         try {
             val gtk3ConfigDir = File(configDir, "gtk-3.0")
@@ -472,7 +473,6 @@ $fullscreenPreferencesRules
                 gtk3ConfigDir.mkdirs()
             }
             val bookmarksFile = File(gtk3ConfigDir, "bookmarks")
-            val docsDir = File(Environment.getExternalStorageDirectory(), "Documents")
 
             val lines = mutableListOf<String>()
             lines.add("file://${notesDir.absolutePath} Notes Home")

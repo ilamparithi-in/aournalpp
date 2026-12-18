@@ -232,7 +232,7 @@ fun ActiveWorkspacePortalScreen(
     }
 
     fun handleShareClick(window: ActiveWindowEntry) {
-        if (window.isDirty) {
+        if (shouldPromptSaveBeforeShare(window)) {
             savePromptWindow = window
             return
         }
@@ -732,4 +732,17 @@ fun ActiveWorkspacePortalScreen(
             }
         )
     }
+}
+
+internal fun canDirectExportPdf(entry: ActiveWindowEntry): Boolean {
+    return !entry.isDirty && !entry.filePath.isNullOrBlank()
+}
+
+internal fun shouldPromptSaveBeforeShare(entry: ActiveWindowEntry): Boolean {
+    return entry.isDirty
+}
+
+internal fun canAutoSaveWindowWithoutPrompt(title: String): Boolean {
+    val clean = dev.ilamparithi.aournalpp.runtime.ProcessSupervisor.sanitizeWindowTitle(title)
+    return !(clean.isBlank() || clean.equals("New Note", ignoreCase = true) || clean.equals("Unsaved Document", ignoreCase = true))
 }

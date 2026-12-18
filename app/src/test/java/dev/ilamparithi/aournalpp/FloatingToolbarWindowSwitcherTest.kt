@@ -2,6 +2,7 @@ package dev.ilamparithi.aournalpp
 
 import dev.ilamparithi.aournalpp.data.X11Preferences
 import dev.ilamparithi.aournalpp.runtime.ProcessSupervisor
+import dev.ilamparithi.aournalpp.ui.canvas.FloatingToolbarUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -20,34 +21,25 @@ class FloatingToolbarWindowSwitcherTest {
 
     @Test
     fun testNextWindowCyclingLogic() {
-        fun calculateNextWindow(
-            windows: List<ProcessSupervisor.X11WindowInfo>
-        ): ProcessSupervisor.X11WindowInfo? {
-            if (windows.isEmpty()) return null
-            val currentIdx = windows.indexOfFirst { it.isActive }
-            val nextIdx = if (currentIdx >= 0) (currentIdx + 1) % windows.size else 0
-            return windows[nextIdx]
-        }
-
         // 1. Single window open -> cycles back to itself
         val single = listOf(
             ProcessSupervisor.X11WindowInfo("win1", "Note 1.xopp", isActive = true)
         )
-        assertEquals("win1", calculateNextWindow(single)?.id)
+        assertEquals("win1", FloatingToolbarUtils.calculateNextWindow(single)?.id)
 
         // 2. Two windows open: win1 active -> switches to win2
         val twoWins = listOf(
             ProcessSupervisor.X11WindowInfo("win1", "Note 1.xopp", isActive = true),
             ProcessSupervisor.X11WindowInfo("win2", "Note 2.xopp", isActive = false)
         )
-        assertEquals("win2", calculateNextWindow(twoWins)?.id)
+        assertEquals("win2", FloatingToolbarUtils.calculateNextWindow(twoWins)?.id)
 
         // 3. win2 active -> switches back to win1
         val twoWinsSecondActive = listOf(
             ProcessSupervisor.X11WindowInfo("win1", "Note 1.xopp", isActive = false),
             ProcessSupervisor.X11WindowInfo("win2", "Note 2.xopp", isActive = true)
         )
-        assertEquals("win1", calculateNextWindow(twoWinsSecondActive)?.id)
+        assertEquals("win1", FloatingToolbarUtils.calculateNextWindow(twoWinsSecondActive)?.id)
 
         // 4. Three windows open: win2 active -> switches to win3
         val threeWins = listOf(
@@ -55,7 +47,7 @@ class FloatingToolbarWindowSwitcherTest {
             ProcessSupervisor.X11WindowInfo("win2", "Note 2.xopp", isActive = true),
             ProcessSupervisor.X11WindowInfo("win3", "Note 3.xopp", isActive = false)
         )
-        assertEquals("win3", calculateNextWindow(threeWins)?.id)
+        assertEquals("win3", FloatingToolbarUtils.calculateNextWindow(threeWins)?.id)
 
         // 5. win3 active -> wraps around to win1
         val threeWinsThirdActive = listOf(
@@ -63,50 +55,35 @@ class FloatingToolbarWindowSwitcherTest {
             ProcessSupervisor.X11WindowInfo("win2", "Note 2.xopp", isActive = false),
             ProcessSupervisor.X11WindowInfo("win3", "Note 3.xopp", isActive = true)
         )
-        assertEquals("win1", calculateNextWindow(threeWinsThirdActive)?.id)
+        assertEquals("win1", FloatingToolbarUtils.calculateNextWindow(threeWinsThirdActive)?.id)
     }
 
     @Test
     fun testCloseButtonBehaviorRouting() {
-        fun shouldPerformSequentialClose(behaviorConfig: String?): Boolean {
-            return behaviorConfig == X11Preferences.CLOSE_BEHAVIOR_ALL_SEQUENTIAL
-        }
-
-        assertFalse(shouldPerformSequentialClose(null))
-        assertFalse(shouldPerformSequentialClose(X11Preferences.CLOSE_BEHAVIOR_FOREGROUND))
-        assertFalse(shouldPerformSequentialClose("unknown"))
-        assertTrue(shouldPerformSequentialClose(X11Preferences.CLOSE_BEHAVIOR_ALL_SEQUENTIAL))
+        assertFalse(FloatingToolbarUtils.shouldPerformSequentialClose(null))
+        assertFalse(FloatingToolbarUtils.shouldPerformSequentialClose(X11Preferences.CLOSE_BEHAVIOR_FOREGROUND))
+        assertFalse(FloatingToolbarUtils.shouldPerformSequentialClose("unknown"))
+        assertTrue(FloatingToolbarUtils.shouldPerformSequentialClose(X11Preferences.CLOSE_BEHAVIOR_ALL_SEQUENTIAL))
     }
 
     @Test
     fun testWindowSwitcherToolbarVisibility() {
-        fun isWindowSwitcherVisibleInToolbar(configEnabled: Boolean, openWindowCount: Int): Boolean {
-            return configEnabled && openWindowCount > 1
-        }
-
         // When config is disabled, never show
-        assertFalse(isWindowSwitcherVisibleInToolbar(configEnabled = false, openWindowCount = 2))
+        assertFalse(FloatingToolbarUtils.isWindowSwitcherVisibleInToolbar(configEnabled = false, openWindowCount = 2))
         // When config is enabled, but only 0 or 1 window open, must NOT show
-        assertFalse(isWindowSwitcherVisibleInToolbar(configEnabled = true, openWindowCount = 0))
-        assertFalse(isWindowSwitcherVisibleInToolbar(configEnabled = true, openWindowCount = 1))
+        assertFalse(FloatingToolbarUtils.isWindowSwitcherVisibleInToolbar(configEnabled = true, openWindowCount = 0))
+        assertFalse(FloatingToolbarUtils.isWindowSwitcherVisibleInToolbar(configEnabled = true, openWindowCount = 1))
         // When config is enabled and 2 or more windows open, must show
-        assertTrue(isWindowSwitcherVisibleInToolbar(configEnabled = true, openWindowCount = 2))
-        assertTrue(isWindowSwitcherVisibleInToolbar(configEnabled = true, openWindowCount = 5))
+        assertTrue(FloatingToolbarUtils.isWindowSwitcherVisibleInToolbar(configEnabled = true, openWindowCount = 2))
+        assertTrue(FloatingToolbarUtils.isWindowSwitcherVisibleInToolbar(configEnabled = true, openWindowCount = 5))
     }
 
     @Test
     fun testGallerySelectedWindowAnimationSuppression() {
-        fun shouldPlaySlideAnimation(
-            selectedWindowId: String,
-            activeWindowId: String?
-        ): Boolean {
-            return selectedWindowId != activeWindowId
-        }
-
         // Selecting already focused window must suppress animation
-        assertFalse(shouldPlaySlideAnimation(selectedWindowId = "win1", activeWindowId = "win1"))
+        assertFalse(FloatingToolbarUtils.shouldPlaySlideAnimation(selectedWindowId = "win1", activeWindowId = "win1"))
         // Selecting another window must play animation
-        assertTrue(shouldPlaySlideAnimation(selectedWindowId = "win2", activeWindowId = "win1"))
+        assertTrue(FloatingToolbarUtils.shouldPlaySlideAnimation(selectedWindowId = "win2", activeWindowId = "win1"))
     }
 
     @Test
@@ -266,27 +243,14 @@ class FloatingToolbarWindowSwitcherTest {
             ProcessSupervisor.X11WindowInfo("win3", "Note 3.xopp", isActive = false)
         )
 
-        fun getNextTarget(
-            isSwitchTransitionActive: Boolean,
-            transitionTargetWindowId: String?
-        ): ProcessSupervisor.X11WindowInfo {
-            val currentIdx = if (isSwitchTransitionActive && transitionTargetWindowId != null) {
-                wins.indexOfFirst { it.id == transitionTargetWindowId }
-            } else {
-                wins.indexOfFirst { it.isActive }
-            }
-            val nextIdx = if (currentIdx >= 0) (currentIdx + 1) % wins.size else 0
-            return wins[nextIdx]
-        }
-
         // 1. Initial state (win1 active, no transition): first switch targets win2
-        assertEquals("win2", getNextTarget(isSwitchTransitionActive = false, transitionTargetWindowId = null).id)
+        assertEquals("win2", FloatingToolbarUtils.calculateNextWindow(wins, activeTransitionWindowId = null)?.id)
 
         // 2. Rapid second click while transition to win2 is still active: must target win3, NOT win2 again!
-        assertEquals("win3", getNextTarget(isSwitchTransitionActive = true, transitionTargetWindowId = "win2").id)
+        assertEquals("win3", FloatingToolbarUtils.calculateNextWindow(wins, activeTransitionWindowId = "win2")?.id)
 
         // 3. Rapid third click while transition to win3 is active: must wrap around to win1!
-        assertEquals("win1", getNextTarget(isSwitchTransitionActive = true, transitionTargetWindowId = "win3").id)
+        assertEquals("win1", FloatingToolbarUtils.calculateNextWindow(wins, activeTransitionWindowId = "win3")?.id)
     }
 
     @Test

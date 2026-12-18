@@ -35,6 +35,8 @@ object AppAnimationSpecs {
     const val DEFAULT_EFFECTS_DAMPING = 1.0f
     const val DEFAULT_EFFECTS_STIFFNESS = 1600f
 
+    internal fun shouldUseSnapAnimation(reduceAnimations: Boolean): Boolean = reduceAnimations
+
     @Composable
     fun springDp(
         dampingRatio: Float = DEFAULT_SPATIAL_DAMPING,

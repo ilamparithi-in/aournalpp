@@ -2,6 +2,7 @@ package dev.ilamparithi.aournalpp
 
 import dev.ilamparithi.aournalpp.backup.engine.BackupEngine
 import dev.ilamparithi.aournalpp.backup.model.RestoreResult
+import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,31 +71,11 @@ class OnboardingWorkspaceAndRestoreTest {
         assertFalse(importedDir.exists())
         assertFalse(audioDir.exists())
 
-        // Simulating ensureWorkspaceDirectories() logic
-        fun ensureWorkspace(notes: File) {
-            val emergency = File(notes, "Emergency Saves")
-            if (!emergency.exists()) emergency.mkdirs()
-            val emergencyMeta = File(emergency, ".aoppfolder")
-            if (!emergencyMeta.exists()) {
-                emergencyMeta.writeText("""{"role":"emergency","color":"#F44336","icon":"emergency","pinned":true}""")
-            }
-
-            val imported = File(notes, "Imported")
-            if (!imported.exists()) imported.mkdirs()
-            val importedMeta = File(imported, ".aoppfolder")
-            if (!importedMeta.exists()) {
-                importedMeta.writeText("""{"role":"imported","color":"#2196F3","icon":"folder","pinned":true}""")
-            }
-
-            val audio = File(notes, "Audio")
-            if (!audio.exists()) audio.mkdirs()
-            val audioMeta = File(audio, ".aoppfolder")
-            if (!audioMeta.exists()) {
-                audioMeta.writeText("""{"role":"audio","color":"#4CAF50","icon":"mic","pinned":true}""")
-            }
-        }
-
-        ensureWorkspace(notesDir)
+        LinuxEnvironment.ensureWorkspaceDirectories(
+            emergencyDir = emergencyDir,
+            importedDir = importedDir,
+            audioDir = audioDir
+        )
 
         assertTrue(emergencyDir.exists())
         assertTrue(File(emergencyDir, ".aoppfolder").exists())

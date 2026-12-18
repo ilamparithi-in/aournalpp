@@ -813,14 +813,8 @@ fun CanvasScreen(
 
                 fun performQuickSwitch() {
                     val wins = openWindows.ifEmpty { activity.sessionManager.queryOpenWindows() }
-                    if (wins.isEmpty()) return
-                    val currentIdx = if (isSwitchTransitionActive && transitionTargetWindow != null) {
-                        wins.indexOfFirst { it.id == transitionTargetWindow?.id }
-                    } else {
-                        wins.indexOfFirst { it.isActive }
-                    }
-                    val nextIdx = if (currentIdx >= 0) (currentIdx + 1) % wins.size else 0
-                    val target = wins[nextIdx]
+                    val transitionId = if (isSwitchTransitionActive) transitionTargetWindow?.id else null
+                    val target = FloatingToolbarUtils.calculateNextWindow(wins, transitionId) ?: return
                     performWindowSwitch(target, isForward = true)
                 }
 
@@ -1413,14 +1407,16 @@ fun CanvasScreen(
                         }
 
                         // Snap Divider Overlay (Real-time draggable resize handlebars along snap borders)
-                        val isOverlayOrDialogBlocking = isModalOrDialogOpen ||
-                            (activePromptTitle != null) ||
-                            showEmergencyForceCloseDialog ||
-                            showImageSourceDialog ||
-                            showNewNoteDialogInCanvas ||
-                            showWindowSwitcherGallery ||
-                            showSnapAssistHost ||
-                            isSwitchTransitionActive
+                        val isOverlayOrDialogBlocking = FloatingToolbarUtils.isSnapOverlayBlocked(
+                            isModalOrDialogOpen = isModalOrDialogOpen,
+                            activePromptTitle = activePromptTitle,
+                            showEmergencyForceCloseDialog = showEmergencyForceCloseDialog,
+                            showImageSourceDialog = showImageSourceDialog,
+                            showNewNoteDialogInCanvas = showNewNoteDialogInCanvas,
+                            showWindowSwitcherGallery = showWindowSwitcherGallery,
+                            showSnapAssistHost = showSnapAssistHost,
+                            isSwitchTransitionActive = isSwitchTransitionActive
+                        )
 
                         if (activeSnapMode != SnapLayoutMode.SINGLE && activeSnapMode != SnapLayoutMode.UNLOCKED && !isOverlayOrDialogBlocking) {
                             val vpW = activity.activeLorieView?.width?.takeIf { it > 0 } ?: canvasWidthPx.toInt()
@@ -1676,7 +1672,7 @@ fun CanvasScreen(
                                 onSelectWindow = { selectedWin ->
                                     showWindowSwitcherGallery = false
                                     val currentWin = openWindows.find { it.isActive }
-                                    if (selectedWin.id == currentWin?.id || selectedWin.isActive) {
+                                    if (!FloatingToolbarUtils.shouldPlaySlideAnimation(selectedWin.id, currentWin?.id) || selectedWin.isActive) {
                                         // Already focused window, do not play slide animation
                                         return@WindowSwitcherGallery
                                     }

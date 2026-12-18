@@ -113,6 +113,13 @@ import dev.ilamparithi.aournalpp.utils.a11yHeading
 import dev.ilamparithi.aournalpp.utils.minTouchTarget
 import kotlin.math.roundToInt
 
+internal val TOOLBAR_AUTO_COLLAPSE_TIMEOUT_RANGE = 500..60000
+
+internal fun isValidAutoCollapseTimeout(input: String): Boolean {
+    val parsed = input.toIntOrNull() ?: return false
+    return parsed in TOOLBAR_AUTO_COLLAPSE_TIMEOUT_RANGE
+}
+
 /**
  * Section 3: Floating Toolbar settings screen.
  *
@@ -601,7 +608,7 @@ fun ToolbarSettingsScreen(
                                             autoCollapseTimeoutMs = newMs
                                             saveIntPref(X11Preferences.KEY_TOOLBAR_AUTO_COLLAPSE_TIMEOUT_MS, newMs)
                                         },
-                                        valueRange = 500..60000,
+                                        valueRange = TOOLBAR_AUTO_COLLAPSE_TIMEOUT_RANGE,
                                         unitSuffix = stringResource(R.string.unit_milliseconds),
                                         limitToastMessage = stringResource(R.string.toast_toolbar_timeout_limit)
                                     )

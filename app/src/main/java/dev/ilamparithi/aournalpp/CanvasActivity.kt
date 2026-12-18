@@ -599,7 +599,7 @@ class CanvasActivity : ComponentActivity() {
                     X11Preferences.KEY_CLOSE_BUTTON_BEHAVIOR,
                     X11Preferences.CLOSE_BEHAVIOR_FOREGROUND
                 )
-                if (behavior == X11Preferences.CLOSE_BEHAVIOR_ALL_SEQUENTIAL) {
+                if (dev.ilamparithi.aournalpp.ui.canvas.FloatingToolbarUtils.shouldPerformSequentialClose(behavior)) {
                     sessionManager.initiateParallelClose(
                         onAllClosed = {
                             runOnUiThread {

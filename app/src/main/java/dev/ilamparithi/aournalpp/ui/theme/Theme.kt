@@ -101,11 +101,13 @@ fun rememberAppDarkTheme(context: Context = LocalContext.current): Boolean {
         }
     }
 
-    return when (currentSetting) {
-        "light" -> false
-        "dark" -> true
-        else -> systemInDark
-    }
+    return resolveAppDarkTheme(currentSetting, systemInDark)
+}
+
+internal fun resolveAppDarkTheme(pref: String, systemInDark: Boolean): Boolean = when (pref) {
+    "light" -> false
+    "dark" -> true
+    else -> systemInDark
 }
 
 @Composable

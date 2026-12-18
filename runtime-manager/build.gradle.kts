@@ -30,11 +30,6 @@ android {
         sourceCompatibility = jv
         targetCompatibility = jv
     }
-    testOptions {
-        unitTests {
-            isReturnDefaultValues = true
-        }
-    }
 }
 
 val usePrebuiltX11 = (providers.gradleProperty("usePrebuiltX11").orNull?.toBoolean()

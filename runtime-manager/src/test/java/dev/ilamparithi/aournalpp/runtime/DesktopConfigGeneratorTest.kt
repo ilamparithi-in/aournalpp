@@ -1,8 +1,14 @@
 package dev.ilamparithi.aournalpp.runtime
 
+import android.util.Log
+import io.mockk.every
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -15,6 +21,18 @@ class DesktopConfigGeneratorTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @Before
+    fun setUp() {
+        mockkStatic(Log::class)
+        every { Log.i(any(), any()) } returns 0
+        every { Log.w(any(), any<String>(), any()) } returns 0
+    }
+
+    @After
+    fun tearDown() {
+        unmockkStatic(Log::class)
+    }
 
     private fun createSampleMoBytes(entries: Map<String, String>): ByteArray {
         val sortedKeys = entries.keys.sorted()
@@ -248,8 +266,9 @@ class DesktopConfigGeneratorTest {
         val homeDir = tempFolder.newFolder("home")
         val notesDir = tempFolder.newFolder("Notes")
         val downloadsDir = tempFolder.newFolder("Download")
+        val docsDir = tempFolder.newFolder("Documents")
 
-        DesktopConfigGenerator.ensureGtkBookmarks(configDir, homeDir, notesDir, downloadsDir)
+        DesktopConfigGenerator.ensureGtkBookmarks(configDir, homeDir, notesDir, downloadsDir, docsDir)
 
         val bookmarksFile = File(configDir, "gtk-3.0/bookmarks")
         val legacyFile = File(homeDir, ".gtk-bookmarks")

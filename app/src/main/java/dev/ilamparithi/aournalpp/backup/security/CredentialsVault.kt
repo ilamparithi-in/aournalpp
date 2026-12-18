@@ -55,6 +55,109 @@ class CredentialsVault private constructor(context: Context) {
         }
 
         @androidx.annotation.VisibleForTesting
+        internal fun serializeServiceConfig(s: ServiceConfig): JSONObject {
+            val obj = JSONObject()
+            obj.put("id", s.id)
+            obj.put("name", s.name)
+            obj.put("providerType", s.providerType.id)
+            obj.put("serverUrl", s.serverUrl)
+            obj.put("host", s.host)
+            obj.put("port", s.port)
+            obj.put("username", s.username)
+            obj.put("passwordOrSecret", s.passwordOrSecret)
+            obj.put("privateKey", s.privateKey)
+            obj.put("privateKeyPassphrase", s.privateKeyPassphrase)
+            obj.put("authToken", s.authToken)
+            obj.put("refreshToken", s.refreshToken)
+            obj.put("tokenExpiryEpochMs", s.tokenExpiryEpochMs)
+            obj.put("accountIdentifier", s.accountIdentifier)
+            obj.put("shareName", s.shareName)
+            obj.put("domain", s.domain)
+            obj.put("remoteBasePath", s.remoteBasePath)
+            obj.put("isFtpsImplicit", s.isFtpsImplicit)
+            obj.put("isFtpsExplicit", s.isFtpsExplicit)
+            obj.put("isCompleteBackupEnabled", s.isCompleteBackupEnabled)
+            obj.put("isEnabled", s.isEnabled)
+            obj.put("hostKeyFingerprint", s.hostKeyFingerprint)
+            obj.put("lastSyncedAtEpochMs", s.lastSyncedAtEpochMs)
+            obj.put("lastSyncStatus", s.lastSyncStatus ?: "")
+            obj.put("remoteDeletionPolicy", s.remoteDeletionPolicy.id)
+            obj.put("localDeletionPolicy", s.localDeletionPolicy.id)
+            obj.put("maxDeletionCount", s.maxDeletionCount)
+            obj.put("maxDeletionPercentage", s.maxDeletionPercentage)
+
+            val mappingsArray = JSONArray()
+            for ((id, serviceId, name, localFolderPath, remoteFolderPath, isEnabled) in s.customMappings) {
+                val mObj = JSONObject()
+                mObj.put("id", id)
+                mObj.put("serviceId", serviceId)
+                mObj.put("name", name)
+                mObj.put("localFolderPath", localFolderPath)
+                mObj.put("remoteFolderPath", remoteFolderPath)
+                mObj.put("isEnabled", isEnabled)
+                mappingsArray.put(mObj)
+            }
+            obj.put("customMappings", mappingsArray)
+
+            return obj
+        }
+
+        @androidx.annotation.VisibleForTesting
+        internal fun deserializeServiceConfig(obj: JSONObject): ServiceConfig {
+            val mappingsArray = obj.optJSONArray("customMappings") ?: JSONArray()
+            val mappings = mutableListOf<CustomFolderMapping>()
+            for (i in 0 until mappingsArray.length()) {
+                val mObj = mappingsArray.getJSONObject(i)
+                mappings.add(
+                    CustomFolderMapping(
+                        id = mObj.getString("id"),
+                        serviceId = mObj.getString("serviceId"),
+                        name = mObj.optString("name", ""),
+                        localFolderPath = mObj.getString("localFolderPath"),
+                        remoteFolderPath = mObj.getString("remoteFolderPath"),
+                        isEnabled = mObj.optBoolean("isEnabled", true)
+                    )
+                )
+            }
+
+            return ServiceConfig(
+                id = obj.getString("id"),
+                name = obj.getString("name"),
+                providerType = StorageProviderType.fromId(obj.getString("providerType")),
+                serverUrl = obj.optString("serverUrl", ""),
+                host = obj.optString("host", ""),
+                port = obj.optInt("port", 443),
+                username = obj.optString("username", ""),
+                passwordOrSecret = obj.optString("passwordOrSecret", ""),
+                privateKey = obj.optString("privateKey", ""),
+                privateKeyPassphrase = obj.optString("privateKeyPassphrase", ""),
+                authToken = obj.optString("authToken", ""),
+                refreshToken = obj.optString("refreshToken", ""),
+                tokenExpiryEpochMs = obj.optLong("tokenExpiryEpochMs", 0L),
+                accountIdentifier = obj.optString("accountIdentifier", ""),
+                shareName = obj.optString("shareName", ""),
+                domain = obj.optString("domain", ""),
+                remoteBasePath = obj.optString("remoteBasePath", ""),
+                isFtpsImplicit = obj.optBoolean("isFtpsImplicit", false),
+                isFtpsExplicit = obj.optBoolean("isFtpsExplicit", true),
+                isCompleteBackupEnabled = obj.optBoolean("isCompleteBackupEnabled", true),
+                isEnabled = obj.optBoolean("isEnabled", true),
+                hostKeyFingerprint = obj.optString("hostKeyFingerprint", ""),
+                lastSyncedAtEpochMs = obj.optLong("lastSyncedAtEpochMs", 0L),
+                lastSyncStatus = obj.optString("lastSyncStatus", "").ifEmpty { null }?.let { status ->
+                    if (dev.ilamparithi.aournalpp.utils.NetworkUtils.isTransientNetworkErrorMessage(status)) null else status
+                },
+                customMappings = mappings,
+                remoteDeletionPolicy = obj.optString("remoteDeletionPolicy", "").takeIf { it.isNotEmpty() }
+                    ?.let { RemoteDeletionPolicy.fromId(it) } ?: RemoteDeletionPolicy.MOVE_TO_REMOTE_TRASH,
+                localDeletionPolicy = obj.optString("localDeletionPolicy", "").takeIf { it.isNotEmpty() }
+                    ?.let { LocalDeletionPolicy.fromId(it) } ?: LocalDeletionPolicy.MOVE_TO_LOCAL_TRASH,
+                maxDeletionCount = obj.optInt("maxDeletionCount", 5),
+                maxDeletionPercentage = obj.optInt("maxDeletionPercentage", 25)
+            )
+        }
+
+        @androidx.annotation.VisibleForTesting
         fun resetInstanceForTesting() {
             synchronized(this) {
                 INSTANCE = null
@@ -439,107 +542,10 @@ class CredentialsVault private constructor(context: Context) {
     }
 
     @androidx.annotation.VisibleForTesting
-    internal fun serializeService(s: ServiceConfig): JSONObject {
-        val obj = JSONObject()
-        obj.put("id", s.id)
-        obj.put("name", s.name)
-        obj.put("providerType", s.providerType.id)
-        obj.put("serverUrl", s.serverUrl)
-        obj.put("host", s.host)
-        obj.put("port", s.port)
-        obj.put("username", s.username)
-        obj.put("passwordOrSecret", s.passwordOrSecret)
-        obj.put("privateKey", s.privateKey)
-        obj.put("privateKeyPassphrase", s.privateKeyPassphrase)
-        obj.put("authToken", s.authToken)
-        obj.put("refreshToken", s.refreshToken)
-        obj.put("tokenExpiryEpochMs", s.tokenExpiryEpochMs)
-        obj.put("accountIdentifier", s.accountIdentifier)
-        obj.put("shareName", s.shareName)
-        obj.put("domain", s.domain)
-        obj.put("remoteBasePath", s.remoteBasePath)
-        obj.put("isFtpsImplicit", s.isFtpsImplicit)
-        obj.put("isFtpsExplicit", s.isFtpsExplicit)
-        obj.put("isCompleteBackupEnabled", s.isCompleteBackupEnabled)
-        obj.put("isEnabled", s.isEnabled)
-        obj.put("hostKeyFingerprint", s.hostKeyFingerprint)
-        obj.put("lastSyncedAtEpochMs", s.lastSyncedAtEpochMs)
-        obj.put("lastSyncStatus", s.lastSyncStatus ?: "")
-        obj.put("remoteDeletionPolicy", s.remoteDeletionPolicy.id)
-        obj.put("localDeletionPolicy", s.localDeletionPolicy.id)
-        obj.put("maxDeletionCount", s.maxDeletionCount)
-        obj.put("maxDeletionPercentage", s.maxDeletionPercentage)
-
-        val mappingsArray = JSONArray()
-        for ((id, serviceId, name, localFolderPath, remoteFolderPath, isEnabled) in s.customMappings) {
-            val mObj = JSONObject()
-            mObj.put("id", id)
-            mObj.put("serviceId", serviceId)
-            mObj.put("name", name)
-            mObj.put("localFolderPath", localFolderPath)
-            mObj.put("remoteFolderPath", remoteFolderPath)
-            mObj.put("isEnabled", isEnabled)
-            mappingsArray.put(mObj)
-        }
-        obj.put("customMappings", mappingsArray)
-
-        return obj
-    }
+    internal fun serializeService(s: ServiceConfig): JSONObject = serializeServiceConfig(s)
 
     @androidx.annotation.VisibleForTesting
-    internal fun deserializeService(obj: JSONObject): ServiceConfig {
-        val mappingsArray = obj.optJSONArray("customMappings") ?: JSONArray()
-        val mappings = mutableListOf<CustomFolderMapping>()
-        for (i in 0 until mappingsArray.length()) {
-            val mObj = mappingsArray.getJSONObject(i)
-            mappings.add(
-                CustomFolderMapping(
-                    id = mObj.getString("id"),
-                    serviceId = mObj.getString("serviceId"),
-                    name = mObj.optString("name", ""),
-                    localFolderPath = mObj.getString("localFolderPath"),
-                    remoteFolderPath = mObj.getString("remoteFolderPath"),
-                    isEnabled = mObj.optBoolean("isEnabled", true)
-                )
-            )
-        }
-
-        return ServiceConfig(
-            id = obj.getString("id"),
-            name = obj.getString("name"),
-            providerType = StorageProviderType.fromId(obj.getString("providerType")),
-            serverUrl = obj.optString("serverUrl", ""),
-            host = obj.optString("host", ""),
-            port = obj.optInt("port", 443),
-            username = obj.optString("username", ""),
-            passwordOrSecret = obj.optString("passwordOrSecret", ""),
-            privateKey = obj.optString("privateKey", ""),
-            privateKeyPassphrase = obj.optString("privateKeyPassphrase", ""),
-            authToken = obj.optString("authToken", ""),
-            refreshToken = obj.optString("refreshToken", ""),
-            tokenExpiryEpochMs = obj.optLong("tokenExpiryEpochMs", 0L),
-            accountIdentifier = obj.optString("accountIdentifier", ""),
-            shareName = obj.optString("shareName", ""),
-            domain = obj.optString("domain", ""),
-            remoteBasePath = obj.optString("remoteBasePath", ""),
-            isFtpsImplicit = obj.optBoolean("isFtpsImplicit", false),
-            isFtpsExplicit = obj.optBoolean("isFtpsExplicit", true),
-            isCompleteBackupEnabled = obj.optBoolean("isCompleteBackupEnabled", true),
-            isEnabled = obj.optBoolean("isEnabled", true),
-            hostKeyFingerprint = obj.optString("hostKeyFingerprint", ""),
-            lastSyncedAtEpochMs = obj.optLong("lastSyncedAtEpochMs", 0L),
-            lastSyncStatus = obj.optString("lastSyncStatus", "").ifEmpty { null }?.let { status ->
-                if (dev.ilamparithi.aournalpp.utils.NetworkUtils.isTransientNetworkErrorMessage(status)) null else status
-            },
-            customMappings = mappings,
-            remoteDeletionPolicy = obj.optString("remoteDeletionPolicy", "").takeIf { it.isNotEmpty() }
-                ?.let { RemoteDeletionPolicy.fromId(it) } ?: RemoteDeletionPolicy.MOVE_TO_REMOTE_TRASH,
-            localDeletionPolicy = obj.optString("localDeletionPolicy", "").takeIf { it.isNotEmpty() }
-                ?.let { LocalDeletionPolicy.fromId(it) } ?: LocalDeletionPolicy.MOVE_TO_LOCAL_TRASH,
-            maxDeletionCount = obj.optInt("maxDeletionCount", 5),
-            maxDeletionPercentage = obj.optInt("maxDeletionPercentage", 25)
-        )
-    }
+    internal fun deserializeService(obj: JSONObject): ServiceConfig = deserializeServiceConfig(obj)
 }
 
 /**

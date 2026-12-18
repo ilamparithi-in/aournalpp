@@ -40,6 +40,12 @@ class GoogleDriveProvider(
         private const val DRIVE_API_BASE = "https://www.googleapis.com/drive/v3"
         private const val DRIVE_UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
         private const val FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
+        private const val TOKEN_REFRESH_LEAD_MS = 60_000L
+
+        internal fun isTokenExpired(
+            tokenExpiryEpochMs: Long,
+            currentTimeMs: Long = System.currentTimeMillis()
+        ): Boolean = tokenExpiryEpochMs > 0L && currentTimeMs >= (tokenExpiryEpochMs - TOKEN_REFRESH_LEAD_MS)
 
         private val ISO_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
             override fun initialValue(): SimpleDateFormat {
@@ -108,7 +114,7 @@ class GoogleDriveProvider(
     }
 
     private suspend fun ensureValidToken() {
-        val isExpired = currentExpiryEpochMs > 0L && System.currentTimeMillis() >= (currentExpiryEpochMs - 60_000L)
+        val isExpired = isTokenExpired(currentExpiryEpochMs)
         if ((currentAccessToken.isBlank() || isExpired) && currentRefreshToken.isNotBlank()) {
             refreshAndPersistToken()
         }
