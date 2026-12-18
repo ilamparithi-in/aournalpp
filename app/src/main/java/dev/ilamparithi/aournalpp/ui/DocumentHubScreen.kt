@@ -230,6 +230,38 @@ fun DocumentHubScreen(
     var pendingSaveAutosaveNote by remember { mutableStateOf<NoteDocument?>(null) }
     var noteForActionDialog by remember { mutableStateOf<File?>(null) }
     var noteForActiveSessionDialog by remember { mutableStateOf<Pair<File, ActiveNotesTracker.ActiveNoteMatch>?>(null) }
+    var blockedActiveNoteDialog by remember { mutableStateOf<Triple<File, ActiveNotesTracker.ActiveNoteMatch, ActiveNoteBlockedOperation>?>(null) }
+
+    fun guardNoteOperation(
+        note: NoteDocument,
+        operation: ActiveNoteBlockedOperation,
+        onAllowed: () -> Unit
+    ) {
+        val activeMatch = ActiveNotesTracker.findActiveNote(context, note.file)
+        if (activeMatch != null) {
+            blockedActiveNoteDialog = Triple(note.file, activeMatch, operation)
+        } else {
+            onAllowed()
+        }
+    }
+
+    fun guardItemsOperation(
+        notes: List<NoteDocument>,
+        foldersList: List<FolderItem> = emptyList(),
+        operation: ActiveNoteBlockedOperation,
+        onAllowed: () -> Unit
+    ) {
+        val active = ActiveNotesTracker.findFirstActiveNote(
+            context = context,
+            files = notes.map { it.file },
+            folders = foldersList.map { it.file }
+        )
+        if (active != null) {
+            blockedActiveNoteDialog = Triple(active.first, active.second, operation)
+        } else {
+            onAllowed()
+        }
+    }
 
     // Export states
     data class PendingSingleExport(
@@ -535,10 +567,18 @@ fun DocumentHubScreen(
                     }
                 },
                 onRenameSubfolder = currentFolderItem?.let { folder ->
-                    { folderToRename = folder }
+                    {
+                        guardItemsOperation(emptyList(), listOf(folder), ActiveNoteBlockedOperation.RENAME) {
+                            folderToRename = folder
+                        }
+                    }
                 },
                 onCopyMoveSubfolder = currentFolderItem?.let { folder ->
-                    { folderToCopyMove = folder }
+                    {
+                        guardItemsOperation(emptyList(), listOf(folder), ActiveNoteBlockedOperation.MOVE_COPY) {
+                            folderToCopyMove = folder
+                        }
+                    }
                 },
                 onMapToCloudSubfolder = currentFolderItem?.let { folder ->
                     { folderToMapToCloud = folder }
@@ -548,17 +588,19 @@ fun DocumentHubScreen(
                 },
                 onDeleteSubfolder = currentFolderItem?.let { folder ->
                     {
-                        val parentDir = currentDirectory.parentFile ?: repository.getRootNotesDirectory()
-                        viewModel.setCurrentDirectory(parentDir)
-                        scope.launch {
-                            val res = repository.moveFolderToTrash(folder.file)
-                            viewModel.loadContentNow()
-                            if (res.isSuccess) {
-                                val trashName = res.getOrNull()
-                                showUndoSnackbar("Moved folder \"${folder.name}\" to Trash") {
-                                    trashName?.let {
-                                        val restored = repository.restoreFolderFromTrash(it).getOrNull()
-                                        if (restored != null) viewModel.setCurrentDirectory(restored)
+                        guardItemsOperation(emptyList(), listOf(folder), ActiveNoteBlockedOperation.DELETE) {
+                            val parentDir = currentDirectory.parentFile ?: repository.getRootNotesDirectory()
+                            viewModel.setCurrentDirectory(parentDir)
+                            scope.launch {
+                                val res = repository.moveFolderToTrash(folder.file)
+                                viewModel.loadContentNow()
+                                if (res.isSuccess) {
+                                    val trashName = res.getOrNull()
+                                    showUndoSnackbar("Moved folder \"${folder.name}\" to Trash") {
+                                        trashName?.let {
+                                            val restored = repository.restoreFolderFromTrash(it).getOrNull()
+                                            if (restored != null) viewModel.setCurrentDirectory(restored)
+                                        }
                                     }
                                 }
                             }
@@ -668,7 +710,11 @@ fun DocumentHubScreen(
                             viewModel.loadContent()
                         } }
                         val handleShareExportNote: (NoteDocument) -> Unit = remember { { note -> shareExportNote = note } }
-                        val handleRenameNote: (NoteDocument) -> Unit = remember { { note -> noteToRename = note } }
+                        val handleRenameNote: (NoteDocument) -> Unit = remember { { note ->
+                            guardNoteOperation(note, ActiveNoteBlockedOperation.RENAME) {
+                                noteToRename = note
+                            }
+                        } }
                         val handleDuplicateNote: (NoteDocument) -> Unit = remember { { note ->
                             scope.launch {
                                 val result = repository.duplicateNote(note)
@@ -679,8 +725,16 @@ fun DocumentHubScreen(
                                 }
                             }
                         } }
-                        val handleCopyMoveNote: (NoteDocument) -> Unit = remember { { note -> noteToCopyMove = note } }
-                        val handleDeleteNote: (NoteDocument) -> Unit = remember { { note -> noteToDelete = note } }
+                        val handleCopyMoveNote: (NoteDocument) -> Unit = remember { { note ->
+                            guardNoteOperation(note, ActiveNoteBlockedOperation.MOVE_COPY) {
+                                noteToCopyMove = note
+                            }
+                        } }
+                        val handleDeleteNote: (NoteDocument) -> Unit = remember { { note ->
+                            guardNoteOperation(note, ActiveNoteBlockedOperation.DELETE) {
+                                noteToDelete = note
+                            }
+                        } }
                         val handleRestoreNote: (NoteDocument) -> Unit = remember { { note ->
                             scope.launch {
                                 val res = repository.restoreFromTrash(note)
@@ -735,8 +789,16 @@ fun DocumentHubScreen(
                             }
                         } }
 
-                        val handleRenameFolder: (FolderItem) -> Unit = remember { { folder -> folderToRename = folder } }
-                        val handleCopyMoveFolder: (FolderItem) -> Unit = remember { { folder -> folderToCopyMove = folder } }
+                        val handleRenameFolder: (FolderItem) -> Unit = remember { { folder ->
+                            guardItemsOperation(emptyList(), listOf(folder), ActiveNoteBlockedOperation.RENAME) {
+                                folderToRename = folder
+                            }
+                        } }
+                        val handleCopyMoveFolder: (FolderItem) -> Unit = remember { { folder ->
+                            guardItemsOperation(emptyList(), listOf(folder), ActiveNoteBlockedOperation.MOVE_COPY) {
+                                folderToCopyMove = folder
+                            }
+                        } }
                         val handleMapToCloudFolder: (FolderItem) -> Unit = remember { { folder -> folderToMapToCloud = folder } }
                         val handleCustomizeFolder: (FolderItem) -> Unit = remember { { folder -> folderToEdit = folder } }
                         val handleShareFolder: (FolderItem) -> Unit = remember { { folder ->
@@ -753,13 +815,15 @@ fun DocumentHubScreen(
                             }
                         } }
                         val handleDeleteFolder: (FolderItem) -> Unit = remember { { folder ->
-                            scope.launch {
-                                val res = repository.moveFolderToTrash(folder.file)
-                                viewModel.loadContentNow()
-                                if (res.isSuccess) {
-                                    val trashName = res.getOrNull()
-                                    showUndoSnackbar("Moved folder \"${folder.name}\" to Trash") {
-                                        trashName?.let { repository.restoreFolderFromTrash(it) }
+                            guardItemsOperation(emptyList(), listOf(folder), ActiveNoteBlockedOperation.DELETE) {
+                                scope.launch {
+                                    val res = repository.moveFolderToTrash(folder.file)
+                                    viewModel.loadContentNow()
+                                    if (res.isSuccess) {
+                                        val trashName = res.getOrNull()
+                                        showUndoSnackbar("Moved folder \"${folder.name}\" to Trash") {
+                                            trashName?.let { repository.restoreFolderFromTrash(it) }
+                                        }
                                     }
                                 }
                             }
@@ -847,9 +911,9 @@ fun DocumentHubScreen(
                                                     }
                                                 }
                                             },
-                                            onDeleteNote = { note -> noteToDelete = note },
-                                            onCopyMoveNote = { note -> noteToCopyMove = note },
-                                            onRenameNote = { note -> noteToRename = note }
+                                            onDeleteNote = handleDeleteNote,
+                                            onCopyMoveNote = handleCopyMoveNote,
+                                            onRenameNote = handleRenameNote
                                         )
                                     }
                                 }
@@ -987,7 +1051,12 @@ fun DocumentHubScreen(
                                 )
                             }
                         },
-                        onDeletePermanentlySelected = { showBatchDeletePermanentDialog = true },
+                        onDeletePermanentlySelected = {
+                            val selectedDocs = currentDisplayNotes.filter { selectedNotePaths.contains(it.path) }
+                            guardItemsOperation(selectedDocs, emptyList(), ActiveNoteBlockedOperation.DELETE) {
+                                showBatchDeletePermanentDialog = true
+                            }
+                        },
                         onTogglePinSelected = {
                             val selectedNotes = currentDisplayNotes.filter { selectedNotePaths.contains(it.path) }
                             val selectedFolders = folders.filter { selectedFolderPaths.contains(it.file.absolutePath) }
@@ -1013,7 +1082,13 @@ fun DocumentHubScreen(
                                 }
                             }
                         },
-                        onMoveToFolderSelected = { showMoveToFolderDialog = true },
+                        onMoveToFolderSelected = {
+                            val selectedDocs = currentDisplayNotes.filter { selectedNotePaths.contains(it.path) }
+                            val selectedFolderItems = folders.filter { selectedFolderPaths.contains(it.file.absolutePath) }
+                            guardItemsOperation(selectedDocs, selectedFolderItems, ActiveNoteBlockedOperation.MOVE_COPY) {
+                                showMoveToFolderDialog = true
+                            }
+                        },
                         onShareExportSelected = {
                             val selectedNotes = currentDisplayNotes.filter { selectedNotePaths.contains(it.path) }
                             val selectedFolders = folders.filter { selectedFolderPaths.contains(it.file.absolutePath) }
@@ -1035,16 +1110,18 @@ fun DocumentHubScreen(
                             }
                         },
                         onMoveToTrashSelected = {
-                            scope.launch {
-                                val selected = currentDisplayNotes.filter { selectedNotePaths.contains(it.path) }
-                                val res = repository.moveToTrash(selected)
-                                viewModel.setSelectionMode(false)
-                                viewModel.loadContentNow()
-                                if (res.isSuccess) {
-                                    val count = res.getOrNull()?.movedCount ?: 0
-                                    val receipt = res.getOrNull()
-                                    showUndoSnackbar(context.resources.getQuantityString(R.plurals.msg_moved_notes_to_trash, count, count)) {
-                                        receipt?.let { repository.restoreTrashItems(it.trashFileNames) }
+                            val selected = currentDisplayNotes.filter { selectedNotePaths.contains(it.path) }
+                            guardItemsOperation(selected, emptyList(), ActiveNoteBlockedOperation.DELETE) {
+                                scope.launch {
+                                    val res = repository.moveToTrash(selected)
+                                    viewModel.setSelectionMode(false)
+                                    viewModel.loadContentNow()
+                                    if (res.isSuccess) {
+                                        val count = res.getOrNull()?.movedCount ?: 0
+                                        val receipt = res.getOrNull()
+                                        showUndoSnackbar(context.resources.getQuantityString(R.plurals.msg_moved_notes_to_trash, count, count)) {
+                                            receipt?.let { repository.restoreTrashItems(it.trashFileNames) }
+                                        }
                                     }
                                 }
                             }
@@ -1541,6 +1618,19 @@ fun DocumentHubScreen(
                         repository = repository,
                         localView = localView
                     )
+                }
+            )
+        }
+
+        blockedActiveNoteDialog?.let { (file, match, operation) ->
+            ActiveNoteBlockedDialog(
+                file = file,
+                activeMatch = match,
+                operation = operation,
+                onDismiss = { blockedActiveNoteDialog = null },
+                onViewExistingWindow = {
+                    blockedActiveNoteDialog = null
+                    NoteOpenManager.viewExistingWindow(context, match.windowId)
                 }
             )
         }

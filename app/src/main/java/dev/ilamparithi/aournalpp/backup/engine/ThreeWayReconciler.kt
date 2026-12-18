@@ -89,7 +89,17 @@ class ThreeWayReconciler(
             val remote = remoteFiles[relPath]
             val remotePath = resolveRemotePath(relPath)
 
-            val classification = classify(local, base, remote)
+            val rawClassification = classify(local, base, remote)
+            val classification = if (
+                local != null &&
+                ConfigDiffSyncEngine.isConfigFile(relPath) &&
+                (rawClassification == ReconciliationClassification.MOD_DELETE_CONFLICT ||
+                    rawClassification == ReconciliationClassification.REMOTE_DELETION)
+            ) {
+                ReconciliationClassification.CLEAN_LOCAL_MOD
+            } else {
+                rawClassification
+            }
             val item = ReconciliationPlanItem(
                 relativePath = relPath,
                 scope = scope,
@@ -140,7 +150,7 @@ class ThreeWayReconciler(
                         alignedWithoutTransfer.add(item)
                     } else {
                         conflicts.add(
-                            buildConflictGroup(serviceConfig, scope, relPath, local, base, remote, classification)
+                            buildConflictGroup(serviceConfig, scope, relPath, local, base, remote, remotePath, classification)
                         )
                     }
                 }
@@ -309,6 +319,7 @@ class ThreeWayReconciler(
         local: LocalFileState?,
         base: SyncMetadataEntity?,
         remote: RemoteFileMetadata?,
+        resolvedRemotePath: String,
         classification: ReconciliationClassification
     ): FileConflictGroup {
         val fileName = File(relativePath).name
@@ -372,6 +383,7 @@ class ThreeWayReconciler(
             sizeBytes = base?.sizeBytes ?: 0L,
             lastModifiedEpochMs = base?.remoteLastModified ?: (base?.lastSyncedAt ?: System.currentTimeMillis()),
             contentHash = base?.remoteHash,
+            remotePath = resolvedRemotePath.takeIf { it.isNotBlank() },
             isDeleted = true,
             tombstoneEpochMs = base?.tombstoneEpochMs ?: System.currentTimeMillis()
         )
@@ -381,7 +393,7 @@ class ThreeWayReconciler(
             localVersion = if (local != null || classification == ReconciliationClassification.DELETE_MOD_CONFLICT) localVer else null,
             remoteVersions = listOf(remoteVer),
             localFilePath = localFilePathResolved,
-            remoteFilePath = remote?.remotePath,
+            remoteFilePath = remote?.remotePath ?: resolvedRemotePath.takeIf { it.isNotBlank() },
             classification = classification,
             scope = scope,
             description = when (classification) {

@@ -855,6 +855,10 @@
     <string name="note_open_view_existing_subtitle">Bring the currently open window into focus</string>
     <string name="note_open_in_new_window_title">Open in New Window</string>
     <string name="note_open_in_new_window_subtitle">Open another instance of this note in a new window</string>
+    <string name="note_open_operation_blocked_body">\"%1$s\" is currently open in your active canvas session. Please close it in the canvas before attempting to %2$s.</string>
+    <string name="note_open_operation_move_copy">move or copy</string>
+    <string name="note_open_operation_delete">delete</string>
+    <string name="note_open_operation_rename">rename</string>
 
     <!-- ======================================================================= -->
     <!-- Cloud Backup & Sync Subsystem                                           -->

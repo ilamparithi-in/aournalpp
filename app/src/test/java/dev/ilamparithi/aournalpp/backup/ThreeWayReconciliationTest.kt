@@ -1,6 +1,7 @@
 package dev.ilamparithi.aournalpp.backup
 
 import dev.ilamparithi.aournalpp.backup.db.SyncMetadataEntity
+import dev.ilamparithi.aournalpp.backup.engine.ConfigDiffSyncEngine
 import dev.ilamparithi.aournalpp.backup.engine.LocalFileState
 import dev.ilamparithi.aournalpp.backup.engine.ThreeWayReconciler
 import dev.ilamparithi.aournalpp.backup.model.ReconciliationClassification
@@ -211,6 +212,20 @@ class ThreeWayReconciliationTest {
 
         val classification = reconciler.classify(local, base, remote)
         assertEquals(ReconciliationClassification.MOD_DELETE_CONFLICT, classification)
+
+        val plan = reconciler.reconcile(
+            serviceConfig = serviceConfig,
+            scope = "notes",
+            localFiles = mapOf("Notes/test.xopp" to local),
+            baseMetadata = mapOf("Notes/test.xopp" to base),
+            remoteFiles = emptyMap(),
+            resolveRemotePath = { "Aournalpp/$it" }
+        )
+        assertEquals(1, plan.conflicts.size)
+        val conflict = plan.conflicts.first()
+        assertEquals("Aournalpp/Notes/test.xopp", conflict.remoteFilePath)
+        assertEquals("Aournalpp/Notes/test.xopp", conflict.remoteVersions.first().remotePath)
+        assertTrue(conflict.remoteVersions.first().isDeleted)
     }
 
     @Test
@@ -250,6 +265,113 @@ class ThreeWayReconciliationTest {
         val classification = reconciler.classify(local, base, remoteNoHash)
         // Within drift tolerance window -> Unchanged
         assertEquals(ReconciliationClassification.IN_SYNC, classification)
+    }
+
+    @Test
+    fun testAoppfolder_classifiedAsConfigFile_andUsesSemanticJsonComparison() {
+        assertTrue(ConfigDiffSyncEngine.isConfigFile("Notes/Math/.aoppfolder"))
+        assertTrue(ConfigDiffSyncEngine.isConfigFile(".aoppfolder"))
+
+        val f1 = File(tempFolder.newFolder("dir1"), ".aoppfolder").apply {
+            writeText("""{"color":"#FF0000","pinned":true}""")
+        }
+        val f2 = File(tempFolder.newFolder("dir2"), ".aoppfolder").apply {
+            writeText("""{ "pinned": true, "color": "#FF0000" }""")
+        }
+        assertTrue(!ConfigDiffSyncEngine.hasContentChanges(f1, f2))
+    }
+
+    @Test
+    fun testConfigFile_modDeleteConflict_reclassifiedAsCleanLocalMod() {
+        val relPath = ".config/xournalpp/settings.xml"
+        val local = createLocal("hashLocalEdit", 15000L).copy(relativePath = relPath)
+        val base = createBase("hashA", 10000L).copy(relativePath = relPath)
+
+        val plan = reconciler.reconcile(
+            serviceConfig = serviceConfig,
+            scope = "notes",
+            localFiles = mapOf(relPath to local),
+            baseMetadata = mapOf(relPath to base),
+            remoteFiles = emptyMap(),
+            resolveRemotePath = { "Aournalpp/.devices/dev1/$it" }
+        )
+
+        assertEquals(1, plan.cleanUploads.size)
+        assertEquals(ReconciliationClassification.CLEAN_LOCAL_MOD, plan.cleanUploads.first().classification)
+        assertEquals(0, plan.conflicts.size)
+        assertEquals(0, plan.localDeletions.size)
+    }
+
+    @Test
+    fun testConfigFile_remoteDeletion_reclassifiedAsCleanLocalMod() {
+        val relPath = ".config/xournalpp/settings.xml"
+        val local = createLocal("hashA", 10000L).copy(relativePath = relPath)
+        val base = createBase("hashA", 10000L).copy(relativePath = relPath)
+
+        val plan = reconciler.reconcile(
+            serviceConfig = serviceConfig,
+            scope = "notes",
+            localFiles = mapOf(relPath to local),
+            baseMetadata = mapOf(relPath to base),
+            remoteFiles = emptyMap(),
+            resolveRemotePath = { "Aournalpp/.devices/dev1/$it" }
+        )
+
+        assertEquals(1, plan.cleanUploads.size)
+        assertEquals(ReconciliationClassification.CLEAN_LOCAL_MOD, plan.cleanUploads.first().classification)
+        assertEquals(0, plan.localDeletions.size)
+        assertEquals(0, plan.conflicts.size)
+    }
+
+    @Test
+    fun testAoppfolder_modDeleteAndRemoteDeletion_reclassifiedAsCleanLocalMod() {
+        val relPath = "Notes/Math/.aoppfolder"
+        val localMod = createLocal("hashLocalEdit", 15000L).copy(relativePath = relPath)
+        val localUnchanged = createLocal("hashA", 10000L).copy(relativePath = relPath)
+        val base = createBase("hashA", 10000L).copy(relativePath = relPath)
+
+        val planModDelete = reconciler.reconcile(
+            serviceConfig = serviceConfig,
+            scope = "notes",
+            localFiles = mapOf(relPath to localMod),
+            baseMetadata = mapOf(relPath to base),
+            remoteFiles = emptyMap(),
+            resolveRemotePath = { "Aournalpp/$it" }
+        )
+        assertEquals(1, planModDelete.cleanUploads.size)
+        assertEquals(0, planModDelete.conflicts.size)
+
+        val planRemoteDel = reconciler.reconcile(
+            serviceConfig = serviceConfig,
+            scope = "notes",
+            localFiles = mapOf(relPath to localUnchanged),
+            baseMetadata = mapOf(relPath to base),
+            remoteFiles = emptyMap(),
+            resolveRemotePath = { "Aournalpp/$it" }
+        )
+        assertEquals(1, planRemoteDel.cleanUploads.size)
+        assertEquals(0, planRemoteDel.localDeletions.size)
+    }
+
+    @Test
+    fun testConfigFile_trueConflict_stillTriggersConflict() {
+        val relPath = ".config/xournalpp/settings.xml"
+        val local = createLocal("hashLocalEdit", 15000L).copy(relativePath = relPath)
+        val base = createBase("hashA", 10000L).copy(relativePath = relPath)
+        val remote = createRemote("hashRemoteEdit", 20000L, size = 120L).copy(remotePath = "Aournalpp/.devices/dev1/$relPath")
+
+        val plan = reconciler.reconcile(
+            serviceConfig = serviceConfig,
+            scope = "notes",
+            localFiles = mapOf(relPath to local),
+            baseMetadata = mapOf(relPath to base),
+            remoteFiles = mapOf(relPath to remote),
+            resolveRemotePath = { "Aournalpp/.devices/dev1/$it" }
+        )
+
+        assertEquals(1, plan.conflicts.size)
+        assertEquals(ReconciliationClassification.TRUE_CONFLICT, plan.conflicts.first().classification)
+        assertEquals(0, plan.cleanUploads.size)
     }
 }
 

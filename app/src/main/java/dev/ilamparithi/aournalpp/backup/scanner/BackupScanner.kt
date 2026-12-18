@@ -167,6 +167,11 @@ class BackupScanner(
 
             val relFromRoot = file.relativeTo(rootDir).path.replace('\\', '/')
             val relativePath = if (prefix.isNotEmpty()) "$prefix/$relFromRoot" else relFromRoot
+            if (scope == BackupScope.CONFIG.id &&
+                !dev.ilamparithi.aournalpp.backup.engine.ConfigDiffSyncEngine.isAllowedConfigRelativePath(relativePath)
+            ) {
+                continue
+            }
             if (seenRelativePaths != null && !seenRelativePaths.add(relativePath)) {
                 continue
             }

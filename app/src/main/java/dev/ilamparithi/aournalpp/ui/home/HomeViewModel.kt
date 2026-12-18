@@ -20,6 +20,7 @@ import dev.ilamparithi.aournalpp.runtime.ActiveSessionTracker
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.runtime.ProcessSupervisor
+import dev.ilamparithi.aournalpp.ui.ActiveNoteBlockedOperation
 import dev.ilamparithi.aournalpp.utils.FileNameTemplateEngine
 import dev.ilamparithi.aournalpp.utils.ThumbnailManager
 import kotlinx.coroutines.CoroutineDispatcher
@@ -50,6 +51,11 @@ sealed interface HomeDialogState {
         val file: File,
         val match: ActiveNotesTracker.ActiveNoteMatch,
         val pendingNote: NoteDocument? = null
+    ) : HomeDialogState
+    data class ActiveNoteBlocked(
+        val file: File,
+        val match: ActiveNotesTracker.ActiveNoteMatch,
+        val operation: ActiveNoteBlockedOperation
     ) : HomeDialogState
     data class RenameNote(val note: NoteDocument) : HomeDialogState
     data class DeleteNote(val note: NoteDocument) : HomeDialogState

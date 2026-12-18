@@ -156,4 +156,98 @@ object ActiveNotesTracker {
     fun isNoteOpen(baseDir: File, file: File): Boolean {
         return findActiveNote(baseDir, file) != null
     }
+
+    /**
+     * Checks whether any note inside [folder] is currently open in the active canvas session.
+     */
+    fun findActiveNoteInFolder(context: Context, folder: File): ActiveNoteMatch? {
+        val env = LinuxEnvironment(context)
+        return findActiveNoteInFolder(env.tmpDir, folder)
+    }
+
+    /**
+     * Checks whether any note inside [folder] is currently open in the active canvas session
+     * using the specified [baseDir] (typically `env.tmpDir`).
+     */
+    fun findActiveNoteInFolder(baseDir: File, folder: File): ActiveNoteMatch? {
+        if (!ActiveSessionTracker.isSessionActive(baseDir)) {
+            return null
+        }
+
+        val folderCanonical = try { folder.canonicalPath } catch (_: Exception) { folder.absolutePath }
+        val folderPrefix = if (folderCanonical.endsWith(File.separator)) {
+            folderCanonical
+        } else {
+            "$folderCanonical${File.separator}"
+        }
+
+        fun isInsideFolder(path: String?): Boolean {
+            if (path.isNullOrBlank()) return false
+            val pCanonical = try { File(path).canonicalPath } catch (_: Exception) { path }
+            return pCanonical.equals(folderCanonical, ignoreCase = true) ||
+                pCanonical.startsWith(folderPrefix, ignoreCase = true)
+        }
+
+        val workspaceState = ActiveWorkspaceTracker.getWorkspaceState(baseDir)
+        if (workspaceState != null && workspaceState.windows.isNotEmpty()) {
+            for ((winId, winTitle, winCleanTitle, winFilePath) in workspaceState.windows) {
+                if (isInsideFolder(winFilePath)) {
+                    return ActiveNoteMatch(
+                        windowId = winId,
+                        title = winCleanTitle.ifBlank { winTitle },
+                        filePath = winFilePath
+                    )
+                }
+            }
+        }
+
+        val sessionInfo = ActiveSessionTracker.getActiveSession(baseDir)
+        if (sessionInfo != null && sessionInfo.isRunning && isInsideFolder(sessionInfo.activeNotePath)) {
+            val activePath = sessionInfo.activeNotePath!!
+            return ActiveNoteMatch(
+                windowId = null,
+                title = sessionInfo.documentTitle ?: File(activePath).nameWithoutExtension,
+                filePath = activePath
+            )
+        }
+
+        return null
+    }
+
+    /**
+     * Returns the first open note (and its [ActiveNoteMatch]) among [files] and [folders], or null.
+     */
+    fun findFirstActiveNote(
+        context: Context,
+        files: List<File>,
+        folders: List<File> = emptyList()
+    ): Pair<File, ActiveNoteMatch>? {
+        val env = LinuxEnvironment(context)
+        return findFirstActiveNote(env.tmpDir, files, folders)
+    }
+
+    /**
+     * Returns the first open note (and its [ActiveNoteMatch]) among [files] and [folders]
+     * using the specified [baseDir], or null.
+     */
+    fun findFirstActiveNote(
+        baseDir: File,
+        files: List<File>,
+        folders: List<File> = emptyList()
+    ): Pair<File, ActiveNoteMatch>? {
+        for (file in files) {
+            val match = findActiveNote(baseDir, file)
+            if (match != null) {
+                return file to match
+            }
+        }
+        for (folder in folders) {
+            val match = findActiveNoteInFolder(baseDir, folder)
+            if (match != null) {
+                val targetFile = match.filePath?.let { File(it) } ?: folder
+                return targetFile to match
+            }
+        }
+        return null
+    }
 }

@@ -358,11 +358,25 @@ fun HomeScreen(
     }
 
     val onRename: (NoteDocument) -> Unit = { note ->
-        viewModel.setDialogState(HomeDialogState.RenameNote(note))
+        val activeMatch = ActiveNotesTracker.findActiveNote(context, note.file)
+        if (activeMatch != null) {
+            viewModel.setDialogState(
+                HomeDialogState.ActiveNoteBlocked(note.file, activeMatch, ActiveNoteBlockedOperation.RENAME)
+            )
+        } else {
+            viewModel.setDialogState(HomeDialogState.RenameNote(note))
+        }
     }
 
     val onDelete: (NoteDocument) -> Unit = { note ->
-        viewModel.setDialogState(HomeDialogState.DeleteNote(note))
+        val activeMatch = ActiveNotesTracker.findActiveNote(context, note.file)
+        if (activeMatch != null) {
+            viewModel.setDialogState(
+                HomeDialogState.ActiveNoteBlocked(note.file, activeMatch, ActiveNoteBlockedOperation.DELETE)
+            )
+        } else {
+            viewModel.setDialogState(HomeDialogState.DeleteNote(note))
+        }
     }
 
     fun startNewNote() {
@@ -1027,6 +1041,19 @@ private fun HomeDialogHost(
                             localView = localView
                         )
                     }
+                }
+            )
+        }
+
+        is HomeDialogState.ActiveNoteBlocked -> {
+            ActiveNoteBlockedDialog(
+                file = dialogState.file,
+                activeMatch = dialogState.match,
+                operation = dialogState.operation,
+                onDismiss = { viewModel.dismissDialog() },
+                onViewExistingWindow = {
+                    viewModel.dismissDialog()
+                    NoteOpenManager.viewExistingWindow(context, dialogState.match.windowId)
                 }
             )
         }

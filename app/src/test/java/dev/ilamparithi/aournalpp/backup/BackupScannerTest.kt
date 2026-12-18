@@ -274,5 +274,31 @@ class BackupScannerTest {
         org.junit.Assert.assertTrue("Should contain note", scannedPaths.contains("Notes/Math/algebra.xopp"))
         org.junit.Assert.assertTrue("Should contain .aoppfolder", scannedPaths.contains("Notes/Math/.aoppfolder"))
     }
+
+    @Test
+    fun testCompleteBackup_ignoresMisplacedFilesInConfigDirectory() {
+        val notesDir = File(rootDir, "NotesHome").apply { mkdirs() }
+        val configDir = File(notesDir, ".config").apply { mkdirs() }
+        File(configDir, "app_settings.json").writeText("{}")
+        File(configDir, "random.json").writeText("{}")
+        val xoppDir = File(configDir, "xournalpp").apply { mkdirs() }
+        File(xoppDir, "settings.xml").writeText("<settings/>")
+        val nestedDir = File(xoppDir, "xournalpp").apply { mkdirs() }
+        File(nestedDir, "settings.xml").writeText("<settings/>")
+        File(nestedDir, "random.xml").writeText("<foo/>")
+
+        val mockEnv = io.mockk.mockk<dev.ilamparithi.aournalpp.runtime.LinuxEnvironment>()
+        io.mockk.every { mockEnv.getNotesDirectory() } returns notesDir
+        io.mockk.every { mockEnv.xournalConfigDir } returns xoppDir
+
+        val scanner = BackupScanner(env = mockEnv, exclusionFilter = ExclusionFilterConfig.DEFAULT)
+        val scannedPaths = scanner.scanCompleteBackup().map { it.relativePath }
+
+        org.junit.Assert.assertTrue(scannedPaths.contains(".config/app_settings.json"))
+        org.junit.Assert.assertTrue(scannedPaths.contains(".config/xournalpp/settings.xml"))
+        org.junit.Assert.assertFalse(scannedPaths.contains(".config/random.json"))
+        org.junit.Assert.assertFalse(scannedPaths.contains(".config/xournalpp/xournalpp/settings.xml"))
+        org.junit.Assert.assertFalse(scannedPaths.contains(".config/xournalpp/xournalpp/random.xml"))
+    }
 }
 

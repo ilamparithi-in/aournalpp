@@ -17,7 +17,8 @@ object ConfigDiffSyncEngine {
         "app_settings.json",
         "settings.xml",
         "settings.ini",
-        "sync_mappings.json"
+        "sync_mappings.json",
+        ".aoppfolder"
     )
 
     /** Set of common text-based file extensions. */
@@ -58,16 +59,55 @@ object ConfigDiffSyncEngine {
         "org"
     )
 
+    /** Known root-level files allowed directly inside `.config/`. */
+    private val ALLOWED_CONFIG_ROOT_FILES = setOf(
+        "app_settings.json",
+        "x11_prefs.json",
+        "sync_mappings.json",
+        "palette.gpl"
+    )
+
+    private val ALLOWED_XOURNALPP_EXTENSIONS = setOf("xml", "ini", "gpl", "lua")
+
+    /**
+     * Validates that a `.config/...` relative path conforms to the structured `.config` layout.
+     * Prevents arbitrary or misplaced files inside `.config/` from being synced or treated as config.
+     */
+    fun isAllowedConfigRelativePath(pathOrName: String): Boolean {
+        val clean = pathOrName.replace('\\', '/').trim('/')
+        val configRel = when {
+            clean.startsWith(".config/") -> clean.removePrefix(".config/")
+            clean.contains("/.config/") -> clean.substringAfter("/.config/")
+            else -> return false
+        }
+        if (configRel.isEmpty() || configRel.contains("..")) return false
+
+        if (!configRel.contains('/')) {
+            return configRel.lowercase() in ALLOWED_CONFIG_ROOT_FILES
+        }
+
+        val parts = configRel.split('/')
+        return when (parts[0]) {
+            "xournalpp" -> when (parts.size) {
+                2 -> File(parts[1]).extension.lowercase() in ALLOWED_XOURNALPP_EXTENSIONS
+                3 -> parts[1] == "palettes" && File(parts[2]).extension.lowercase() == "gpl" ||
+                        parts[1] == "plugins" && File(parts[2]).extension.lowercase() == "lua"
+                4 -> parts[1] == "plugins" && File(parts[3]).extension.lowercase() == "lua"
+                else -> false
+            }
+            "openbox" -> parts.size == 2 && File(parts[1]).extension.lowercase() == "xml"
+            "gtk-3.0" -> parts.size == 2 && parts[1] in setOf("settings.ini", "bookmarks")
+            else -> false
+        }
+    }
+
     /**
      * Identifies whether the given file path or file name corresponds to an application configuration file.
      */
     fun isConfigFile(pathOrName: String): Boolean {
         val clean = pathOrName.replace('\\', '/')
         val fileName = File(clean).name.lowercase()
-        return fileName in KNOWN_CONFIG_FILENAMES ||
-                clean.startsWith(".config/") ||
-                clean.contains("/.config/") ||
-                clean == ".config"
+        return fileName in KNOWN_CONFIG_FILENAMES || isAllowedConfigRelativePath(clean)
     }
 
     /**
@@ -94,7 +134,7 @@ object ConfigDiffSyncEngine {
             return false
         }
         val ext = f1.extension.lowercase()
-        if (ext == "json") {
+        if (ext == "json" || f1.name.equals(".aoppfolder", ignoreCase = true)) {
             return try {
                 !areJsonFilesEqual(f1, f2)
             } catch (_: Exception) {

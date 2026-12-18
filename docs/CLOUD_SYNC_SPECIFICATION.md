@@ -78,7 +78,16 @@ Remote Storage Root (<RemoteRoot>/)
 * **Configuration Domain (`BackupScope.CONFIG`)**:
   * Stored under `<RemoteRoot>/.devices/<deviceId>/.config/` with accompanying `device_info.json`.
   * **Device Isolation**: Guarantees desktop settings (e.g., Linux X11 paths) or other tablets do not overwrite device-specific screen calibration, safe insets, or styling.
+  * **Structured Allowlist**: `.config/` is a strictly structured directory; arbitrary or misplaced files inside `.config/` are **not** accepted as sync items (neither scanned locally nor discovered remotely). Only known structured paths are synced:
+    - `.config/app_settings.json`, `.config/x11_prefs.json`, `.config/sync_mappings.json`, `.config/palette.gpl`
+    - `.config/xournalpp/` direct config files (`*.xml`, `*.ini`, `*.gpl`, `*.lua`), `palettes/*.gpl`, and `plugins/<name>/*.lua`
+    - `.config/openbox/*.xml` and `.config/gtk-3.0/{settings.ini,bookmarks}`
   * **Legacy Migration**: On first sync, legacy root-level `.config/` directories are automatically detected and migrated into the `.devices/<deviceId>/` structure.
+  * **Folder Metadata (`.aoppfolder`)**: `.aoppfolder` files are classified as configuration files (participating in semantic JSON diffing and config reconciliation rules), **while remaining in their respective folder paths** (e.g., `<RemoteRoot>/Notes/<Folder>/.aoppfolder` or `<CustomMapping>/.aoppfolder`) rather than being placed under `.config/`.
+  * **Local-Authoritative Config Rule (Remote Deletion Guard)**: Because config files represent active local state (device preferences or folder metadata), deleting the local copy when the remote copy disappears is unintuitive and destructive. Accordingly, for any file classified as a config file:
+    - **State 10 (`MOD_DELETE_CONFLICT` — modified locally, missing remotely)**: Automatically reclassified as `CLEAN_LOCAL_MOD` (re-upload local config to remote and update $S_B$) without raising an interactive conflict prompt.
+    - **State 05 (`REMOTE_DELETION` — unchanged locally, missing remotely)**: Automatically reclassified as `CLEAN_LOCAL_MOD` (re-upload local config to remote) rather than applying `LocalDeletionPolicy`.
+    - **State 08 (`TRUE_CONFLICT`) & State 12 (`INITIAL_COLLISION`)**: When a remote copy *exists* and differs semantically, semantic diff suppression and interactive conflict resolution continue to apply as normal.
 
 ### 3.2 Custom Folder Mappings
 * Maps arbitrary local directories (e.g. `~/Notes/Research` or external SAF folders) to specific remote paths (e.g. `/Nextcloud/Shared/Research`).
@@ -197,12 +206,12 @@ flowchart TD
 | **02** | **Modified** ($S_L \neq S_B$) | **Unchanged** ($S_R = S_B$) | `CLEAN_LOCAL_MOD` | **Upload**: Push local changes to cloud. Update $S_B$. |
 | **03** | **Unchanged** ($S_L = S_B$) | **Modified** ($S_R \neq S_B$) | `CLEAN_REMOTE_MOD` | **Download (Clean Ingress)**: Auto-pull remote changes to local. Update $S_B$. |
 | **04** | **Deleted** ($S_L = \emptyset, S_B \neq \emptyset$) | **Unchanged** ($S_R = S_B$) | `LOCAL_DELETION` | **Evaluate Remote Deletion Policy**: Delete on cloud or quarantine to `.trash/`. Update/purge $S_B$. |
-| **05** | **Unchanged** ($S_L = S_B$) | **Deleted** ($S_R = \emptyset, S_B \neq \emptyset$) | `REMOTE_DELETION` | **Evaluate Local Deletion Policy**: Delete local file or quarantine to local `.trash/`. Update/purge $S_B$. |
+| **05** | **Unchanged** ($S_L = S_B$) | **Deleted** ($S_R = \emptyset, S_B \neq \emptyset$) | `REMOTE_DELETION` | **Evaluate Local Deletion Policy**: Delete local file or quarantine to local `.trash/`. Update/purge $S_B$. *(Exception: config files—including `.aoppfolder`—re-upload via `CLEAN_LOCAL_MOD` per Section 3.1.)* |
 | **06** | **New File** ($S_L \neq \emptyset, S_B = \emptyset$) | **Does Not Exist** ($S_R = \emptyset$) | `NEW_LOCAL_FILE` | **Upload**: Create new file on cloud. Insert $S_B$. |
 | **07** | **Does Not Exist** ($S_L = \emptyset$) | **New File** ($S_R \neq \emptyset, S_B = \emptyset$) | `NEW_REMOTE_FILE` | **Download (New Ingress)**: Auto-pull new cloud file. Insert $S_B$. |
 | **08** | **Modified** ($S_L \neq S_B$) | **Modified** ($S_R \neq S_B$) | `TRUE_CONFLICT` | **Evaluate Hash / Semantic Diff**: If $S_L = S_R$ (identical hash) or semantic diff yields 0 changes (for config/text files), update $S_B$ (convergent edit, 0 bytes transferred). Else trigger **Interactive Conflict Resolution Prompt** (hold file, notify user, and display resolution dialog/screen). |
 | **09** | **Deleted** ($S_L = \emptyset$) | **Modified** ($S_R \neq S_B$) | `DELETE_MOD_CONFLICT` | **Conflict**: Remote edited while deleted locally. Hold for user or resurrect remote edit alongside. |
-| **10** | **Modified** ($S_L \neq S_B$) | **Deleted** ($S_R = \emptyset$) | `MOD_DELETE_CONFLICT` | **Conflict**: Local edited while deleted remotely. Hold for user or preserve local file as primary. |
+| **10** | **Modified** ($S_L \neq S_B$) | **Deleted** ($S_R = \emptyset$) | `MOD_DELETE_CONFLICT` | **Conflict**: Local edited while deleted remotely. Hold for user or preserve local file as primary. *(Exception: config files—including `.aoppfolder`—auto-reupload via `CLEAN_LOCAL_MOD` per Section 3.1.)* |
 | **11** | **Deleted** ($S_L = \emptyset$) | **Deleted** ($S_R = \emptyset$) | `DUAL_DELETION` | **Purge Tombstone**: Clean up $S_B$ entity completely. |
 | **12** | **New File** ($S_L \neq \emptyset, S_B = \emptyset$) | **New File** ($S_R \neq \emptyset, S_B = \emptyset$) | `INITIAL_COLLISION` | **First-Time Sync Collision**: If $S_L = S_R$ (identical hash), link and insert $S_B$ (aligned, 0 bytes). If $S_L \neq S_R$, trigger **Interactive Conflict Resolution Prompt** (pre-existing files differ at same path). |
 

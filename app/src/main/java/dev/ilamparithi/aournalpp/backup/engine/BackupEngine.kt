@@ -672,30 +672,70 @@ class BackupEngine(
             when (val action = res.action) {
                 is ConflictResolutionAction.ChoosePrimary -> {
                     val primary = action.chosenVersion
-                    if (primary.source is FileVersionSource.REMOTE && primary.remotePath != null) {
-                        val item = TransferItem(
-                            id = "conflict_${res.conflictGroupId}_${primary.fileName}",
-                            serviceId = primary.source.serviceId,
-                            serviceName = primary.source.serviceName,
-                            localFilePath = targetLocalFile.absolutePath,
-                            remotePath = primary.remotePath,
-                            fileName = primary.fileName,
-                            direction = TransferDirection.DOWNLOAD,
-                            totalBytes = primary.sizeBytes,
-                            scope = scope,
-                            relativePath = res.relativePath
-                        )
-                        FileTransferQueueManager.enqueue(item)
-                        items.add(item)
+                    val deviceId = DeviceIdentity.getDeviceId(context)
+                    if (primary.source is FileVersionSource.REMOTE) {
+                        if (primary.isDeleted) {
+                            if (targetLocalFile.exists()) {
+                                val item = TransferItem(
+                                    id = "conflict_${res.conflictGroupId}_delete_local",
+                                    serviceId = primary.source.serviceId,
+                                    serviceName = primary.source.serviceName,
+                                    localFilePath = targetLocalFile.absolutePath,
+                                    remotePath = primary.remotePath ?: "",
+                                    fileName = primary.fileName,
+                                    direction = TransferDirection.DELETE_LOCAL,
+                                    totalBytes = 0L,
+                                    scope = scope,
+                                    relativePath = res.relativePath
+                                )
+                                FileTransferQueueManager.enqueue(item)
+                                items.add(item)
+                            }
+                        } else if (primary.remotePath != null) {
+                            val item = TransferItem(
+                                id = "conflict_${res.conflictGroupId}_${primary.fileName}",
+                                serviceId = primary.source.serviceId,
+                                serviceName = primary.source.serviceName,
+                                localFilePath = targetLocalFile.absolutePath,
+                                remotePath = primary.remotePath,
+                                fileName = primary.fileName,
+                                direction = TransferDirection.DOWNLOAD,
+                                totalBytes = primary.sizeBytes,
+                                scope = scope,
+                                relativePath = res.relativePath
+                            )
+                            FileTransferQueueManager.enqueue(item)
+                            items.add(item)
+                        }
                     } else if (primary.source is FileVersionSource.LOCAL) {
                         for (rv in group?.remoteVersions ?: emptyList()) {
-                            if (rv.source is FileVersionSource.REMOTE && rv.remotePath != null) {
+                            val rvSource = rv.source as? FileVersionSource.REMOTE ?: continue
+                            val service = vault.getService(rvSource.serviceId) ?: continue
+                            val remotePath = resolveConflictRemotePath(rv, rvSource, service, res.relativePath, deviceId)
+                            if (primary.isDeleted) {
+                                if (!rv.isDeleted) {
+                                    val item = TransferItem(
+                                        id = "conflict_${res.conflictGroupId}_${rv.fileName}_delete_remote",
+                                        serviceId = rvSource.serviceId,
+                                        serviceName = rvSource.serviceName,
+                                        localFilePath = targetLocalFile.absolutePath,
+                                        remotePath = remotePath,
+                                        fileName = rv.fileName,
+                                        direction = TransferDirection.DELETE_REMOTE,
+                                        totalBytes = 0L,
+                                        scope = scope,
+                                        relativePath = res.relativePath
+                                    )
+                                    FileTransferQueueManager.enqueue(item)
+                                    items.add(item)
+                                }
+                            } else {
                                 val item = TransferItem(
                                     id = "conflict_${res.conflictGroupId}_${rv.fileName}_upload",
-                                    serviceId = rv.source.serviceId,
-                                    serviceName = rv.source.serviceName,
+                                    serviceId = rvSource.serviceId,
+                                    serviceName = rvSource.serviceName,
                                     localFilePath = targetLocalFile.absolutePath,
-                                    remotePath = rv.remotePath,
+                                    remotePath = remotePath,
                                     fileName = targetLocalFile.name,
                                     direction = TransferDirection.UPLOAD,
                                     totalBytes = if (targetLocalFile.exists()) targetLocalFile.length() else primary.sizeBytes,
@@ -717,7 +757,7 @@ class BackupEngine(
                         group?.remoteVersions ?: emptyList()
                     }
                     for (rv in versions) {
-                        if (rv.source is FileVersionSource.REMOTE && rv.remotePath != null) {
+                        if (rv.source is FileVersionSource.REMOTE && !rv.isDeleted && rv.remotePath != null) {
                             val baseName = targetLocalFile.nameWithoutExtension
                             val ext = targetLocalFile.extension
                             val suffix = rv.source.sanitizedFileSuffix
@@ -807,9 +847,51 @@ class BackupEngine(
                 when (val action = res.action) {
                     is ConflictResolutionAction.ChoosePrimary -> {
                         val primary = action.chosenVersion
+                        val deviceId = DeviceIdentity.getDeviceId(context)
                         if (primary.source is FileVersionSource.REMOTE) {
                             val service = vault.getService(primary.source.serviceId)
-                            if (service != null && primary.remotePath != null) {
+                            if (primary.isDeleted) {
+                                var anyDeleteFailed = false
+                                if (targetLocalFile.exists() && !targetLocalFile.delete()) {
+                                    anyDeleteFailed = true
+                                    errors.add("Failed to delete local file for ${res.relativePath}")
+                                }
+                                if (!anyDeleteFailed) {
+                                    if (service != null) {
+                                        syncDao.delete(service.id, scope, res.relativePath)
+                                    }
+                                    for (otherRv in group?.remoteVersions.orEmpty()) {
+                                        val otherSource = otherRv.source as? FileVersionSource.REMOTE ?: continue
+                                        if (otherSource.serviceId == primary.source.serviceId) continue
+                                        val otherService = vault.getService(otherSource.serviceId) ?: continue
+                                        val otherScope =
+                                            if (otherSource.mappingId != null) "custom_${otherSource.mappingId}" else scope
+                                        if (!otherRv.isDeleted) {
+                                            val otherRemotePath = resolveConflictRemotePath(
+                                                otherRv, otherSource, otherService, res.relativePath, deviceId
+                                            )
+                                            val otherProvider = getStorageProvider(otherService)
+                                            try {
+                                                val del = otherProvider.deleteFile(otherRemotePath)
+                                                if (del.isSuccess) {
+                                                    syncDao.delete(otherService.id, otherScope, res.relativePath)
+                                                } else {
+                                                    anyDeleteFailed = true
+                                                    errors.add("Delete ${res.relativePath} on ${otherService.name}: ${del.exceptionOrNull()?.message ?: "Delete failed"}")
+                                                }
+                                            } finally {
+                                                otherProvider.disconnect()
+                                            }
+                                        } else {
+                                            syncDao.delete(otherService.id, otherScope, res.relativePath)
+                                        }
+                                    }
+                                }
+                                if (!anyDeleteFailed) {
+                                    updated++
+                                    conflictManager.removeConflict(res.conflictGroupId)
+                                }
+                            } else if (service != null && primary.remotePath != null) {
                                 val provider = getStorageProvider(service)
                                 val transferId = "conflict_${res.conflictGroupId}_${primary.fileName}"
                                 FileTransferQueueManager.markStarted(transferId)
@@ -897,26 +979,65 @@ class BackupEngine(
                                 }
                             }
                         } else {
-                            // Local version is primary -> upload to all conflicting remote services
-                            if (!targetLocalFile.exists()) {
-                                errors.add("Local file for ${res.relativePath} not found at ${targetLocalFile.absolutePath}")
-                                continue
-                            }
-                            val localSha = BackupScanner.calculateSha256(targetLocalFile)
-                            val localLastModified = targetLocalFile.lastModified()
-                            val localSize = targetLocalFile.length()
-                            val mtimeSeconds = (localLastModified / 1000L).coerceAtLeast(0L)
-                            val expectedRemoteMtime = mtimeSeconds * 1000L
+                            // Local version is primary -> align all conflicting remote services
+                            if (primary.isDeleted) {
+                                var anyDeleteFailed = false
+                                val remoteVersions = group?.remoteVersions ?: emptyList()
+                                for (rv in remoteVersions) {
+                                    val rvSource = rv.source as? FileVersionSource.REMOTE ?: continue
+                                    val service = vault.getService(rvSource.serviceId) ?: continue
+                                    val rvScope = if (rvSource.mappingId != null) "custom_${rvSource.mappingId}" else scope
+                                    if (!rv.isDeleted) {
+                                        val remotePath = resolveConflictRemotePath(
+                                            rv, rvSource, service, res.relativePath, deviceId
+                                        )
+                                        val provider = getStorageProvider(service)
+                                        val transferId = "conflict_${res.conflictGroupId}_${rv.fileName}_delete_remote"
+                                        FileTransferQueueManager.markStarted(transferId)
+                                        try {
+                                            val del = provider.deleteFile(remotePath)
+                                            if (del.isSuccess) {
+                                                FileTransferQueueManager.markCompleted(transferId)
+                                                syncDao.delete(service.id, rvScope, res.relativePath)
+                                            } else {
+                                                anyDeleteFailed = true
+                                                val err = del.exceptionOrNull()?.message ?: "Delete failed"
+                                                FileTransferQueueManager.markFailed(transferId, err)
+                                                errors.add("Delete ${res.relativePath} on ${service.name}: $err")
+                                            }
+                                        } finally {
+                                            provider.disconnect()
+                                        }
+                                    } else {
+                                        syncDao.delete(service.id, rvScope, res.relativePath)
+                                    }
+                                }
+                                if (!anyDeleteFailed) {
+                                    updated++
+                                    conflictManager.removeConflict(res.conflictGroupId)
+                                }
+                            } else {
+                                if (!targetLocalFile.exists()) {
+                                    errors.add("Local file for ${res.relativePath} not found at ${targetLocalFile.absolutePath}")
+                                    continue
+                                }
+                                val localSha = BackupScanner.calculateSha256(targetLocalFile)
+                                val localLastModified = targetLocalFile.lastModified()
+                                val localSize = targetLocalFile.length()
+                                val mtimeSeconds = (localLastModified / 1000L).coerceAtLeast(0L)
+                                val expectedRemoteMtime = mtimeSeconds * 1000L
 
-                            var anyUploadFailed = false
-                            val remoteVersions = group?.remoteVersions ?: emptyList()
-                            for (rv in remoteVersions) {
-                                val rvSource = rv.source as? FileVersionSource.REMOTE ?: continue
-                                val remotePath = rv.remotePath ?: continue
-                                val service = vault.getService(rvSource.serviceId) ?: continue
-                                val provider = getStorageProvider(service)
-                                val transferId = "conflict_${res.conflictGroupId}_${rv.fileName}_upload"
-                                FileTransferQueueManager.markStarted(transferId)
+                                var anyUploadFailed = false
+                                val remoteVersions = group?.remoteVersions ?: emptyList()
+                                for (rv in remoteVersions) {
+                                    val rvSource = rv.source as? FileVersionSource.REMOTE ?: continue
+                                    val service = vault.getService(rvSource.serviceId) ?: continue
+                                    val remotePath = resolveConflictRemotePath(
+                                        rv, rvSource, service, res.relativePath, deviceId
+                                    )
+                                    val provider = getStorageProvider(service)
+                                    val transferId = "conflict_${res.conflictGroupId}_${rv.fileName}_upload"
+                                    FileTransferQueueManager.markStarted(transferId)
                                 try {
                                     val ul = provider.uploadFile(targetLocalFile, remotePath) { transferred, total ->
                                         FileTransferQueueManager.updateProgress(transferId, transferred, total)
@@ -959,6 +1080,7 @@ class BackupEngine(
                                 conflictManager.removeConflict(res.conflictGroupId)
                             }
                         }
+                        }
                     }
 
                     is ConflictResolutionAction.KeepAlongside,
@@ -969,7 +1091,7 @@ class BackupEngine(
                             group?.remoteVersions ?: emptyList()
                         }
                         for (rv in versions) {
-                            if (rv.source is FileVersionSource.REMOTE && rv.remotePath != null) {
+                            if (rv.source is FileVersionSource.REMOTE && !rv.isDeleted && rv.remotePath != null) {
                                 val service = vault.getService(rv.source.serviceId) ?: continue
                                 val provider = getStorageProvider(service)
                                 val transferId = "conflict_${res.conflictGroupId}_${rv.fileName}_alongside"
@@ -1387,7 +1509,9 @@ class BackupEngine(
                     } else {
                         ".config/" + File(cleanPath).name
                     }
-                    remoteMap[relPath] = meta
+                    if (ConfigDiffSyncEngine.isAllowedConfigRelativePath(relPath)) {
+                        remoteMap[relPath] = meta
+                    }
                 }
             }
         }
@@ -1445,6 +1569,20 @@ class BackupEngine(
             }
         }
         return resolveLocalDestination(env, item.relativePath)
+    }
+
+    private fun resolveConflictRemotePath(
+        rv: FileVersionItem,
+        rvSource: FileVersionSource.REMOTE,
+        service: ServiceConfig,
+        relativePath: String,
+        deviceId: String
+    ): String {
+        rv.remotePath?.takeIf { it.isNotBlank() }?.let { return it }
+        if (rvSource.mappingId != null && !rvSource.mappingRemotePath.isNullOrBlank()) {
+            return "${rvSource.mappingRemotePath.trimEnd('/')}/${relativePath.trimStart('/')}"
+        }
+        return resolveRemotePathForRel(getCompleteBackupRemoteRoot(service), deviceId, relativePath)
     }
 
     private fun resolveRemotePathForRel(remoteRoot: String, deviceId: String, relativePath: String): String {
