@@ -223,7 +223,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        BackupScheduler.updateSchedules(this)
+        val appContext = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            BackupScheduler.updateSchedules(appContext)
+        }
 
         pendingIntentToProcess = intent
 

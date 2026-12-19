@@ -1098,15 +1098,13 @@ fun CanvasScreen(
                             Configuration.ORIENTATION_PORTRAIT
                         }
 
-                        // Dynamically reconfigure Openbox and adapt open dialogs (windowed vs fullscreen) on viewport/orientation changes
-                        LaunchedEffect(canvasWidthPx, canvasHeightPx, uiScaleFloat, activeSnapMode, toolbarEnabled, openWindows, activePromptTitle, activeWindowId) {
+                        // 1. Re-generate rc.xml and reconfigure Openbox only when viewport/mode/toolbar changes
+                        LaunchedEffect(canvasWidthPx, canvasHeightPx, activeSnapMode, toolbarEnabled) {
                             val vpW = canvasWidthPx.toInt()
                             val vpH = canvasHeightPx.toInt()
                             if (vpW > 0 && vpH > 0 && activity.isSupervisorInitialized()) {
                                 val currentSupervisor = activity.supervisor
                                 val isSnapActive = (activeSnapMode != SnapLayoutMode.SINGLE)
-
-                                // 1. Re-generate rc.xml and reconfigure Openbox for new viewport dimensions
                                 withContext(Dispatchers.IO) {
                                     currentSupervisor.updateOpenboxSnapMode(
                                         snapLayoutActive = isSnapActive,
@@ -1115,9 +1113,16 @@ fun CanvasScreen(
                                         viewportHeight = vpH
                                     )
                                 }
+                            }
+                        }
 
-                                // 2. Dynamically flip open dialogs (e.g. Preferences) between windowed and fullscreen
-                                if (!isSnapActive) {
+                        // 2. Dynamically flip open dialogs (e.g. Preferences) between windowed and fullscreen
+                        LaunchedEffect(canvasWidthPx, canvasHeightPx, uiScaleFloat, activeSnapMode, openWindows, activePromptTitle, activeWindowId) {
+                            val vpW = canvasWidthPx.toInt()
+                            val vpH = canvasHeightPx.toInt()
+                            if (vpW > 0 && vpH > 0 && activity.isSupervisorInitialized() && activeSnapMode == SnapLayoutMode.SINGLE) {
+                                val currentSupervisor = activity.supervisor
+                                withContext(Dispatchers.IO) {
                                     // In single-window mode, all main document windows MUST ALWAYS be borderless fullscreen
                                     openWindows.forEach { doc ->
                                         currentSupervisor.setWindowMaximized(doc.id, true)

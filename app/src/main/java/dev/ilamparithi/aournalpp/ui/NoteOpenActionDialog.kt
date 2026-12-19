@@ -33,8 +33,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,11 +81,16 @@ fun NoteOpenActionDialog(
     val context = LocalContext.current
     var dontAskAgain by remember { mutableStateOf(false) }
 
-    val formattedSize = remember(file.length()) {
-        FormatUtils.formatFileSize(file.length())
+    val fileStats by produceState(initialValue = Pair(0L, 0L), key1 = file.path) {
+        value = withContext(Dispatchers.IO) {
+            Pair(file.length(), file.lastModified())
+        }
     }
-    val formattedDate = remember(file.lastModified()) {
-        FormatUtils.formatDateTimeMedium(file.lastModified())
+    val formattedSize = remember(fileStats.first) {
+        if (fileStats.first > 0L) FormatUtils.formatFileSize(fileStats.first) else ""
+    }
+    val formattedDate = remember(fileStats.second) {
+        if (fileStats.second > 0L) FormatUtils.formatDateTimeMedium(fileStats.second) else ""
     }
     val fileExt = remember(file.name) {
         file.extension.uppercase().ifEmpty { "NOTE" }

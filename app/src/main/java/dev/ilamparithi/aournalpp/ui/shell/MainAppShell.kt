@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -58,8 +59,9 @@ import dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition
 import dev.ilamparithi.aournalpp.ui.cloud.CloudScreen
 import dev.ilamparithi.aournalpp.ui.cloud.CloudSubpage
 import dev.ilamparithi.aournalpp.ui.workspace.ActiveWorkspacePortalScreen
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Responsive application shell providing adaptive layout:
@@ -75,6 +77,7 @@ fun MainResponsiveAppShell(
     onMassDeletionHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val shellScope = rememberCoroutineScope()
     val reduceAnimations = LocalMotionPreferences.current.reduceAnimations
 
     var selectedTab by rememberSaveable { mutableIntStateOf(AppTab.HOME.id) }
@@ -124,11 +127,18 @@ fun MainResponsiveAppShell(
     }
 
     val onTabSelect: (Int) -> Unit = { tabId ->
-        if (selectedTab == AppTab.SETTINGS.id && tabId != AppTab.SETTINGS.id &&
-            dev.ilamparithi.aournalpp.data.CanvasRestartNoticeManager.hasPendingNotice(context)
-        ) {
-            pendingTargetTab = tabId
-            showRestartNoticeDialog = true
+        if (selectedTab == AppTab.SETTINGS.id && tabId != AppTab.SETTINGS.id) {
+            shellScope.launch {
+                val hasNotice = withContext(Dispatchers.IO) {
+                    dev.ilamparithi.aournalpp.data.CanvasRestartNoticeManager.hasPendingNotice(context)
+                }
+                if (hasNotice) {
+                    pendingTargetTab = tabId
+                    showRestartNoticeDialog = true
+                } else {
+                    executeTabSwitch(tabId)
+                }
+            }
         } else {
             executeTabSwitch(tabId)
         }
@@ -137,18 +147,31 @@ fun MainResponsiveAppShell(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                if (selectedTab != AppTab.SETTINGS.id && dev.ilamparithi.aournalpp.data.CanvasRestartNoticeManager.hasPendingNotice(context)) {
-                    showRestartNoticeDialog = true
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && selectedTab != AppTab.SETTINGS.id) {
+                shellScope.launch {
+                    val hasNotice = withContext(Dispatchers.IO) {
+                        dev.ilamparithi.aournalpp.data.CanvasRestartNoticeManager.hasPendingNotice(context)
+                    }
+                    if (hasNotice) {
+                        showRestartNoticeDialog = true
+                    }
                 }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        if (selectedTab != AppTab.SETTINGS.id && dev.ilamparithi.aournalpp.data.CanvasRestartNoticeManager.hasPendingNotice(context)) {
-            showRestartNoticeDialog = true
-        }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (selectedTab != AppTab.SETTINGS.id) {
+            val hasNotice = withContext(Dispatchers.IO) {
+                dev.ilamparithi.aournalpp.data.CanvasRestartNoticeManager.hasPendingNotice(context)
+            }
+            if (hasNotice) {
+                showRestartNoticeDialog = true
+            }
         }
     }
 
@@ -181,17 +204,11 @@ fun MainResponsiveAppShell(
 
     var isClosingSession by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isClosingSession) {
-        if (isClosingSession) {
+    LaunchedEffect(isClosingSession, isCanvasSessionActive, isSessionRunning) {
+        if (isClosingSession && isCanvasSessionActive != null && !isSessionRunning) {
+            isClosingSession = false
             val activity = context as? Activity
-            while (isClosingSession) {
-                if (!ActiveSessionTracker.isSessionActive(context)) {
-                    isClosingSession = false
-                    activity?.finishAffinity() ?: activity?.finish()
-                    break
-                }
-                delay(50.milliseconds)
-            }
+            activity?.finishAffinity() ?: activity?.finish()
         }
     }
 

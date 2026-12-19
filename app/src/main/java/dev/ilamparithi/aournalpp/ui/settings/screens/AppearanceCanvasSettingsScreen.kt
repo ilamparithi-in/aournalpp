@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -380,18 +381,25 @@ fun AppearanceCanvasSettingsScreen(
                         items = wallpaperButtons,
                         selectedItem = wallpaperModePref,
                         onItemSelected = { value ->
-                            if (value == WallpaperHelper.MODE_CUSTOM && !WallpaperHelper.getCustomWallpaperFile(context).exists()) {
-                                wallpaperPickerLauncher.launch("image/*")
-                            } else {
-                                wallpaperModePref = value
-                                WallpaperHelper.setWallpaperMode(context, value)
-                                saveStringPref(WallpaperHelper.PREF_KEY_WALLPAPER_MODE, value)
-                                val label = when (value) {
-                                    WallpaperHelper.MODE_CUSTOM -> context.getString(R.string.pref_wallpaper_custom_label)
-                                    WallpaperHelper.MODE_THEME -> context.getString(R.string.pref_wallpaper_theme_label)
-                                    else -> context.getString(R.string.pref_wallpaper_system_label)
+                            scope.launch {
+                                val customExists = if (value == WallpaperHelper.MODE_CUSTOM) {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        WallpaperHelper.getCustomWallpaperFile(context).exists()
+                                    }
+                                } else {
+                                    true
                                 }
-                                scope.launch {
+                                if (value == WallpaperHelper.MODE_CUSTOM && !customExists) {
+                                    wallpaperPickerLauncher.launch("image/*")
+                                } else {
+                                    wallpaperModePref = value
+                                    WallpaperHelper.setWallpaperMode(context, value)
+                                    saveStringPref(WallpaperHelper.PREF_KEY_WALLPAPER_MODE, value)
+                                    val label = when (value) {
+                                        WallpaperHelper.MODE_CUSTOM -> context.getString(R.string.pref_wallpaper_custom_label)
+                                        WallpaperHelper.MODE_THEME -> context.getString(R.string.pref_wallpaper_theme_label)
+                                        else -> context.getString(R.string.pref_wallpaper_system_label)
+                                    }
                                     snackbarHostState.showSnackbar(context.getString(R.string.msg_wallpaper_set, label))
                                 }
                             }
@@ -400,7 +408,11 @@ fun AppearanceCanvasSettingsScreen(
                     )
 
                     if (wallpaperModePref == WallpaperHelper.MODE_CUSTOM) {
-                        val customFile = remember(customWallpaperVersion) { WallpaperHelper.getCustomWallpaperFile(context) }
+                        val customFileExists by produceState(initialValue = false, customWallpaperVersion) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                WallpaperHelper.getCustomWallpaperFile(context).exists()
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -414,11 +426,11 @@ fun AppearanceCanvasSettingsScreen(
                                 Icon(imageVector = Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = stringResource(if (customFile.exists()) R.string.pref_wallpaper_change_image else R.string.pref_wallpaper_select_image),
+                                    text = stringResource(if (customFileExists) R.string.pref_wallpaper_change_image else R.string.pref_wallpaper_select_image),
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
-                            if (customFile.exists()) {
+                            if (customFileExists) {
                                 TextButton(
                                     onClick = {
                                         WallpaperHelper.clearCustomWallpaper(context)

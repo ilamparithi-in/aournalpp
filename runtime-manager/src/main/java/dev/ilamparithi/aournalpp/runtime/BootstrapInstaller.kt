@@ -525,12 +525,16 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
                                 } else if (totalCompressedBytes > 0) {
                                     (compressedBytesRead.toFloat() / totalCompressedBytes) * 100f
                                 } else 0f
-                                
-                                onProgress(InstallProgress(
-                                    currentFile = entry.name,
-                                    extractedBytes = extractedBytes,
-                                    percentage = finalPct.coerceIn(0f, 100f)
-                                ))
+
+                                val nowEnd = SystemClock.uptimeMillis()
+                                if (nowEnd - lastProgressEmit >= 50 || finalPct >= 100f) {
+                                    onProgress(InstallProgress(
+                                        currentFile = entry.name,
+                                        extractedBytes = extractedBytes,
+                                        percentage = finalPct.coerceIn(0f, 100f)
+                                    ))
+                                    lastProgressEmit = nowEnd
+                                }
                                 
                                 entry = tarIn.nextEntry
                             }

@@ -13,6 +13,9 @@ import dev.ilamparithi.aournalpp.runtime.ProcessSupervisor
 import dev.ilamparithi.aournalpp.utils.NoteOpenAction
 import dev.ilamparithi.aournalpp.utils.NoteOpenManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -73,11 +76,23 @@ class MainActivityEmergencyManager(
     }
 
     fun onResume() {
-        checkEmergencySave()
-        if (isRecoveredSessionRunning) {
-            if (!ActiveSessionTracker.isSessionActive(context)) {
-                isRecoveredSessionRunning = false
-                replayDeferredNoteOpen()
+        scope.launch(Dispatchers.IO) {
+            val env = LinuxEnvironment(context)
+            val file = env.checkAndQuarantineEmergencySave()
+            val validFile = if (file != null && file.exists() && file.length() > 0) file else null
+            val sessionActive = if (isRecoveredSessionRunning) ActiveSessionTracker.isSessionActive(context) else true
+            withContext(Dispatchers.Main) {
+                if (validFile != null) {
+                    quarantinedEmergencySave.value = validFile
+                } else {
+                    quarantinedEmergencySave.value = null
+                    showEmergencyRecoveryDialog.value = false
+                    showEmergencySaveNameDialog.value = false
+                }
+                if (isRecoveredSessionRunning && !sessionActive) {
+                    isRecoveredSessionRunning = false
+                    replayDeferredNoteOpen()
+                }
             }
         }
     }

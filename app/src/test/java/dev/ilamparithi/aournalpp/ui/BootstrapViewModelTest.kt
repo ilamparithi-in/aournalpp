@@ -72,7 +72,7 @@ class BootstrapViewModelTest {
         every { installer.isUpgradeAvailable() } returns false
         every { installer.needsBootstrap() } returns false
 
-        val viewModel = BootstrapViewModel(app, env, installer)
+        val viewModel = BootstrapViewModel(app, env, installer, testDispatcher)
         advanceUntilIdle()
 
         assertEquals(BootstrapState.Ready, viewModel.uiState.value)
@@ -85,7 +85,7 @@ class BootstrapViewModelTest {
         every { installer.hasValidInstallation() } returns false
         every { installer.needsBootstrap() } returns false
 
-        val viewModel = BootstrapViewModel(app, env, installer)
+        val viewModel = BootstrapViewModel(app, env, installer, testDispatcher)
         advanceUntilIdle()
 
         assertFalse(viewModel.isOnboardingCompleted.value)
@@ -105,7 +105,7 @@ class BootstrapViewModelTest {
         every { installer.getCurrentAppVersionCode() } returns 11L
         every { installer.computeDiff() } returns null
 
-        val viewModel = BootstrapViewModel(app, env, installer)
+        val viewModel = BootstrapViewModel(app, env, installer, testDispatcher)
         testDispatcher.scheduler.advanceTimeBy(1000)
 
         viewModel.cancelUpdateCountdown()
@@ -129,7 +129,7 @@ class BootstrapViewModelTest {
             missingBytes = 400L * 1024 * 1024
         )
 
-        val viewModel = BootstrapViewModel(app, env, installer)
+        val viewModel = BootstrapViewModel(app, env, installer, testDispatcher)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value

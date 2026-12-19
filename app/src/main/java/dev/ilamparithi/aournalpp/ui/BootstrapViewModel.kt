@@ -7,8 +7,11 @@ import androidx.lifecycle.viewModelScope
 import dev.ilamparithi.aournalpp.runtime.BootstrapInstaller
 import dev.ilamparithi.aournalpp.runtime.InstallProgress
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,7 +44,8 @@ sealed interface BootstrapState {
 class BootstrapViewModel @JvmOverloads constructor(
     application: Application,
     private val env: LinuxEnvironment = LinuxEnvironment(application),
-    private val installer: BootstrapInstaller = BootstrapInstaller(application, env)
+    private val installer: BootstrapInstaller = BootstrapInstaller(application, env),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : AndroidViewModel(application) {
 
     companion object {
@@ -49,13 +53,7 @@ class BootstrapViewModel @JvmOverloads constructor(
         private const val UPDATE_TIMEOUT_SECONDS = 10
     }
 
-    private val _uiState = MutableStateFlow<BootstrapState>(
-        if (env.isOnboardingCompleted() && installer.hasValidInstallation() && !installer.isUpgradeAvailable()) {
-            BootstrapState.Ready
-        } else {
-            BootstrapState.Checking
-        }
-    )
+    private val _uiState = MutableStateFlow<BootstrapState>(BootstrapState.Checking)
     val uiState: StateFlow<BootstrapState> = _uiState.asStateFlow()
     val state: StateFlow<BootstrapState> get() = uiState
 
@@ -121,16 +119,23 @@ class BootstrapViewModel @JvmOverloads constructor(
             _uiState.value = BootstrapState.Checking
             Log.i(TAG, "Checking bootstrap status (rootDir: ${env.rootDir.absolutePath})...")
 
-            val needsUpgrade = installer.needsBootstrap()
-            val isUpgrade = installer.isUpgradeAvailable()
-            val onboardingDone = env.isOnboardingCompleted()
+            val (needsUpgrade, isUpgrade, onboardingDone, currentVer, installedVer) = withContext(ioDispatcher) {
+                Tuple5(
+                    installer.needsBootstrap(),
+                    installer.isUpgradeAvailable(),
+                    env.isOnboardingCompleted(),
+                    installer.getCurrentAppVersionCode(),
+                    installer.getInstalledVersion() ?: 0L
+                )
+            }
+            _isOnboardingCompleted.value = onboardingDone
 
-            Log.i(TAG, "needsBootstrap: $needsUpgrade, isUpgradeAvailable: $isUpgrade, onboardingDone: $onboardingDone (currentAppVersion: ${installer.getCurrentAppVersionCode()})")
+            Log.i(TAG, "needsBootstrap: $needsUpgrade, isUpgradeAvailable: $isUpgrade, onboardingDone: $onboardingDone (currentAppVersion: $currentVer)")
 
             if (!onboardingDone) {
                 // First install: extract in background while user views onboarding unless storage threshold is triggered
                 if (needsUpgrade) {
-                    val storageCheck = installer.checkStorageThresholds()
+                    val storageCheck = withContext(ioDispatcher) { installer.checkStorageThresholds() }
                     if (storageCheck.isInsufficient || storageCheck.isLowStorageWarning) {
                         Log.w(TAG, "Storage threshold warning during onboarding: insufficient=${storageCheck.isInsufficient}, lowStorage=${storageCheck.isLowStorageWarning}")
                         _uiState.value = BootstrapState.StorageWarning(
@@ -147,12 +152,10 @@ class BootstrapViewModel @JvmOverloads constructor(
                 }
             } else if (isUpgrade) {
                 // Existing install update: show prompt with 10s countdown
-                val installedVer = installer.getInstalledVersion() ?: 0L
-                val currentVer = installer.getCurrentAppVersionCode()
                 startUpdateCountdown(installedVer, currentVer)
             } else if (needsUpgrade) {
                 // Incomplete install: check storage thresholds before extracting
-                val storageCheck = installer.checkStorageThresholds()
+                val storageCheck = withContext(ioDispatcher) { installer.checkStorageThresholds() }
                 if (storageCheck.isInsufficient || storageCheck.isLowStorageWarning) {
                     Log.w(TAG, "Storage threshold warning: insufficient=${storageCheck.isInsufficient}, lowStorage=${storageCheck.isLowStorageWarning}")
                     _uiState.value = BootstrapState.StorageWarning(
@@ -171,10 +174,12 @@ class BootstrapViewModel @JvmOverloads constructor(
         }
     }
 
+    private data class Tuple5<A, B, C, D, E>(val first: A, val second: B, val third: C, val fourth: D, val fifth: E)
+
     private fun startUpdateCountdown(installedVersion: Long, newVersion: Long) {
-        val diff = installer.computeDiff()
         updateCountdownJob?.cancel()
         updateCountdownJob = viewModelScope.launch {
+            val diff = withContext(ioDispatcher) { installer.computeDiff() }
             if (diff != null && !diff.hasSufficientSpace) {
                 _uiState.value = BootstrapState.UpdatePrompt(installedVersion, newVersion, 0, diff)
                 return@launch
@@ -194,7 +199,7 @@ class BootstrapViewModel @JvmOverloads constructor(
             return
         }
         installJob = viewModelScope.launch {
-            val diff = installer.computeDiff()
+            val diff = withContext(ioDispatcher) { installer.computeDiff() }
             if (diff != null && !diff.hasSufficientSpace) {
                 val reqMb = diff.requiredSpaceBytes / (1024 * 1024)
                 val availMb = diff.availableSpaceBytes / (1024 * 1024)
@@ -229,36 +234,39 @@ class BootstrapViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun verifyAndSetReady() {
-        val xournalBin = env.resolveExecutable("xournalpp")
-        val openboxBin = env.resolveExecutable("openbox")
+    private suspend fun verifyAndSetReady() {
+        val state = withContext(ioDispatcher) {
+            val xournalBin = env.resolveExecutable("xournalpp")
+            val openboxBin = env.resolveExecutable("openbox")
 
-        val xournalExists = xournalBin.exists()
-        val xournalExec = xournalBin.canExecute()
-        val openboxExists = openboxBin.exists()
-        val openboxExec = openboxBin.canExecute()
+            val xournalExists = xournalBin.exists()
+            val xournalExec = xournalBin.canExecute()
+            val openboxExists = openboxBin.exists()
+            val openboxExec = openboxBin.canExecute()
 
-        Log.i(TAG, "Verification check:")
-        Log.i(TAG, " - usrDir: ${env.usrDir.absolutePath} (exists=${env.usrDir.exists()})")
-        Log.i(TAG, " - binDir: ${env.binDir.absolutePath} (exists=${env.binDir.exists()})")
-        Log.i(TAG, " - nativeLibDir: ${env.nativeLibDir.absolutePath} (exists=${env.nativeLibDir.exists()})")
-        Log.i(TAG, " - xournalpp: ${xournalBin.absolutePath} (exists=$xournalExists, canExecute=$xournalExec, size=${if (xournalExists) xournalBin.length() else 0})")
-        Log.i(TAG, " - openbox: ${openboxBin.absolutePath} (exists=$openboxExists, canExecute=$openboxExec)")
+            Log.i(TAG, "Verification check:")
+            Log.i(TAG, " - usrDir: ${env.usrDir.absolutePath} (exists=${env.usrDir.exists()})")
+            Log.i(TAG, " - binDir: ${env.binDir.absolutePath} (exists=${env.binDir.exists()})")
+            Log.i(TAG, " - nativeLibDir: ${env.nativeLibDir.absolutePath} (exists=${env.nativeLibDir.exists()})")
+            Log.i(TAG, " - xournalpp: ${xournalBin.absolutePath} (exists=$xournalExists, canExecute=$xournalExec, size=${if (xournalExists) xournalBin.length() else 0})")
+            Log.i(TAG, " - openbox: ${openboxBin.absolutePath} (exists=$openboxExists, canExecute=$openboxExec)")
 
-        if (xournalExists && xournalExec) {
-            Log.i(TAG, "Bootstrap verified successfully. Transitioning to Ready.")
-            _uiState.value = BootstrapState.Ready
-        } else {
-            val binFiles = env.binDir.list()?.take(15)?.joinToString() ?: "none"
-            val diagnostic = StringBuilder()
-                .append("Executable verification failed.\n")
-                .append("xournalpp path: ${xournalBin.absolutePath}\n")
-                .append("exists: $xournalExists, canExecute: $xournalExec\n")
-                .append("bin directory contents: $binFiles")
-                .toString()
+            if (xournalExists && xournalExec) {
+                Log.i(TAG, "Bootstrap verified successfully. Transitioning to Ready.")
+                BootstrapState.Ready
+            } else {
+                val binFiles = env.binDir.list()?.take(15)?.joinToString() ?: "none"
+                val diagnostic = StringBuilder()
+                    .append("Executable verification failed.\n")
+                    .append("xournalpp path: ${xournalBin.absolutePath}\n")
+                    .append("exists: $xournalExists, canExecute: $xournalExec\n")
+                    .append("bin directory contents: $binFiles")
+                    .toString()
 
-            Log.e(TAG, diagnostic)
-            _uiState.value = BootstrapState.Error(IllegalStateException(diagnostic))
+                Log.e(TAG, diagnostic)
+                BootstrapState.Error(IllegalStateException(diagnostic))
+            }
         }
+        _uiState.value = state
     }
 }

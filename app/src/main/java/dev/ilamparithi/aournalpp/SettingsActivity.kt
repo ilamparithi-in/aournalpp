@@ -9,6 +9,7 @@ import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 import dev.ilamparithi.aournalpp.runtime.NotesHomeConfigManager
 import dev.ilamparithi.aournalpp.ui.settings.SettingsNavigationHost
 import dev.ilamparithi.aournalpp.ui.theme.AournalppTheme
+import kotlinx.coroutines.launch
 
 class SettingsActivity : ComponentActivity() {
 
@@ -27,7 +28,10 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        val env = LinuxEnvironment(this)
-        NotesHomeConfigManager.sync(this, env)
+        val appContext = applicationContext
+        AournalppApplication.applicationScope.launch {
+            val env = LinuxEnvironment(appContext)
+            NotesHomeConfigManager.sync(appContext, env)
+        }
     }
 }
