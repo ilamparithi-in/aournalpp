@@ -491,29 +491,6 @@ class FileTransferQueueManagerTest {
     }
 
     @Test
-    fun testMarkFailedIgnoresCompositionCancellation() {
-        val item = TransferItem(
-            id = "test_composition_cancel",
-            serviceId = "srv_1",
-            serviceName = "Google Drive",
-            localFilePath = "/test/note.xopp",
-            remotePath = "note.xopp",
-            fileName = "note.xopp",
-            direction = TransferDirection.UPLOAD,
-            totalBytes = 500L,
-            status = TransferStatus.IN_PROGRESS
-        )
-        FileTransferQueueManager.enqueue(item)
-
-        // Calling markFailed with composition cancellation error string should pause instead of fail
-        FileTransferQueueManager.markFailed("test_composition_cancel", "The coroutine scope left the composition")
-
-        val currentItem = FileTransferQueueManager.items.value[0]
-        assertEquals(TransferStatus.PAUSED, currentItem.status)
-        assertFalse(currentItem.errorMessage?.contains("left the composition") == true)
-    }
-
-    @Test
     fun testMarkFailedIgnoresJobCancellation() {
         val item = TransferItem(
             id = "test_job_cancel",

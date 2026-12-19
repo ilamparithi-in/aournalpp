@@ -66,6 +66,12 @@ class FakeNoteIndexDao : NoteIndexDao {
             .map { PathTimestampTuple(it.path, it.lastModifiedMs) }
     }
 
+    override suspend fun getSubtreeTimestamps(folderPath: String, folderPathPrefix: String): List<PathTimestampTuple> {
+        return storage.values
+            .filter { it.folderPath == folderPath || it.folderPath.startsWith(folderPathPrefix) }
+            .map { PathTimestampTuple(it.path, it.lastModifiedMs) }
+    }
+
     override suspend fun getCount(): Int {
         return storage.size
     }

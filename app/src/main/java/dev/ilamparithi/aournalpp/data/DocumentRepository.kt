@@ -47,6 +47,7 @@ class DocumentRepository internal constructor(
         private val cache = DocumentCache()
         private val repoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
+        @android.annotation.SuppressLint("StaticFieldLeak") // Always stores applicationContext
         @Volatile
         private var INSTANCE: DocumentRepository? = null
 
@@ -687,15 +688,11 @@ class DocumentRepository internal constructor(
                 }
             }
 
-        // Upsert only new or modified notes to Room SQLite index
+        // Upsert only new or modified notes to Room SQLite index (single subtree query)
         if (discoveredEntities.isNotEmpty()) {
             try {
-                val existingByPath = mutableMapOf<String, Long>()
-                for (dirPath in discoveredEntities.mapTo(HashSet()) { it.folderPath }) {
-                    for (tuple in noteIndexDao.getFolderTimestamps(dirPath)) {
-                        existingByPath[tuple.path] = tuple.lastModifiedMs
-                    }
-                }
+                val existingByPath = noteIndexDao.getSubtreeTimestamps(folderPath, folderPathPrefix)
+                    .associate { it.path to it.lastModifiedMs }
                 val changedEntities = discoveredEntities.filter {
                     existingByPath[it.path] != it.lastModifiedMs
                 }

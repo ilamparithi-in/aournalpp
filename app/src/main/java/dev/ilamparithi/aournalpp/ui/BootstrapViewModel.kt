@@ -57,7 +57,7 @@ class BootstrapViewModel @JvmOverloads constructor(
     val uiState: StateFlow<BootstrapState> = _uiState.asStateFlow()
     val state: StateFlow<BootstrapState> get() = uiState
 
-    private val _isOnboardingCompleted = MutableStateFlow(env.isOnboardingCompleted())
+    private val _isOnboardingCompleted = MutableStateFlow(false)
     val isOnboardingCompleted: StateFlow<Boolean> = _isOnboardingCompleted.asStateFlow()
 
     private var updateCountdownJob: Job? = null
@@ -120,12 +120,12 @@ class BootstrapViewModel @JvmOverloads constructor(
             Log.i(TAG, "Checking bootstrap status (rootDir: ${env.rootDir.absolutePath})...")
 
             val (needsUpgrade, isUpgrade, onboardingDone, currentVer, installedVer) = withContext(ioDispatcher) {
-                Tuple5(
-                    installer.needsBootstrap(),
-                    installer.isUpgradeAvailable(),
-                    env.isOnboardingCompleted(),
-                    installer.getCurrentAppVersionCode(),
-                    installer.getInstalledVersion() ?: 0L
+                BootstrapCheckSnapshot(
+                    needsUpgrade = installer.needsBootstrap(),
+                    isUpgrade = installer.isUpgradeAvailable(),
+                    onboardingDone = env.isOnboardingCompleted(),
+                    currentVer = installer.getCurrentAppVersionCode(),
+                    installedVer = installer.getInstalledVersion() ?: 0L
                 )
             }
             _isOnboardingCompleted.value = onboardingDone
@@ -174,7 +174,13 @@ class BootstrapViewModel @JvmOverloads constructor(
         }
     }
 
-    private data class Tuple5<A, B, C, D, E>(val first: A, val second: B, val third: C, val fourth: D, val fifth: E)
+    private data class BootstrapCheckSnapshot(
+        val needsUpgrade: Boolean,
+        val isUpgrade: Boolean,
+        val onboardingDone: Boolean,
+        val currentVer: Long,
+        val installedVer: Long
+    )
 
     private fun startUpdateCountdown(installedVersion: Long, newVersion: Long) {
         updateCountdownJob?.cancel()

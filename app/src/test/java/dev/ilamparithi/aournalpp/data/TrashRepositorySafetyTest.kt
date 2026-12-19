@@ -140,4 +140,20 @@ class TrashRepositorySafetyTest {
         assertEquals(trashedMath.canonicalPath, repo.findTrashedNoteForRestore(mathDoc)?.file?.canonicalPath)
         assertEquals(trashedPhysics.canonicalPath, repo.findTrashedNoteForRestore(physicsDoc)?.file?.canonicalPath)
     }
+
+    @Test
+    fun `resolveDisplayName preserves names on collision suffixes and digit-prefixed filenames`() {
+        assertEquals(
+            "note.xopp",
+            TrashRepository.resolveDisplayName("1766150000000_1_note.xopp", "/notes/Math/note.xopp")
+        )
+        assertEquals(
+            "2026_notes.xopp",
+            TrashRepository.resolveDisplayName("1766150000000_2026_notes.xopp", null)
+        )
+        assertEquals(
+            "plain.xopp",
+            TrashRepository.resolveDisplayName("1766150000000_plain.xopp", null)
+        )
+    }
 }

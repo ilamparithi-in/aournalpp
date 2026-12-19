@@ -68,6 +68,22 @@ class TrashRepository(
             return resolveSafeChild(canonicalNotes, fallbackName)
         }
 
+        private val TIMESTAMP_PREFIX_REGEX = Regex("^\\d{10,}_")
+
+        /**
+         * Resolves the original display filename for a trashed entry, preferring the manifest's
+         * `originalPath` (preserves names on collision suffixes like `<ts>_1_note.xopp`).
+         */
+        internal fun resolveDisplayName(trashEntryName: String, originalPath: String?): String {
+            if (!originalPath.isNullOrBlank()) {
+                val manifestName = File(originalPath).name
+                if (manifestName.isNotBlank()) return manifestName
+            }
+            return trashEntryName.replaceFirst(TIMESTAMP_PREFIX_REGEX, "").ifBlank {
+                trashEntryName.substringAfter("_")
+            }
+        }
+
         /**
          * Allocates a unique trash entry name inside [trashDir] so batch moves with matching
          * basenames never overwrite one another.
@@ -281,7 +297,7 @@ class TrashRepository(
                 val destFile = resolveSafeRestoreDestination(
                     notesDirectoryProvider(),
                     originalPath,
-                    name.substringAfter("_")
+                    resolveDisplayName(name, originalPath)
                 )
                 val mtimeToRestore = savedMtime ?: trashFile.lastModified()
                 destFile.parentFile?.mkdirs()
@@ -311,7 +327,7 @@ class TrashRepository(
             val destDir = resolveSafeRestoreDestination(
                 notesDirectoryProvider(),
                 originalPath,
-                trashFolderName.substringAfter("_")
+                resolveDisplayName(trashFolderName, originalPath)
             )
             val mtimeToRestore = savedMtime ?: targetTrashFolder.lastModified()
 
@@ -333,11 +349,13 @@ class TrashRepository(
     suspend fun scanTrash(): List<NoteDocument> = withContext(Dispatchers.IO) {
         val trashDir = getTrashDirectory()
         val allFiles = trashDir.listFiles() ?: return@withContext emptyList()
+        val manifest = readManifest(File(trashDir, TRASH_MANIFEST_FILE))
         allFiles.filter { it.isFile && isOpenableFile(it) }
             .map { file ->
+                val (originalPath, _) = extractManifestEntry(manifest, file.name)
                 NoteDocument(
                     file = file,
-                    title = file.name.substringAfter("_"),
+                    title = resolveDisplayName(file.name, originalPath),
                     path = file.absolutePath,
                     lastModifiedMs = file.lastModified(),
                     sizeBytes = file.length(),

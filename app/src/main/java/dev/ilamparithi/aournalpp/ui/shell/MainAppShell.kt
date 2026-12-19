@@ -203,9 +203,15 @@ fun MainResponsiveAppShell(
     }
 
     var isClosingSession by rememberSaveable { mutableStateOf(false) }
+    var sawSessionRunning by remember(isClosingSession) { mutableStateOf(isSessionRunning) }
 
     LaunchedEffect(isClosingSession, isCanvasSessionActive, isSessionRunning) {
-        if (isClosingSession && isCanvasSessionActive != null && !isSessionRunning) {
+        if (isSessionRunning) {
+            sawSessionRunning = true
+        }
+        val sessionEnded = (isCanvasSessionActive != null && !isSessionRunning) ||
+            (sawSessionRunning && !isSessionRunning)
+        if (isClosingSession && sessionEnded) {
             isClosingSession = false
             val activity = context as? Activity
             activity?.finishAffinity() ?: activity?.finish()

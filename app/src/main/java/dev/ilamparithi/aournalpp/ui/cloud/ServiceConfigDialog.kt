@@ -179,9 +179,16 @@ fun ServiceConfigDialog(
             allowParallelConnections = allowParallelConnections,
             isCompleteBackupEnabled = isCompleteBackupEnabled,
             isEnabled = isEnabled,
+            hostKeyFingerprint = initialService?.hostKeyFingerprint ?: "",
             lastSyncedAtEpochMs = initialService?.lastSyncedAtEpochMs ?: 0L,
             lastSyncStatus = initialService?.lastSyncStatus,
-            customMappings = initialService?.customMappings ?: emptyList()
+            customMappings = initialService?.customMappings ?: emptyList(),
+            remoteDeletionPolicy = initialService?.remoteDeletionPolicy
+                ?: dev.ilamparithi.aournalpp.backup.model.RemoteDeletionPolicy.MOVE_TO_REMOTE_TRASH,
+            localDeletionPolicy = initialService?.localDeletionPolicy
+                ?: dev.ilamparithi.aournalpp.backup.model.LocalDeletionPolicy.MOVE_TO_LOCAL_TRASH,
+            maxDeletionCount = initialService?.maxDeletionCount ?: 5,
+            maxDeletionPercentage = initialService?.maxDeletionPercentage ?: 25
         )
     }
 
@@ -970,52 +977,54 @@ fun ServiceConfigDialog(
                         Spacer(modifier = Modifier.height(8.dp))
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.cloud_trust_self_signed_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = stringResource(R.string.cloud_trust_self_signed_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (!isCleartextHttpUrl) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.cloud_trust_self_signed_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = stringResource(R.string.cloud_trust_self_signed_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = trustSelfSignedCerts,
+                                onCheckedChange = { trustSelfSignedCerts = it }
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = trustSelfSignedCerts,
-                            onCheckedChange = { trustSelfSignedCerts = it }
-                        )
-                    }
-                    if (trustSelfSignedCerts) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                        if (trustSelfSignedCerts) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.ErrorOutline,
-                                    contentDescription = stringResource(R.string.cloud_trust_self_signed_title),
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.cloud_trust_self_signed_warning),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ErrorOutline,
+                                        contentDescription = stringResource(R.string.cloud_trust_self_signed_title),
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.cloud_trust_self_signed_warning),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
                             }
                         }
                     }

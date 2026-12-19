@@ -48,6 +48,12 @@ interface NoteIndexDao {
     @Query("SELECT path, lastModifiedMs FROM indexed_notes WHERE folderPath = :folderPath")
     suspend fun getFolderTimestamps(folderPath: String): List<PathTimestampTuple>
 
+    @Query("""
+        SELECT path, lastModifiedMs FROM indexed_notes
+        WHERE folderPath = :folderPath OR folderPath LIKE :folderPathPrefix || '%'
+    """)
+    suspend fun getSubtreeTimestamps(folderPath: String, folderPathPrefix: String): List<PathTimestampTuple>
+
     @Query("SELECT COUNT(*) FROM indexed_notes")
     suspend fun getCount(): Int
 

@@ -668,28 +668,6 @@ int execve(const char *pathname, char *const argv[], char *const envp[]) {
 /* 6. XML Creator Tag Interception (AOURNALPP_CREATOR_TAG)                   */
 /* ========================================================================= */
 
-typedef int (*real_xmlTextWriterWriteAttribute_t)(void *, const unsigned char *, const unsigned char *);
-static real_xmlTextWriterWriteAttribute_t real_xmlTextWriterWriteAttribute = NULL;
-
-__attribute__((visibility("default")))
-int xmlTextWriterWriteAttribute(void *writer, const unsigned char *name, const unsigned char *content) {
-    if (!real_xmlTextWriterWriteAttribute) {
-        real_xmlTextWriterWriteAttribute = (real_xmlTextWriterWriteAttribute_t)dlsym(RTLD_NEXT, "xmlTextWriterWriteAttribute");
-    }
-
-    if (name && strcmp((const char *)name, "creator") == 0) {
-        const char *tag = getenv("AOURNALPP_CREATOR_TAG");
-        if (tag && *tag && real_xmlTextWriterWriteAttribute) {
-            return real_xmlTextWriterWriteAttribute(writer, name, (const unsigned char *)tag);
-        }
-    }
-
-    if (real_xmlTextWriterWriteAttribute) {
-        return real_xmlTextWriterWriteAttribute(writer, name, content);
-    }
-    return -1;
-}
-
 typedef int (*real_gzwrite_t)(void *, const void *, unsigned int);
 static real_gzwrite_t real_gzwrite = NULL;
 static __thread int saw_creator_attr = 0;

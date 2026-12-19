@@ -86,34 +86,6 @@ object ActiveSessionTracker {
         } catch (_: Throwable) {}
     }
 
-    private fun escapeJson(str: String): String {
-        return str.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
-    }
-
-    private fun unescapeJson(str: String): String {
-        return str.replace("\\n", "\n").replace("\\r", "\r").replace("\\\"", "\"").replace("\\\\", "\\")
-    }
-
-    private fun extractString(json: String, key: String): String? {
-        val regex = Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"")
-        return regex.find(json)?.groupValues?.get(1)?.let { unescapeJson(it) }?.takeIf { it.isNotEmpty() }
-    }
-
-    private fun extractInt(json: String, key: String, default: Int): Int {
-        val regex = Regex("\"$key\"\\s*:\\s*([0-9-]+)")
-        return regex.find(json)?.groupValues?.get(1)?.toIntOrNull() ?: default
-    }
-
-    private fun extractLong(json: String, key: String, default: Long): Long {
-        val regex = Regex("\"$key\"\\s*:\\s*([0-9-]+)")
-        return regex.find(json)?.groupValues?.get(1)?.toLongOrNull() ?: default
-    }
-
-    private fun extractBoolean(json: String, key: String, default: Boolean): Boolean {
-        val regex = Regex("\"$key\"\\s*:\\s*(true|false)")
-        return regex.find(json)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: default
-    }
-
     private val sessionEventTrigger = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     fun notifySessionChanged() {
@@ -128,21 +100,19 @@ object ActiveSessionTracker {
         try {
             val file = getSessionFile(baseDir)
             if (!baseDir.exists()) baseDir.mkdirs()
-            val serialized = buildString {
-                append("{\n")
-                append("  \"isRunning\": ${info.isRunning},\n")
-                append("  \"pid\": ${info.pid},\n")
-                append("  \"activeNotePath\": \"${info.activeNotePath?.let { escapeJson(it) } ?: ""}\",\n")
-                append("  \"documentTitle\": \"${info.documentTitle?.let { escapeJson(it) } ?: ""}\",\n")
-                append("  \"openWindowCount\": ${info.openWindowCount},\n")
-                append("  \"lastTimestamp\": ${info.lastTimestamp},\n")
-                append("  \"baseUiScale\": \"${info.baseUiScale?.let { escapeJson(it) } ?: ""}\",\n")
-                append("  \"baseLocale\": \"${info.baseLocale?.let { escapeJson(it) } ?: ""}\",\n")
-                append("  \"baseGtkTheme\": \"${info.baseGtkTheme?.let { escapeJson(it) } ?: ""}\",\n")
-                append("  \"baseNotesDir\": \"${info.baseNotesDir?.let { escapeJson(it) } ?: ""}\"\n")
-                append("}")
+            val obj = JSONObject().apply {
+                put("isRunning", info.isRunning)
+                put("pid", info.pid)
+                put("activeNotePath", info.activeNotePath ?: "")
+                put("documentTitle", info.documentTitle ?: "")
+                put("openWindowCount", info.openWindowCount)
+                put("lastTimestamp", info.lastTimestamp)
+                put("baseUiScale", info.baseUiScale ?: "")
+                put("baseLocale", info.baseLocale ?: "")
+                put("baseGtkTheme", info.baseGtkTheme ?: "")
+                put("baseNotesDir", info.baseNotesDir ?: "")
             }
-            file.writeText(serialized)
+            file.writeText(obj.toString(2))
             logDebug("Active session recorded: pid=${info.pid}, title=${info.documentTitle}, windows=${info.openWindowCount}")
             notifySessionChanged()
         } catch (e: Exception) {
@@ -219,16 +189,17 @@ object ActiveSessionTracker {
             val text = file.readText().trim()
             if (text.isEmpty()) return null
 
-            val isRunning = extractBoolean(text, "isRunning", false)
-            val pid = extractInt(text, "pid", -1)
-            val notePath = extractString(text, "activeNotePath")
-            val title = extractString(text, "documentTitle")
-            val windowCount = extractInt(text, "openWindowCount", 1)
-            val timestamp = extractLong(text, "lastTimestamp", System.currentTimeMillis())
-            val baseUiScale = extractString(text, "baseUiScale")
-            val baseLocale = extractString(text, "baseLocale")
-            val baseGtkTheme = extractString(text, "baseGtkTheme")
-            val baseNotesDir = extractString(text, "baseNotesDir")
+            val obj = JSONObject(text)
+            val isRunning = obj.optBoolean("isRunning", false)
+            val pid = obj.optInt("pid", -1)
+            val notePath = obj.optString("activeNotePath", "").takeIf { it.isNotEmpty() }
+            val title = obj.optString("documentTitle", "").takeIf { it.isNotEmpty() }
+            val windowCount = obj.optInt("openWindowCount", 1)
+            val timestamp = obj.optLong("lastTimestamp", System.currentTimeMillis())
+            val baseUiScale = obj.optString("baseUiScale", "").takeIf { it.isNotEmpty() }
+            val baseLocale = obj.optString("baseLocale", "").takeIf { it.isNotEmpty() }
+            val baseGtkTheme = obj.optString("baseGtkTheme", "").takeIf { it.isNotEmpty() }
+            val baseNotesDir = obj.optString("baseNotesDir", "").takeIf { it.isNotEmpty() }
 
             if (isRunning && pid > 0 && windowCount > 0) {
                 if (isPidAlive(pid)) {

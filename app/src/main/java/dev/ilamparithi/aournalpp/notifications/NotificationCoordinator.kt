@@ -36,6 +36,7 @@ class NotificationCoordinator(
     companion object {
         private const val MIN_PROGRESS_UPDATE_INTERVAL_MS = 450L
 
+        @android.annotation.SuppressLint("StaticFieldLeak") // Always stores applicationContext
         @Volatile
         private var INSTANCE: NotificationCoordinator? = null
 
