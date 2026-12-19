@@ -227,15 +227,16 @@ object LinuxLocaleManager {
     }
 
     /**
-     * Computes the effective POSIX environment variables for process execution:
-     * Returns Triple(LANG, LANGUAGE, LC_ALL).
+     * Pure helper that computes POSIX environment variables (LANG, LANGUAGE, LC_ALL)
+     * for a saved locale tag without touching Android Context.
      */
-    fun getEffectiveLocaleEnv(context: Context): Triple<String, String, String> {
-        val savedTag = getSavedLocale(context)
+    fun resolveLocaleEnvForTag(
+        savedTag: String,
+        systemLocale: Locale = Locale.getDefault()
+    ): Triple<String, String, String> {
         return if (savedTag == SYSTEM_DEFAULT_TAG) {
-            val loc = Locale.getDefault()
-            val lang = loc.language.ifBlank { "en" }
-            val country = loc.country.ifBlank { lang.uppercase() }
+            val lang = systemLocale.language.ifBlank { "en" }
+            val country = systemLocale.country.ifBlank { lang.uppercase() }
             val langPosix = "${lang}_${country}.UTF-8"
             val languageVar = "${lang}_${country}:${lang}:en_US:en"
             Triple(langPosix, languageVar, langPosix)
@@ -247,6 +248,13 @@ object LinuxLocaleManager {
             Triple(normalizedTag, languageVar, normalizedTag)
         }
     }
+
+    /**
+     * Computes the effective POSIX environment variables for process execution:
+     * Returns Triple(LANG, LANGUAGE, LC_ALL).
+     */
+    fun getEffectiveLocaleEnv(context: Context): Triple<String, String, String> =
+        resolveLocaleEnvForTag(getSavedLocale(context))
 
     private fun parseLocaleFromCode(code: String): Locale {
         return try {

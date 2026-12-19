@@ -209,11 +209,11 @@ def provision_xournalpp_translations(staging_usr: str, cache_dir: str):
                                     koffsets = [(l1, o1 + keystart) for l1, o1, _, _ in offsets]
                                     voffsets = [(l2, o2 + valuestart) for _, _, l2, o2 in offsets]
                                     with open(mo_path, "wb") as f:
-                                        f.write(struct.pack("Iiiiiii", 0x950412de, 0, len(keys), 7 * 4, 7 * 4 + 8 * len(keys), 0, 0))
+                                        f.write(struct.pack("<IIIIIII", 0x950412de, 0, len(keys), 7 * 4, 7 * 4 + 8 * len(keys), 0, 0))
                                         for l, o in koffsets:
-                                            f.write(struct.pack("ii", l, o))
+                                            f.write(struct.pack("<II", l, o))
                                         for l, o in voffsets:
-                                            f.write(struct.pack("ii", l, o))
+                                            f.write(struct.pack("<II", l, o))
                                         f.write(ids)
                                         f.write(strs)
                                 except Exception:
@@ -421,8 +421,7 @@ def download_deb_secure(mirror_bases: List[str], rel_filename: str, expected_sha
             else:
                 print(f"[!] Cached deb checksum mismatch for {pkg_name}, redownloading...")
         else:
-            print(f" -> [Cache Hit] {pkg_name} ({version})")
-            return deb_bytes
+            print(f"[!] Missing expected SHA-256 for cached {pkg_name}; refusing unverified cache reuse and redownloading...")
 
     deb_bytes = None
     last_err = None
@@ -796,7 +795,6 @@ def main():
     <dir prefix="xdg">fonts</dir>
     <dir prefix="default">share/fonts</dir>
     <cachedir prefix="xdg">fontconfig</cachedir>
-    <cachedir>/data/local/tmp</cachedir>
 </fontconfig>
 """)
 

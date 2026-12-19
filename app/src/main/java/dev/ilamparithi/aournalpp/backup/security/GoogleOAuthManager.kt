@@ -137,37 +137,38 @@ object GoogleOAuthManager {
                 .post(formBuilder.build())
                 .build()
 
-            val response = httpClient.newCall(request).execute()
-            val body = response.body?.string() ?: error("Empty token response from Google")
+            httpClient.newCall(request).execute().use { response ->
+                val body = response.body?.string() ?: error("Empty token response from Google")
 
-            if (!response.isSuccessful) {
-                error("Token exchange failed (${response.code}): $body")
+                if (!response.isSuccessful) {
+                    error("Token exchange failed (${response.code}): $body")
+                }
+
+                val json = JSONObject(body)
+                val accessToken = json.getString("access_token")
+                val refreshToken = json.optString("refresh_token").ifEmpty { null }
+                val expiresIn = json.optLong("expires_in", 3600L)
+                val tokenType = json.optString("token_type", "Bearer")
+                val scope = json.optString("scope").ifEmpty { null }
+
+                // Fetch user info email
+                val email = fetchUserEmail(accessToken)
+
+                pendingCodeVerifier = null
+                pendingClientId = null
+                pendingClientSecret = null
+
+                val tokenResponse = OAuthTokenResponse(
+                    accessToken = accessToken,
+                    refreshToken = refreshToken,
+                    expiresInSeconds = expiresIn,
+                    tokenType = tokenType,
+                    scope = scope,
+                    userEmail = email
+                )
+                _authResponseFlow.value = tokenResponse
+                tokenResponse
             }
-
-            val json = JSONObject(body)
-            val accessToken = json.getString("access_token")
-            val refreshToken = json.optString("refresh_token").ifEmpty { null }
-            val expiresIn = json.optLong("expires_in", 3600L)
-            val tokenType = json.optString("token_type", "Bearer")
-            val scope = json.optString("scope").ifEmpty { null }
-
-            // Fetch user info email
-            val email = fetchUserEmail(accessToken)
-
-            pendingCodeVerifier = null
-            pendingClientId = null
-            pendingClientSecret = null
-
-            val tokenResponse = OAuthTokenResponse(
-                accessToken = accessToken,
-                refreshToken = refreshToken,
-                expiresInSeconds = expiresIn,
-                tokenType = tokenType,
-                scope = scope,
-                userEmail = email
-            )
-            _authResponseFlow.value = tokenResponse
-            tokenResponse
         }
     }
 
@@ -196,28 +197,29 @@ object GoogleOAuthManager {
                 .post(formBuilder.build())
                 .build()
 
-            val response = httpClient.newCall(request).execute()
-            val body = response.body?.string() ?: error("Empty refresh response from Google")
+            httpClient.newCall(request).execute().use { response ->
+                val body = response.body?.string() ?: error("Empty refresh response from Google")
 
-            if (!response.isSuccessful) {
-                error("Token refresh failed (${response.code}): $body")
+                if (!response.isSuccessful) {
+                    error("Token refresh failed (${response.code}): $body")
+                }
+
+                val json = JSONObject(body)
+                val newAccessToken = json.getString("access_token")
+                val expiresIn = json.optLong("expires_in", 3600L)
+                val newRefreshToken = json.optString("refresh_token", refreshToken)
+
+                val email = fetchUserEmail(newAccessToken)
+
+                OAuthTokenResponse(
+                    accessToken = newAccessToken,
+                    refreshToken = newRefreshToken,
+                    expiresInSeconds = expiresIn,
+                    tokenType = "Bearer",
+                    scope = null,
+                    userEmail = email
+                )
             }
-
-            val json = JSONObject(body)
-            val newAccessToken = json.getString("access_token")
-            val expiresIn = json.optLong("expires_in", 3600L)
-            val newRefreshToken = json.optString("refresh_token", refreshToken)
-
-            val email = fetchUserEmail(newAccessToken)
-
-            OAuthTokenResponse(
-                accessToken = newAccessToken,
-                refreshToken = newRefreshToken,
-                expiresInSeconds = expiresIn,
-                tokenType = "Bearer",
-                scope = null,
-                userEmail = email
-            )
         }
     }
 
@@ -228,11 +230,12 @@ object GoogleOAuthManager {
                 .header("Authorization", "Bearer $accessToken")
                 .get()
                 .build()
-            val response = httpClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val json = JSONObject(response.body?.string() ?: "{}")
-                json.optString("email").ifEmpty { null }
-            } else null
+            httpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val json = JSONObject(response.body?.string() ?: "{}")
+                    json.optString("email").ifEmpty { null }
+                } else null
+            }
         } catch (_: Exception) {
             null
         }

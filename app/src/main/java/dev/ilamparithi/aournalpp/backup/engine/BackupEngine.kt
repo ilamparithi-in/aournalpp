@@ -323,7 +323,10 @@ class BackupEngine(
 
             // Domain A: Complete Backup (Notes & Config)
             if (serviceConfig.isCompleteBackupEnabled) {
-                val scannedComplete = scanner.scanCompleteBackup(baseEntities.associateBy { it.relativePath })
+                val baseCompleteMap = baseEntities
+                    .filter { it.scope == BackupScope.NOTES.id || it.scope == BackupScope.CONFIG.id }
+                    .associateBy { it.relativePath }
+                val scannedComplete = scanner.scanCompleteBackup(baseCompleteMap)
                 val localCompleteMap = scannedComplete.associate { scanned ->
                     scanned.relativePath to LocalFileState(
                         relativePath = scanned.relativePath,
@@ -334,9 +337,6 @@ class BackupEngine(
                     )
                 }
                 val remoteCompleteMap = discoverRemoteNotesAndConfigs(provider, remoteRoot, serviceConfig, deviceId)
-                val baseCompleteMap = baseEntities
-                    .filter { it.scope == BackupScope.NOTES.id || it.scope == BackupScope.CONFIG.id }
-                    .associateBy { it.relativePath }
 
                 val planComplete = reconciler.reconcile(
                     serviceConfig = serviceConfig,
@@ -354,7 +354,10 @@ class BackupEngine(
             // Domain B: Custom Mappings
             for (mapping in serviceConfig.customMappings.filter { it.isEnabled }) {
                 val mappingScope = "custom_${mapping.id}"
-                val scannedCustom = scanner.scanCustomMapping(mapping, baseEntities.associateBy { it.relativePath })
+                val baseCustomMap = baseEntities
+                    .filter { it.scope == mappingScope }
+                    .associateBy { it.relativePath }
+                val scannedCustom = scanner.scanCustomMapping(mapping, baseCustomMap)
                 val localCustomMap = scannedCustom.associate { scanned ->
                     scanned.relativePath to LocalFileState(
                         relativePath = scanned.relativePath,
@@ -365,9 +368,6 @@ class BackupEngine(
                     )
                 }
                 val remoteCustomMap = discoverRemoteCustomMappingFiles(provider, mapping)
-                val baseCustomMap = baseEntities
-                    .filter { it.scope == mappingScope }
-                    .associateBy { it.relativePath }
 
                 val planCustom = reconciler.reconcile(
                     serviceConfig = serviceConfig,
@@ -1533,11 +1533,30 @@ class BackupEngine(
             val provider = getStorageProvider(service)
             try {
                 val remoteRoot = getCompleteBackupRemoteRoot(service)
-                val remoteListing = discoverRemoteFiles(provider, remoteRoot, service, deviceId)
-                val base = syncDao.getAllForService(service.id).associateBy { it.relativePath }
-                val count = remoteListing.count { (rel, meta) ->
-                    hasRemoteFileChanged(base[rel], meta)
+                val baseEntities = syncDao.getAllForService(service.id)
+                var count = 0
+
+                if (service.isCompleteBackupEnabled) {
+                    val baseComplete = baseEntities
+                        .filter { it.scope == BackupScope.NOTES.id || it.scope == BackupScope.CONFIG.id }
+                        .associateBy { it.relativePath }
+                    val remoteComplete = discoverRemoteNotesAndConfigs(provider, remoteRoot, service, deviceId)
+                    count += remoteComplete.count { (rel, meta) ->
+                        hasRemoteFileChanged(baseComplete[rel], meta)
+                    }
                 }
+
+                for (mapping in service.customMappings.filter { it.isEnabled }) {
+                    val mappingScope = "custom_${mapping.id}"
+                    val baseCustom = baseEntities
+                        .filter { it.scope == mappingScope }
+                        .associateBy { it.relativePath }
+                    val remoteCustom = discoverRemoteCustomMappingFiles(provider, mapping)
+                    count += remoteCustom.count { (rel, meta) ->
+                        hasRemoteFileChanged(baseCustom[rel], meta)
+                    }
+                }
+
                 if (count > 0) {
                     changes[service.name] = count
                 }
@@ -1742,12 +1761,12 @@ class BackupEngine(
             for (meta in notesListing) {
                 if (!meta.isDirectory) {
                     val cleanPath = meta.remotePath.trim('/').replace('\\', '/')
-                    val prefix = "$remoteRoot/Notes/".trim('/').replace('\\', '/')
-                    val relPath = if (cleanPath.startsWith(prefix)) {
-                        "Notes/" + cleanPath.removePrefix(prefix).trim('/')
-                    } else {
-                        "Notes/" + File(cleanPath).name
+                    val prefix = "$remoteRoot/Notes/".trim('/').replace('\\', '/') + "/"
+                    if (!cleanPath.startsWith(prefix)) {
+                        Log.w(TAG, "Skipping unexpected remote note path outside prefix '$prefix': $cleanPath")
+                        continue
                     }
+                    val relPath = "Notes/" + cleanPath.removePrefix(prefix).trim('/')
                     remoteMap[relPath] = meta
                 }
             }
@@ -1758,12 +1777,12 @@ class BackupEngine(
             for (meta in configListing) {
                 if (!meta.isDirectory) {
                     val cleanPath = meta.remotePath.trim('/').replace('\\', '/')
-                    val prefix = configFolder.trim('/').replace('\\', '/')
-                    val relPath = if (cleanPath.startsWith(prefix)) {
-                        ".config/" + cleanPath.removePrefix(prefix).trim('/')
-                    } else {
-                        ".config/" + File(cleanPath).name
+                    val prefix = configFolder.trim('/').replace('\\', '/') + "/"
+                    if (!cleanPath.startsWith(prefix)) {
+                        Log.w(TAG, "Skipping unexpected remote config path outside prefix '$prefix': $cleanPath")
+                        continue
                     }
+                    val relPath = ".config/" + cleanPath.removePrefix(prefix).trim('/')
                     if (ConfigDiffSyncEngine.isAllowedConfigRelativePath(relPath)) {
                         remoteMap[relPath] = meta
                     }
@@ -1782,12 +1801,12 @@ class BackupEngine(
         for (meta in customListing) {
             if (!meta.isDirectory) {
                 val cleanPath = meta.remotePath.trim('/').replace('\\', '/')
-                val prefix = mapping.remoteFolderPath.trim('/').replace('\\', '/')
-                val relPath = if (cleanPath.startsWith(prefix)) {
-                    cleanPath.removePrefix(prefix).trim('/')
-                } else {
-                    File(cleanPath).name
+                val prefix = mapping.remoteFolderPath.trim('/').replace('\\', '/') + "/"
+                if (!cleanPath.startsWith(prefix)) {
+                    Log.w(TAG, "Skipping unexpected remote custom mapping path outside prefix '$prefix': $cleanPath")
+                    continue
                 }
+                val relPath = cleanPath.removePrefix(prefix).trim('/')
                 remoteMap[relPath] = meta
             }
         }

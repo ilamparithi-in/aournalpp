@@ -158,7 +158,6 @@ class DocumentRepositoryRecursiveSearchTest {
         val (_, notes) = repository.scanDirectory(notesDir, query = "ote", showHidden = false)
 
         assertEquals(setOf("OteStart", "Keynote"), notes.map { it.title }.toSet())
-        assertEquals(0, fakeDao.ftsCallCount)
         assertTrue(fakeDao.likeCallCount > 0)
 
         val upsertsAfterFirst = fakeDao.upsertCallCount

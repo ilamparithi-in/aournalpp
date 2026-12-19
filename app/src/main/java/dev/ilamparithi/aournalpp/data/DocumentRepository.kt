@@ -1266,7 +1266,7 @@ class DocumentRepository internal constructor(
         if (!customName.isNullOrBlank() && customName != doc.title) {
             val shareStagingDir = File(context.cacheDir, "shared_notes").apply { mkdirs() }
             val ext = if (doc.file.extension.equals("pdf", ignoreCase = true)) "pdf" else "xopp"
-            val stagedFile = File(shareStagingDir, "$customName.$ext")
+            val stagedFile = TrashRepository.resolveSafeChild(shareStagingDir, "$customName.$ext")
             try {
                 doc.file.copyTo(stagedFile, overwrite = true)
                 val fileUri = FileProvider.getUriForFile(
@@ -1330,7 +1330,7 @@ class DocumentRepository internal constructor(
             val pdfFile = if (doc.file.extension.equals("pdf", ignoreCase = true)) {
                 if (!customName.isNullOrBlank() && customName != doc.title) {
                     val shareStagingDir = File(context.cacheDir, "shared_notes").apply { mkdirs() }
-                    val staged = File(shareStagingDir, "$customName.pdf")
+                    val staged = TrashRepository.resolveSafeChild(shareStagingDir, "$customName.pdf")
                     doc.file.copyTo(staged, overwrite = true)
                     staged
                 } else {
@@ -1340,7 +1340,7 @@ class DocumentRepository internal constructor(
                 val basePdf = pdfExportManager.renderPdfForSharing(context, doc.file).getOrThrow()
                 if (!customName.isNullOrBlank() && customName != doc.title) {
                     val shareStagingDir = File(context.cacheDir, "shared_notes").apply { mkdirs() }
-                    val staged = File(shareStagingDir, "$customName.pdf")
+                    val staged = TrashRepository.resolveSafeChild(shareStagingDir, "$customName.pdf")
                     basePdf.copyTo(staged, overwrite = true)
                     staged
                 } else {

@@ -43,14 +43,50 @@ object WallpaperHelper {
         prefs.edit().putString(PREF_KEY_WALLPAPER_MODE, mode).apply()
     }
 
+    private const val MAX_CUSTOM_WALLPAPER_BYTES = 20L * 1024L * 1024L // 20 MiB
+
     fun saveCustomWallpaper(context: Context, sourceUri: Uri): Result<Unit> = runCatching {
         val destFile = getCustomWallpaperFile(context)
-        context.contentResolver.openInputStream(sourceUri)?.use { input ->
-            destFile.outputStream().use { output ->
-                input.copyTo(output)
+        val tempFile = File(destFile.parentFile, "${destFile.name}.tmp")
+        try {
+            var totalBytes = 0L
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                tempFile.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        totalBytes += read
+                        if (totalBytes > MAX_CUSTOM_WALLPAPER_BYTES) {
+                            error("Wallpaper image exceeds maximum allowed size (20 MB)")
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            } ?: error("Failed to open source image stream")
+
+            if (totalBytes == 0L) {
+                error("Selected image file is empty")
             }
-        } ?: error("Failed to open source image stream")
-        setWallpaperMode(context, MODE_CUSTOM)
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outMimeType == null) {
+                error("Selected file is not a valid supported image")
+            }
+
+            if (destFile.exists()) {
+                destFile.delete()
+            }
+            if (!tempFile.renameTo(destFile)) {
+                tempFile.copyTo(destFile, overwrite = true)
+                tempFile.delete()
+            }
+            setWallpaperMode(context, MODE_CUSTOM)
+        } catch (e: Exception) {
+            tempFile.delete()
+            throw e
+        }
     }
 
     fun clearCustomWallpaper(context: Context) {

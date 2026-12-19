@@ -441,9 +441,6 @@ object XoppNativeRenderer {
         }
     }
 
-    private fun parseCoordinates(raw: String): FloatArray =
-        dev.ilamparithi.aournalpp.utils.xopp.XoppParser.parseCoordinates(raw)
-
     /**
      * Parses standard Xournal hex colors (`#rrggbbaa`, `#rrggbb`) or named colors into Android ARGB Int.
      */

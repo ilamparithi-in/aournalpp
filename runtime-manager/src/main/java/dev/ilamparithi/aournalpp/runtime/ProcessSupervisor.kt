@@ -691,6 +691,11 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
             ) {
                 return null
             }
+            val canonicalNotesRoot = try {
+                notesDir.canonicalFile.toPath()
+            } catch (_: Exception) {
+                return null
+            }
             val cleanNoExt = clean.removeSuffix(".xopp").removeSuffix(".pdf").removeSuffix(".xoj").trim()
             val candidates = listOf(
                 java.io.File(notesDir, clean),
@@ -699,10 +704,20 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
                 java.io.File(notesDir, "$cleanNoExt.xoj")
             )
             for (cand in candidates) {
-                if (cand.exists() && cand.isFile) return cand
+                val withinRoot = try {
+                    cand.canonicalFile.toPath().startsWith(canonicalNotesRoot)
+                } catch (_: Exception) {
+                    false
+                }
+                if (withinRoot && cand.exists() && cand.isFile) return cand
             }
             return notesDir.walkTopDown().firstOrNull {
-                it.isFile && (it.name.equals(clean, ignoreCase = true) ||
+                val withinRoot = try {
+                    it.canonicalFile.toPath().startsWith(canonicalNotesRoot)
+                } catch (_: Exception) {
+                    false
+                }
+                withinRoot && it.isFile && (it.name.equals(clean, ignoreCase = true) ||
                         it.name.equals("$cleanNoExt.xopp", ignoreCase = true) ||
                         it.nameWithoutExtension.equals(cleanNoExt, ignoreCase = true))
             }

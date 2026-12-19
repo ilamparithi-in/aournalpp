@@ -10,21 +10,8 @@ class FakeNoteIndexDao : NoteIndexDao {
     private val storage = ConcurrentHashMap<String, IndexedNoteEntity>()
     var upsertCallCount: Int = 0
         private set
-    var ftsCallCount: Int = 0
-        private set
     var likeCallCount: Int = 0
         private set
-
-    override suspend fun searchNotesFts(
-        folderPath: String,
-        folderPathPrefix: String,
-        ftsQuery: String,
-        allowedExtensions: Set<String>
-    ): List<IndexedNoteEntity> {
-        ftsCallCount++
-        val cleanQuery = ftsQuery.removePrefix("*").removeSuffix("*").replace("\"", "").trim()
-        return searchNotesLike(folderPath, folderPathPrefix, cleanQuery, allowedExtensions)
-    }
 
     override suspend fun searchNotesLike(
         folderPath: String,

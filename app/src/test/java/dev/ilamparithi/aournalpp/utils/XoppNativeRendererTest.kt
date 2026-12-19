@@ -125,9 +125,7 @@ class XoppNativeRendererTest {
     @Test
     fun `test parseCoordinates with standard float list`() {
         val raw = "10.5 20.25 30.75 -40.5 50.0 60 70.125"
-        val method = XoppNativeRenderer::class.java.getDeclaredMethod("parseCoordinates", String::class.java)
-        method.isAccessible = true
-        val result = method.invoke(XoppNativeRenderer, raw) as FloatArray
+        val result = dev.ilamparithi.aournalpp.utils.xopp.XoppParser.parseCoordinates(raw)
 
         assertEquals(7, result.size)
         assertEquals(10.5f, result[0], 0.001f)
@@ -141,16 +139,13 @@ class XoppNativeRendererTest {
 
     @Test
     fun `test parseCoordinates with irregular whitespace and empty strings`() {
-        val method = XoppNativeRenderer::class.java.getDeclaredMethod("parseCoordinates", String::class.java)
-        method.isAccessible = true
-
-        val emptyResult = method.invoke(XoppNativeRenderer, "   ") as FloatArray
+        val emptyResult = dev.ilamparithi.aournalpp.utils.xopp.XoppParser.parseCoordinates("   ")
         assertEquals(0, emptyResult.size)
 
-        val singleToken = method.invoke(XoppNativeRenderer, "42.0") as FloatArray
+        val singleToken = dev.ilamparithi.aournalpp.utils.xopp.XoppParser.parseCoordinates("42.0")
         assertEquals(0, singleToken.size) // Less than 2 coordinates returns empty
 
-        val irregular = method.invoke(XoppNativeRenderer, "  \t 1.5  \n  -2.5   3.75  ") as FloatArray
+        val irregular = dev.ilamparithi.aournalpp.utils.xopp.XoppParser.parseCoordinates("  \t 1.5  \n  -2.5   3.75  ")
         assertEquals(3, irregular.size)
         assertEquals(1.5f, irregular[0], 0.001f)
         assertEquals(-2.5f, irregular[1], 0.001f)

@@ -178,20 +178,29 @@ data class PageTemplate(
         }
     }
 
+    private fun escapeXmlAttr(value: String): String =
+        value
+            .replace("&", "&amp;")
+            .replace("\"", "&quot;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+
     /**
      * Generates a valid minimal Xournal++ v4 XML string based on this template.
      */
     fun buildXml(): String {
-        val configAttr = if (!config.isNullOrBlank()) """ config="$config"""" else ""
+        val configAttr = if (!config.isNullOrBlank()) """ config="${escapeXmlAttr(config)}"""" else ""
+        val safeColor = escapeXmlAttr(color)
+        val safeStyle = escapeXmlAttr(style)
         val widthStr = String.format(Locale.US, "%.8f", width)
         val heightStr = String.format(Locale.US, "%.8f", height)
 
         return """
             <?xml version="1.0" standalone="no"?>
-            <xournal creator="Aournal++ 1.3.7" fileversion="4">
+            <xournal creator="Xournal++ 1.3.8" fileversion="4">
               <title>Xournal++ document - see https://github.com/xournalpp/xournalpp</title>
               <page width="$widthStr" height="$heightStr">
-                <background type="solid" color="$color" style="$style"$configAttr/>
+                <background type="solid" color="$safeColor" style="$safeStyle"$configAttr/>
                 <layer/>
               </page>
             </xournal>

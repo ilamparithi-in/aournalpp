@@ -25,9 +25,9 @@ class FingerprintParserTest {
     }
 
     @Test
-    fun testParseCreatorDesktopWithCustomHostname() {
+    fun testParseCreatorWithDevicePrefix() {
         val (app, device) = FingerprintParser.parseCreatorString("Xournal++ 1.3.7 (Device: ArchLinux-Workstation)")
-        assertEquals("Desktop Xournal++ 1.3.7", app)
+        assertEquals("Xournal++ 1.3.7", app)
         assertEquals("ArchLinux-Workstation", device)
     }
 
@@ -36,6 +36,13 @@ class FingerprintParserTest {
         val (app, device) = FingerprintParser.parseCreatorString("Aournal++ 1.3.7 (Google Pixel Tablet)")
         assertEquals("Aournal++ 1.3.7", app)
         assertEquals("Google Pixel Tablet", device)
+    }
+
+    @Test
+    fun testParseCreatorXournalWithAndroidDevice() {
+        val (app, device) = FingerprintParser.parseCreatorString("Xournal++ 1.3.8 (Samsung SM-X940)")
+        assertEquals("Xournal++ 1.3.8", app)
+        assertEquals("Samsung SM-X940", device)
     }
 
     @Test
@@ -61,7 +68,7 @@ class FingerprintParserTest {
         val (app, device) = FingerprintParser.extractFingerprintFromGzipBytes(slice)
 
         assertNotNull(app)
-        assertEquals("Desktop Xournal++ 1.3.7", app)
+        assertEquals("Xournal++ 1.3.7", app)
         assertEquals("Ubuntu-Laptop", device)
     }
 

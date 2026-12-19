@@ -8,21 +8,6 @@ import androidx.room.Upsert
 interface NoteIndexDao {
 
     @Query("""
-        SELECT n.* FROM indexed_notes n
-        JOIN indexed_notes_fts fts ON n.rowid = fts.rowid
-        WHERE (n.folderPath = :folderPath OR n.folderPath LIKE :folderPathPrefix || '%')
-          AND n.extension IN (:allowedExtensions)
-          AND indexed_notes_fts MATCH :ftsQuery
-        ORDER BY n.lastModifiedMs DESC
-    """)
-    suspend fun searchNotesFts(
-        folderPath: String,
-        folderPathPrefix: String,
-        ftsQuery: String,
-        allowedExtensions: Set<String>
-    ): List<IndexedNoteEntity>
-
-    @Query("""
         SELECT * FROM indexed_notes
         WHERE (folderPath = :folderPath OR folderPath LIKE :folderPathPrefix || '%')
           AND extension IN (:allowedExtensions)

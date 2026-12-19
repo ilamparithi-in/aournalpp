@@ -39,7 +39,8 @@ object BackupScheduler {
                 context = context,
                 hour = prefs.dailyScheduledHour,
                 minute = prefs.dailyScheduledMinute,
-                wifiOnly = prefs.isWifiOnlyEnabled
+                wifiOnly = prefs.isWifiOnlyEnabled,
+                workManager = workManager
             )
         } else {
             cancelDailySync(workManager)
@@ -48,13 +49,18 @@ object BackupScheduler {
         // 2. Interval-based periodic sync (e.g. every 15m, 30m, 60m, 24h)
         val intervalMinutes = prefs.periodicSyncIntervalMinutes
         if (BackupPreferences.isScheduledBackgroundInterval(intervalMinutes)) {
-            scheduleIntervalSync(context, intervalMinutes.toLong(), prefs.isWifiOnlyEnabled)
+            scheduleIntervalSync(context, intervalMinutes.toLong(), prefs.isWifiOnlyEnabled, workManager)
         } else {
             cancelIntervalSync(workManager)
         }
     }
 
-    fun scheduleIntervalSync(context: Context, intervalMinutes: Long, wifiOnly: Boolean) {
+    fun scheduleIntervalSync(
+        context: Context,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        workManager: WorkManager = WorkManager.getInstance(context)
+    ) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .setRequiresBatteryNotLow(true)
@@ -66,14 +72,20 @@ object BackupScheduler {
             .addTag(BackupWorker.TAG)
             .build()
 
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        workManager.enqueueUniquePeriodicWork(
             PERIODIC_INTERVAL_WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
             periodicRequest
         )
     }
 
-    fun scheduleDailySync(context: Context, hour: Int, minute: Int, wifiOnly: Boolean) {
+    fun scheduleDailySync(
+        context: Context,
+        hour: Int,
+        minute: Int,
+        wifiOnly: Boolean,
+        workManager: WorkManager = WorkManager.getInstance(context)
+    ) {
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
@@ -100,7 +112,7 @@ object BackupScheduler {
             .addTag(BackupWorker.TAG)
             .build()
 
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        workManager.enqueueUniquePeriodicWork(
             PERIODIC_DAILY_WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
             periodicRequest
@@ -155,8 +167,14 @@ object BackupScheduler {
             .addTag(BackupWorker.TAG)
             .build()
 
+        val uniqueWorkName = if (targetServiceId != null) {
+            "${ONE_TIME_WORK_NAME}_$targetServiceId"
+        } else {
+            ONE_TIME_WORK_NAME
+        }
+
         workManager.enqueueUniqueWork(
-            ONE_TIME_WORK_NAME,
+            uniqueWorkName,
             ExistingWorkPolicy.REPLACE,
             request
         )

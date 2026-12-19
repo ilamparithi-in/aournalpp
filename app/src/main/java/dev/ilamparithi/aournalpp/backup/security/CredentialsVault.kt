@@ -399,6 +399,7 @@ class CredentialsVault private constructor(context: Context) {
      * 4. Cancellation and clearing of file transfers in FileTransferQueueManager.
      * 5. Updating WorkManager backup schedules.
      */
+    @Synchronized
     fun purgeServicePermanently(serviceId: String, context: Context) {
         // 1. Remove from vault
         deleteService(serviceId)

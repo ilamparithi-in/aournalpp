@@ -42,14 +42,14 @@ class LocaleManagerTest {
 
     @Test
     fun `test parse locale POSIX variable resolution for specific language tags`() {
-        // If a specific tag like de_DE.UTF-8 is requested, verify the Triple structure
-        val deTag = "de_DE.UTF-8"
-        val normalizedTag = if (deTag.endsWith(".UTF-8")) deTag else "$deTag.UTF-8"
-        val code = normalizedTag.removeSuffix(".UTF-8")
-        val lang = code.substringBefore('_')
-        val languageVar = "$code:$lang:en_US:en"
+        val (lang, language, lcAll) = LinuxLocaleManager.resolveLocaleEnvForTag("de_DE.UTF-8")
+        assertEquals("de_DE.UTF-8", lang)
+        assertEquals("de_DE:de:en_US:en", language)
+        assertEquals("de_DE.UTF-8", lcAll)
 
-        assertEquals("de_DE.UTF-8", normalizedTag)
-        assertEquals("de_DE:de:en_US:en", languageVar)
+        val (normLang, normLanguage, normLcAll) = LinuxLocaleManager.resolveLocaleEnvForTag("fr_FR")
+        assertEquals("fr_FR.UTF-8", normLang)
+        assertEquals("fr_FR:fr:en_US:en", normLanguage)
+        assertEquals("fr_FR.UTF-8", normLcAll)
     }
 }

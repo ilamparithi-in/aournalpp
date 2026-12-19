@@ -292,12 +292,6 @@ fun CloudScreen(
     val pendingDeletedServiceIds by vault.pendingDeletionsFlow.collectAsStateWithLifecycle()
     var exclusionFilter by remember { mutableStateOf(vault.getExclusionFilter()) }
 
-    var isAutoBackupOnExit by remember { mutableStateOf(backupPrefs.isAutoBackupOnExitEnabled) }
-    var isCheckRemoteOnLaunch by remember { mutableStateOf(backupPrefs.isCheckRemoteChangesOnLaunchEnabled) }
-    var periodicIntervalMinutes by remember { mutableIntStateOf(backupPrefs.periodicSyncIntervalMinutes) }
-    var isDailyScheduledSync by remember { mutableStateOf(backupPrefs.isDailyScheduledSyncEnabled) }
-    var dailyHour by remember { mutableIntStateOf(backupPrefs.dailyScheduledHour) }
-    var dailyMinute by remember { mutableIntStateOf(backupPrefs.dailyScheduledMinute) }
     var isWifiOnly by remember { mutableStateOf(backupPrefs.isWifiOnlyEnabled) }
     var concurrencyWorkers by remember { mutableIntStateOf(backupPrefs.concurrencyWorkers) }
     val activeConcurrency by FileTransferQueueManager.concurrencyWorkers.collectAsStateWithLifecycle()
@@ -307,10 +301,6 @@ fun CloudScreen(
         }
     }
     var selectedConflictPolicy by remember { mutableStateOf(backupPrefs.defaultConflictPolicy) }
-    var selectedRemotePolicy by remember { mutableStateOf(backupPrefs.defaultRemoteDeletionPolicy) }
-    var selectedLocalPolicy by remember { mutableStateOf(backupPrefs.defaultLocalDeletionPolicy) }
-    var maxDeletionCount by remember { mutableIntStateOf(backupPrefs.defaultMaxDeletionCount) }
-    var maxDeletionPercentage by remember { mutableIntStateOf(backupPrefs.defaultMaxDeletionPercentage) }
 
     var showMassDeletionDialog by remember { mutableStateOf(false) }
     var massDeletionCandidateItems by remember { mutableStateOf<List<dev.ilamparithi.aournalpp.backup.engine.ReconciliationPlanItem>>(emptyList()) }

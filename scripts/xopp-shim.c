@@ -680,8 +680,9 @@ int gzwrite(void *file, const void *buf, unsigned int len) {
     if (!real_gzwrite) return -1;
 
     if (buf && len > 0) {
+        const char *dev = getenv("AOURNALPP_DEVICE_NAME");
         const char *tag = getenv("AOURNALPP_CREATOR_TAG");
-        if (tag && *tag) {
+        if ((dev && *dev) || (tag && *tag)) {
             // Strictly detect the exact sequence from XmlNode::writeAttributes:
             // Step 1: Attribute name: "creator" (len = 7)
             // Step 2: Equals & opening quote: "=\"" (len = 2)
@@ -695,12 +696,33 @@ int gzwrite(void *file, const void *buf, unsigned int len) {
             } else if (saw_creator_attr == 2) {
                 saw_creator_attr = 0;
                 if (len >= 9 && memcmp(buf, "xournalpp", 9) == 0) {
-                    unsigned int tag_len = (unsigned int)strlen(tag);
-                    int res = real_gzwrite(file, tag, tag_len);
-                    if (res == (int)tag_len) {
-                        return (int)len; // Return expected original len to satisfy caller
+                    if (dev && *dev) {
+                        char formatted[256];
+                        int suffix_len = (len > 9) ? (int)(len - 9) : 0;
+                        int n = snprintf(
+                            formatted,
+                            sizeof(formatted),
+                            "Xournal++%.*s (%s)",
+                            suffix_len,
+                            (const char *)buf + 9,
+                            dev
+                        );
+                        if (n > 0) {
+                            unsigned int write_len = (unsigned int)((size_t)n < sizeof(formatted) ? (size_t)n : sizeof(formatted) - 1);
+                            int res = real_gzwrite(file, formatted, write_len);
+                            if (res == (int)write_len) {
+                                return (int)len; // Return expected original len to satisfy caller
+                            }
+                            return res;
+                        }
+                    } else if (tag && *tag) {
+                        unsigned int tag_len = (unsigned int)strlen(tag);
+                        int res = real_gzwrite(file, tag, tag_len);
+                        if (res == (int)tag_len) {
+                            return (int)len; // Return expected original len to satisfy caller
+                        }
+                        return res;
                     }
-                    return res;
                 }
             } else {
                 saw_creator_attr = 0;

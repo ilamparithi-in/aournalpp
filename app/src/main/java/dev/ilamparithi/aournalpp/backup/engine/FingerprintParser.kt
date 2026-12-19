@@ -25,7 +25,8 @@ object FingerprintParser {
         val originApp = when {
             baseApp.startsWith("xournalpp", ignoreCase = true) || baseApp.startsWith("Xournal++", ignoreCase = true) -> {
                 val ver = baseApp.removePrefix("xournalpp").removePrefix("Xournal++").trim()
-                if (ver.isNotEmpty()) "Desktop Xournal++ $ver" else "Desktop Xournal++"
+                val label = if (originDevice == null) "Desktop Xournal++" else "Xournal++"
+                if (ver.isNotEmpty()) "$label $ver" else label
             }
             baseApp.startsWith("Aournal++", ignoreCase = true) -> baseApp
             else -> baseApp

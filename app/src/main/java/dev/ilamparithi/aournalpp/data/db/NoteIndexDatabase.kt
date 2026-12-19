@@ -6,7 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [IndexedNoteEntity::class, IndexedNoteFtsEntity::class],
+    entities = [IndexedNoteEntity::class],
     version = 1,
     exportSchema = false
 )

@@ -57,16 +57,6 @@ class ToolbarSettingsTest {
     }
 
     @Test
-    fun testCustomCoordinatePercentageFormatting() {
-        val normX = 0.25f
-        val normY = 0.75f
-        val xPercent = (normX * 100).roundToInt()
-        val yPercent = (normY * 100).roundToInt()
-        assertEquals(25, xPercent)
-        assertEquals(75, yPercent)
-    }
-
-    @Test
     fun testAutoCollapseTimeoutValidation() {
         assertEquals(500..60000, TOOLBAR_AUTO_COLLAPSE_TIMEOUT_RANGE)
         assertTrue(isValidAutoCollapseTimeout("500"))
@@ -76,17 +66,6 @@ class ToolbarSettingsTest {
         assertFalse(isValidAutoCollapseTimeout("60001"))
         assertFalse(isValidAutoCollapseTimeout("invalid"))
         assertFalse(isValidAutoCollapseTimeout("-100"))
-    }
-
-    @Test
-    fun testAutoCollapseSliderConversion() {
-        val ms = 5000
-        val seconds = (ms / 1000f).coerceIn(1f, 30f)
-        assertEquals(5f, seconds, 0.001f)
-
-        val newSec = 7f
-        val calculatedMs = (newSec * 1000).roundToInt()
-        assertEquals(7000, calculatedMs)
     }
 
     @Test
