@@ -47,7 +47,13 @@ class CanvasSessionManager @JvmOverloads constructor(
                 env.ensureDirectoryTree()
 
                 Log.i(TAG, "Initializing X11 socket environment...")
-                File(env.tmpDir, ".X11-unix").mkdirs()
+                val x11UnixDir = File(env.tmpDir, ".X11-unix")
+                x11UnixDir.mkdirs()
+                try {
+                    Os.chmod(env.tmpDir.absolutePath, 448) // 0700
+                    Os.chmod(x11UnixDir.absolutePath, 448) // 0700
+                } catch (_: Exception) {
+                }
                 File(env.tmpDir, ".X0-lock").delete()
                 File(env.tmpDir, ".X11-unix/X0").delete()
 

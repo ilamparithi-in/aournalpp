@@ -332,14 +332,37 @@ object XoppNativeRenderer {
         var pdfFile: File? = null
         val filename = bg.pdfFilename
         if (!filename.isNullOrBlank()) {
+            val parentDir = noteFile.parentFile
+            val notesRoot = run {
+                var curr = parentDir
+                while (curr != null && !curr.name.equals("Notes", ignoreCase = true)) {
+                    curr = curr.parentFile
+                }
+                curr ?: parentDir
+            }
+            fun isAllowedPdfPath(candidate: File): Boolean {
+                val candCanon = try {
+                    candidate.canonicalFile.toPath()
+                } catch (_: Exception) {
+                    return false
+                }
+                val inParent = parentDir?.let {
+                    try { candCanon.startsWith(it.canonicalFile.toPath()) } catch (_: Exception) { false }
+                } ?: false
+                val inNotesRoot = notesRoot?.let {
+                    try { candCanon.startsWith(it.canonicalFile.toPath()) } catch (_: Exception) { false }
+                } ?: false
+                return inParent || inNotesRoot
+            }
+
             val candidate1 = File(filename)
-            val candidate2 = File(noteFile.parentFile, filename)
-            val candidate3 = File(noteFile.parentFile, File(filename).name)
+            val candidate2 = parentDir?.let { File(it, filename) }
+            val candidate3 = parentDir?.let { File(it, File(filename).name) }
 
             pdfFile = when {
-                candidate1.exists() && candidate1.isFile -> candidate1
-                candidate2.exists() && candidate2.isFile -> candidate2
-                candidate3.exists() && candidate3.isFile -> candidate3
+                candidate1.exists() && candidate1.isFile && isAllowedPdfPath(candidate1) -> candidate1
+                candidate2 != null && candidate2.exists() && candidate2.isFile && isAllowedPdfPath(candidate2) -> candidate2
+                candidate3 != null && candidate3.exists() && candidate3.isFile && isAllowedPdfPath(candidate3) -> candidate3
                 else -> null
             }
         }

@@ -530,8 +530,13 @@ class GoogleDriveProvider(
         return currentParentId
     }
 
+    private fun escapeDriveQueryLiteral(value: String): String =
+        value.replace("\\", "\\\\").replace("'", "\\'")
+
     private suspend fun findFolderIdInParent(parentId: String, folderName: String): String? {
-        val query = "'$parentId' in parents and name = '$folderName' and mimeType = '$FOLDER_MIME_TYPE' and trashed = false"
+        val safeParent = escapeDriveQueryLiteral(parentId)
+        val safeName = escapeDriveQueryLiteral(folderName)
+        val query = "'$safeParent' in parents and name = '$safeName' and mimeType = '$FOLDER_MIME_TYPE' and trashed = false"
         val url = "$DRIVE_API_BASE/files?q=${java.net.URLEncoder.encode(query, "UTF-8")}&fields=files(id)&pageSize=1"
 
         return try {
@@ -590,7 +595,9 @@ class GoogleDriveProvider(
     }
 
     private suspend fun findFileInfoInFolder(parentId: String, fileName: String): DriveFileInfo? {
-        val query = "'$parentId' in parents and name = '$fileName' and trashed = false"
+        val safeParent = escapeDriveQueryLiteral(parentId)
+        val safeName = escapeDriveQueryLiteral(fileName)
+        val query = "'$safeParent' in parents and name = '$safeName' and trashed = false"
         val url = "$DRIVE_API_BASE/files?q=${java.net.URLEncoder.encode(query, "UTF-8")}&fields=files(id,modifiedTime)&pageSize=1"
 
         return try {

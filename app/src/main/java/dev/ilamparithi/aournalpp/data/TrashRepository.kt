@@ -143,6 +143,15 @@ class TrashRepository(
             }
         }
 
+        private fun writeManifestAtomic(manifestFile: File, manifest: JSONObject) {
+            val tempFile = File(manifestFile.parentFile, "${manifestFile.name}.tmp")
+            tempFile.writeText(manifest.toString(2))
+            if (!tempFile.renameTo(manifestFile)) {
+                tempFile.copyTo(manifestFile, overwrite = true)
+                tempFile.delete()
+            }
+        }
+
         /**
          * Moves a single file into `<notesDir>/.Trash` and records it in `.trash_manifest.json`.
          * Used by cloud sync deletion paths so trashed items are visible and restorable in Trash UI.
@@ -172,7 +181,7 @@ class TrashRepository(
                     put("lastModified", originalMtime)
                 }
                 manifest.put(trashName, metaObj)
-                manifestFile.writeText(manifest.toString(2))
+                writeManifestAtomic(manifestFile, manifest)
                 dest
             }
         }
@@ -182,8 +191,8 @@ class TrashRepository(
         if (!exists()) mkdirs()
     }
 
-    private fun readManifest(manifestFile: File): JSONObject {
-        return if (manifestFile.exists()) {
+    private fun readManifest(manifestFile: File): JSONObject = synchronized(manifestLock) {
+        if (manifestFile.exists()) {
             try {
                 JSONObject(manifestFile.readText())
             } catch (_: Exception) {
@@ -252,7 +261,7 @@ class TrashRepository(
                 }
             }
 
-            manifestFile.writeText(manifest.toString(2))
+            writeManifestAtomic(manifestFile, manifest)
             TrashReceipt(movedCount, trashFileNames).also { onInvalidateCaches() }
         }
     }
@@ -274,7 +283,7 @@ class TrashRepository(
                     put("lastModified", folderMtime)
                 }
                 manifest.put(trashFolderName, folderObj)
-                manifestFile.writeText(manifest.toString(2))
+                writeManifestAtomic(manifestFile, manifest)
                 onInvalidateCaches()
                 trashFolderName
             } else {
@@ -309,7 +318,7 @@ class TrashRepository(
                     count++
                 }
             }
-            manifestFile.writeText(manifest.toString(2))
+            writeManifestAtomic(manifestFile, manifest)
             count.also { onInvalidateCaches() }
         }
     }
@@ -337,7 +346,7 @@ class TrashRepository(
                     try { destDir.setLastModified(mtimeToRestore) } catch (_: Exception) {}
                 }
                 manifest.remove(trashFolderName)
-                manifestFile.writeText(manifest.toString(2))
+                writeManifestAtomic(manifestFile, manifest)
                 onInvalidateCaches()
                 destDir
             } else {
@@ -396,7 +405,7 @@ class TrashRepository(
                     try { destFile.setLastModified(mtimeToRestore) } catch (_: Exception) {}
                 }
                 manifest.remove(note.file.name)
-                manifestFile.writeText(manifest.toString(2))
+                writeManifestAtomic(manifestFile, manifest)
                 onInvalidateCaches()
                 destFile
             } else {
@@ -432,7 +441,7 @@ class TrashRepository(
                 }
             }
 
-            manifestFile.writeText(manifest.toString(2))
+            writeManifestAtomic(manifestFile, manifest)
             count.also { onInvalidateCaches() }
         }
     }
@@ -452,15 +461,17 @@ class TrashRepository(
                 }
             }
 
-            manifestFile.writeText(manifest.toString(2))
+            writeManifestAtomic(manifestFile, manifest)
             count.also { onInvalidateCaches() }
         }
     }
 
     suspend fun emptyTrash(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val trashDir = getTrashDirectory()
-            trashDir.listFiles()?.forEach { it.deleteRecursively() }
+            synchronized(manifestLock) {
+                val trashDir = getTrashDirectory()
+                trashDir.listFiles()?.forEach { it.deleteRecursively() }
+            }
             onInvalidateCaches()
         }
     }

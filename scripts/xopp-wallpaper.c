@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <stdint.h>
 #include <X11/Xatom.h>
 
 static int ignore_x_errors(Display *dpy, XErrorEvent *err) {
@@ -40,7 +41,19 @@ int main(int argc, char **argv) {
     }
     fgetc(fp); // consume whitespace / newline following header
 
-    size_t rgb_size = (size_t)width * height * 3;
+    size_t pixel_count = (size_t)width * (size_t)height;
+    if ((size_t)height != 0 && pixel_count / (size_t)height != (size_t)width) {
+        fprintf(stderr, "PPM dimensions overflow size_t\n");
+        fclose(fp);
+        return 1;
+    }
+    if (pixel_count > SIZE_MAX / 4 || pixel_count > 64u * 1024u * 1024u) {
+        fprintf(stderr, "PPM dimensions exceed maximum allowed size\n");
+        fclose(fp);
+        return 1;
+    }
+
+    size_t rgb_size = pixel_count * 3;
     unsigned char *rgb_data = (unsigned char *)malloc(rgb_size);
     if (!rgb_data) {
         fprintf(stderr, "Out of memory allocating RGB buffer\n");
@@ -76,7 +89,7 @@ int main(int argc, char **argv) {
     int depth = DefaultDepth(dpy, screen);
     Visual *visual = DefaultVisual(dpy, screen);
 
-    size_t ximage_size = (size_t)width * height * 4;
+    size_t ximage_size = pixel_count * 4;
     char *ximage_data = (char *)malloc(ximage_size);
     if (!ximage_data) {
         fprintf(stderr, "Out of memory allocating XImage buffer\n");
@@ -86,7 +99,7 @@ int main(int argc, char **argv) {
     }
 
     // Convert 24-bit RGB to 32-bit BGRA (standard little-endian X11 ZPixmap format)
-    for (int i = 0; i < width * height; i++) {
+    for (size_t i = 0; i < pixel_count; i++) {
         unsigned char r = rgb_data[i * 3 + 0];
         unsigned char g = rgb_data[i * 3 + 1];
         unsigned char b = rgb_data[i * 3 + 2];

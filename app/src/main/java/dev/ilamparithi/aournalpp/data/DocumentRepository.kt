@@ -1662,8 +1662,17 @@ class DocumentRepository internal constructor(
             "$cleanBase.xopp"
         }
 
-        val target = File(targetFolder, effectiveName)
-        autoInfo.autosaveFile.copyTo(target, overwrite = true)
+        var target = File(targetFolder, effectiveName)
+        if (target.exists()) {
+            val baseName = target.nameWithoutExtension
+            val ext = target.extension
+            var suffix = 1
+            while (target.exists()) {
+                target = File(targetFolder, if (ext.isNotEmpty()) "$baseName ($suffix).$ext" else "$baseName ($suffix)")
+                suffix++
+            }
+        }
+        autoInfo.autosaveFile.copyTo(target, overwrite = false)
         if (autoInfo.autosaveLastModifiedMs > 0L) {
             target.setLastModified(autoInfo.autosaveLastModifiedMs)
         }
@@ -1712,9 +1721,18 @@ class DocumentRepository internal constructor(
             "$cleanBase.xopp"
         }
 
-        val target = File(targetFolder, effectiveName)
+        var target = File(targetFolder, effectiveName)
+        if (target.exists()) {
+            val baseName = target.nameWithoutExtension
+            val ext = target.extension
+            var suffix = 1
+            while (target.exists()) {
+                target = File(targetFolder, if (ext.isNotEmpty()) "$baseName ($suffix).$ext" else "$baseName ($suffix)")
+                suffix++
+            }
+        }
         val originalMtime = recoveryFile.lastModified()
-        recoveryFile.copyTo(target, overwrite = true)
+        recoveryFile.copyTo(target, overwrite = false)
         if (originalMtime > 0L) {
             target.setLastModified(originalMtime)
         }

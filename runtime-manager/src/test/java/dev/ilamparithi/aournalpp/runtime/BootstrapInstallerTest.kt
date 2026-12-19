@@ -166,6 +166,63 @@ class BootstrapInstallerTest {
     }
 
     @Test
+    fun `test needsBootstrap by archive SHA256 ignores app versionCode bumps`() {
+        // Matching SHA-256 -> no re-extraction even when app versionCode bumped
+        assertFalse(
+            BootstrapInstaller.needsBootstrap(
+                installedSha256 = "abc123",
+                incomingSha256 = "abc123",
+                installedVersion = 99L,
+                currentAppVersion = 100L
+            )
+        )
+        // Case-insensitive SHA-256 match
+        assertFalse(
+            BootstrapInstaller.needsBootstrap(
+                installedSha256 = "ABC123",
+                incomingSha256 = "abc123",
+                installedVersion = 1L,
+                currentAppVersion = 200L
+            )
+        )
+        // Different SHA-256 -> re-extract even when app versionCode is unchanged
+        assertTrue(
+            BootstrapInstaller.needsBootstrap(
+                installedSha256 = "abc123",
+                incomingSha256 = "def456",
+                installedVersion = 100L,
+                currentAppVersion = 100L
+            )
+        )
+        // Missing installed manifest SHA-256 -> re-extract
+        assertTrue(
+            BootstrapInstaller.needsBootstrap(
+                installedSha256 = null,
+                incomingSha256 = "abc123",
+                installedVersion = 100L,
+                currentAppVersion = 100L
+            )
+        )
+        // Missing incoming manifest SHA-256 -> falls back to versionCode check
+        assertFalse(
+            BootstrapInstaller.needsBootstrap(
+                installedSha256 = "abc123",
+                incomingSha256 = "",
+                installedVersion = 100L,
+                currentAppVersion = 100L
+            )
+        )
+        assertTrue(
+            BootstrapInstaller.needsBootstrap(
+                installedSha256 = "abc123",
+                incomingSha256 = null,
+                installedVersion = 99L,
+                currentAppVersion = 100L
+            )
+        )
+    }
+
+    @Test
     fun `test isPathWithinRoot safety check`() {
         val root = tempFolder.newFolder("rootfs")
         val safeChild = File(root, "usr/bin/xournalpp")

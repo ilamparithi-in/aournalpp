@@ -283,7 +283,6 @@ class MainActivity : ComponentActivity() {
                             if (!isOnboardingCompleted) return@LaunchedEffect
                             lifecycleScope.launch(Dispatchers.IO) {
                                 delay(2500.milliseconds)
-                                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                                 LinuxEnvironment(this@MainActivity).ensureDirectoryTree()
                                 val backupPrefs = BackupPreferences(this@MainActivity)
                                 if (backupPrefs.isCheckRemoteChangesOnLaunchEnabled &&
@@ -497,19 +496,31 @@ class MainActivity : ComponentActivity() {
                                 autosaveInfo = autosavePrompt.second,
                                 onDismiss = { externalAutosaveToPrompt.value = null },
                                 onReplaceWithAutosave = {
-                                    val target = repo.replaceWithAutosave(autosavePrompt.first)
                                     externalAutosaveToPrompt.value = null
-                                    NoteOpenManager.openInCanvas(this@MainActivity, target, repo)
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        val target = repo.replaceWithAutosave(autosavePrompt.first)
+                                        withContext(Dispatchers.Main) {
+                                            NoteOpenManager.openInCanvas(this@MainActivity, target, repo)
+                                        }
+                                    }
                                 },
                                 onKeepBoth = {
-                                    val target = repo.keepBoth(autosavePrompt.first)
                                     externalAutosaveToPrompt.value = null
-                                    NoteOpenManager.openInCanvas(this@MainActivity, target, repo)
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        val target = repo.keepBoth(autosavePrompt.first)
+                                        withContext(Dispatchers.Main) {
+                                            NoteOpenManager.openInCanvas(this@MainActivity, target, repo)
+                                        }
+                                    }
                                 },
                                 onKeepExisting = {
-                                    val target = repo.discardAutosave(autosavePrompt.first)
                                     externalAutosaveToPrompt.value = null
-                                    NoteOpenManager.openInCanvas(this@MainActivity, target, repo)
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        val target = repo.discardAutosave(autosavePrompt.first)
+                                        withContext(Dispatchers.Main) {
+                                            NoteOpenManager.openInCanvas(this@MainActivity, target, repo)
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -523,10 +534,14 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenNow = {
                                     showEmergencyRecoveryDialog.value = false
-                                    val staged = repo.openEmergencyRecoverySession(emergencyFile)
-                                    emergencyManager.quarantinedEmergencySave.value = null
-                                    emergencyManager.isRecoveredSessionRunning = true
-                                    NoteOpenManager.openInCanvas(this@MainActivity, staged, repo)
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        val staged = repo.openEmergencyRecoverySession(emergencyFile)
+                                        withContext(Dispatchers.Main) {
+                                            emergencyManager.quarantinedEmergencySave.value = null
+                                            emergencyManager.isRecoveredSessionRunning = true
+                                            NoteOpenManager.openInCanvas(this@MainActivity, staged, repo)
+                                        }
+                                    }
                                 },
                                 onSaveAsNote = {
                                     showEmergencyRecoveryDialog.value = false
@@ -536,8 +551,12 @@ class MainActivity : ComponentActivity() {
                                     showEmergencySaveNameDialog.value = true
                                 },
                                 onDiscard = {
-                                    repo.discardEmergencyRecovery()
-                                    onEmergencySaveResolved()
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        repo.discardEmergencyRecovery()
+                                        withContext(Dispatchers.Main) {
+                                            onEmergencySaveResolved()
+                                        }
+                                    }
                                 }
                             )
                         }

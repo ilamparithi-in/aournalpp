@@ -120,7 +120,7 @@ static char *get_window_title(Display *dpy, Window w) {
                          &type, &format, &nitems, &bytes_after,
                          &prop) == Success &&
       prop) {
-    if (nitems > 0 && prop[0] != '\0') {
+    if (format == 8 && nitems > 0 && prop[0] != '\0') {
       char *buf = (char *)malloc(nitems + 1);
       if (buf) {
         memcpy(buf, prop, nitems);
@@ -139,7 +139,7 @@ static char *get_window_title(Display *dpy, Window w) {
                          AnyPropertyType, &type, &format, &nitems, &bytes_after,
                          &prop) == Success &&
       prop) {
-    if (nitems > 0 && prop[0] != '\0') {
+    if (format == 8 && nitems > 0 && prop[0] != '\0') {
       char *buf = (char *)malloc(nitems + 1);
       if (buf) {
         memcpy(buf, prop, nitems);

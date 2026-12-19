@@ -54,7 +54,6 @@ class MainActivityEmergencyManager(
     }
 
     fun hasPendingEmergencySave(): Boolean {
-        checkEmergencySave()
         return quarantinedEmergencySave.value != null
     }
 

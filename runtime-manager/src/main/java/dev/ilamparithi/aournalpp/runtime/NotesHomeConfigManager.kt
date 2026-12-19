@@ -160,10 +160,29 @@ object NotesHomeConfigManager {
 
             if (extXoppDir.exists() && extXoppDir.isDirectory) {
                 onLog?.invoke("Restoring Xournal++ profile & toolbars (${extXoppDir.name})...")
-                extXoppDir.copyRecursively(internalXoppDir, overwrite = true)
-                extXoppDir.walkTopDown().filter { it.isFile }.forEach { file ->
-                    val rel = file.relativeTo(extXoppDir).path
-                    meta["hash_xopp_$rel"] = getFileHash(file)
+                val extCanonical = extXoppDir.canonicalFile.toPath()
+                val intCanonical = internalXoppDir.canonicalFile.toPath()
+                extXoppDir.walkTopDown().forEach { src ->
+                    if (java.nio.file.Files.isSymbolicLink(src.toPath())) {
+                        Log.w(TAG, "Skipping symlink in external config dir: ${src.path}")
+                        return@forEach
+                    }
+                    if (!src.isFile) return@forEach
+                    val srcCanon = try { src.canonicalFile.toPath() } catch (_: Exception) { return@forEach }
+                    if (!srcCanon.startsWith(extCanonical)) {
+                        Log.w(TAG, "Skipping external config path escaping root: ${src.path}")
+                        return@forEach
+                    }
+                    val rel = src.relativeTo(extXoppDir).path
+                    val dest = File(internalXoppDir, rel)
+                    val destCanon = try { dest.canonicalFile.toPath() } catch (_: Exception) { return@forEach }
+                    if (!destCanon.startsWith(intCanonical)) {
+                        Log.w(TAG, "Skipping destination config path escaping internal root: $rel")
+                        return@forEach
+                    }
+                    dest.parentFile?.mkdirs()
+                    src.copyTo(dest, overwrite = true)
+                    meta["hash_xopp_$rel"] = getFileHash(src)
                 }
             }
 
@@ -327,10 +346,30 @@ object NotesHomeConfigManager {
             val internalFile = if (relPath == "settings.ini") {
                 File(File(env.configDir, "gtk-3.0"), "settings.ini")
             } else {
-                File(internalXoppDir, relPath)
+                val candidate = File(internalXoppDir, relPath)
+                val withinInternal = try {
+                    candidate.canonicalFile.toPath().startsWith(internalXoppDir.canonicalFile.toPath())
+                } catch (_: Exception) {
+                    false
+                }
+                if (!withinInternal) {
+                    Log.w(TAG, "Skipping unsafe config relPath escaping internalXoppDir: $relPath")
+                    continue
+                }
+                candidate
             }
 
             val externalFile = File(extXoppDir, relPath)
+            val withinExternal = try {
+                !java.nio.file.Files.isSymbolicLink(externalFile.toPath()) &&
+                    externalFile.canonicalFile.toPath().startsWith(extXoppDir.canonicalFile.toPath())
+            } catch (_: Exception) {
+                false
+            }
+            if (!withinExternal) {
+                Log.w(TAG, "Skipping unsafe config relPath escaping extXoppDir: $relPath")
+                continue
+            }
             val metaKey = "hash_xopp_$relPath"
 
             val imported = syncSingleFile(internalFile, externalFile, metaKey, meta)

@@ -77,8 +77,12 @@ class BootstrapViewModel @JvmOverloads constructor(
         Log.i(TAG, "Retry requested by user. Clearing previous installation state...")
         updateCountdownJob?.cancel()
         updateCountdownJob = null
-        installer.clearInstallation()
-        performInstallOrUpgrade()
+        viewModelScope.launch {
+            withContext(ioDispatcher) {
+                installer.clearInstallation()
+            }
+            performInstallOrUpgrade()
+        }
     }
 
     fun startInstallOrUpgrade() {
@@ -102,10 +106,15 @@ class BootstrapViewModel @JvmOverloads constructor(
         Log.i(TAG, "User chose to skip environment update for this launch.")
         updateCountdownJob?.cancel()
         updateCountdownJob = null
-        if (installer.hasValidInstallation()) {
-            _uiState.value = BootstrapState.Ready
-        } else {
-            performInstallOrUpgrade()
+        viewModelScope.launch {
+            val isValid = withContext(ioDispatcher) {
+                installer.hasValidInstallation()
+            }
+            if (isValid) {
+                _uiState.value = BootstrapState.Ready
+            } else {
+                performInstallOrUpgrade()
+            }
         }
     }
 

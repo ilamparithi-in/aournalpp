@@ -132,13 +132,26 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
                 File(destParent, linkTarget)
             }
             val normalized = targetFile.toPath().normalize()
-            return normalized.startsWith(canonicalRoot) || targetFile.canonicalFile.toPath().startsWith(canonicalRoot)
+            return normalized.startsWith(canonicalRoot) && targetFile.canonicalFile.toPath().startsWith(canonicalRoot)
         }
         private const val LOCK_FILE_NAME = ".bootstrap_extract.lock"
 
         fun needsBootstrap(installedVersion: Long?, currentAppVersion: Long): Boolean {
             if (installedVersion == null) return true
             return installedVersion < currentAppVersion
+        }
+
+        fun needsBootstrap(
+            installedSha256: String?,
+            incomingSha256: String?,
+            installedVersion: Long?,
+            currentAppVersion: Long
+        ): Boolean {
+            if (!incomingSha256.isNullOrBlank()) {
+                if (installedSha256.isNullOrBlank()) return true
+                return !installedSha256.equals(incomingSha256, ignoreCase = true)
+            }
+            return needsBootstrap(installedVersion, currentAppVersion)
         }
 
         fun evaluateStorageSpace(
@@ -268,7 +281,14 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
     }
 
     fun needsBootstrap(): Boolean {
-        return needsBootstrap(getInstalledVersion(), getCurrentAppVersionCode())
+        val installedSha = getInstalledManifest()?.archiveSha256
+        val incomingSha = getIncomingManifest()?.archiveSha256
+        return needsBootstrap(
+            installedSha256 = installedSha,
+            incomingSha256 = incomingSha,
+            installedVersion = getInstalledVersion(),
+            currentAppVersion = getCurrentAppVersionCode()
+        )
     }
 
     fun getInstalledVersion(): Long? {
@@ -416,9 +436,10 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
                 Log.i(TAG, "Storage preflight check passed: required=$requiredBytes, available=$availableBytes")
             }
 
-            // Safely purge system-only userland (/files/usr) to eliminate stale/mismatched binaries
-            // User data (/files/home and /files/home/.config) remains untouched
-            retireUsrDirForAsyncPurge()
+            // Clear installed version flag and retire system-only userland (/files/usr) so any
+            // interrupted or failed extraction always triggers a clean retry on next launch.
+            // User data (/files/home and /files/home/.config) remains untouched.
+            clearInstallation()
 
             env.ensureDirectoryTree()
             val assetManager = context.assets
@@ -479,9 +500,9 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
                                     }
                                     val rawTarget = entry.linkName
                                     val linkTarget = if (rawTarget.startsWith("/data/data/com.termux/files/")) {
-                                        rawTarget.replace("/data/data/com.termux/files", env.rootDir.absolutePath)
+                                        env.rootDir.absolutePath + rawTarget.removePrefix("/data/data/com.termux/files")
                                     } else if (rawTarget.startsWith("/data/user/0/com.termux/files/")) {
-                                        rawTarget.replace("/data/user/0/com.termux/files", env.rootDir.absolutePath)
+                                        env.rootDir.absolutePath + rawTarget.removePrefix("/data/user/0/com.termux/files")
                                     } else {
                                         rawTarget
                                     }

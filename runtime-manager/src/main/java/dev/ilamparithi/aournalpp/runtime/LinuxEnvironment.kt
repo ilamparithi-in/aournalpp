@@ -372,6 +372,10 @@ class LinuxEnvironment(private val context: Context) {
                 it.mkdirs()
             }
         }
+        try {
+            android.system.Os.chmod(tmpDir.absolutePath, 448) // 0700
+        } catch (_: Exception) {
+        }
 
         // Provision Openbox kiosk auto-maximization rules (normal windows maximized, dialogs with borders and center placement)
         updateOpenboxSnapMode(false, isToolbarEnabled())

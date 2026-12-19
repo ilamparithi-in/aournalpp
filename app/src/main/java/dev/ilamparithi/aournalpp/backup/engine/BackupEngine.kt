@@ -795,9 +795,11 @@ class BackupEngine(
             // Step 10: Record Conflicts
             conflictManager.updateConflictsForService(serviceConfig.id, conflicts)
 
-            // Update service status in vault
+            // Update service status in vault using latest persisted snapshot so mid-sync
+            // OAuth token refreshes and TOFU host key updates are never overwritten.
+            val latestService = vault.getService(serviceConfig.id) ?: serviceConfig
             vault.saveService(
-                serviceConfig.copy(
+                latestService.copy(
                     lastSyncedAtEpochMs = System.currentTimeMillis(),
                     lastSyncStatus = if (errors.isEmpty() && !cbEval.isTripped) "SUCCESS" else errors.firstOrNull()
                         ?: "COMPLETED_WITH_WARNINGS"
@@ -825,8 +827,9 @@ class BackupEngine(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Sync failed for ${serviceConfig.name}", e)
+            val latestService = vault.getService(serviceConfig.id) ?: serviceConfig
             vault.saveService(
-                serviceConfig.copy(
+                latestService.copy(
                     lastSyncedAtEpochMs = System.currentTimeMillis(),
                     lastSyncStatus = e.message ?: "Failed"
                 )
@@ -1738,7 +1741,12 @@ class BackupEngine(
                 val remoteFiles = discoverRemoteFiles(provider, remotePath, service, deviceId)
                 val conflicts = mutableListOf<FileConflictGroup>()
                 for ((relPath, remoteMeta) in remoteFiles) {
-                    val localFile = File(localFolder, relPath.removePrefix("Notes/"))
+                    val localFile = try {
+                        resolveSafeChild(localFolder, relPath.removePrefix("Notes/"))
+                    } catch (e: SecurityException) {
+                        Log.w(TAG, "Skipping unsafe remote restore path: $relPath", e)
+                        continue
+                    }
                     if (localFile.exists()) {
                         val localHash = BackupScanner.calculateSha256(localFile)
                         if (remoteMeta.contentHash != null && localHash != remoteMeta.contentHash) {
@@ -1819,7 +1827,9 @@ class BackupEngine(
     ): List<RemoteFileMetadata> {
         if (currentDepth > maxDepth) return emptyList()
         val results = mutableListOf<RemoteFileMetadata>()
-        val entries = provider.listFiles(remoteDirectory).getOrNull() ?: return emptyList()
+        val entries = provider.listFiles(remoteDirectory).getOrElse { err ->
+            throw IllegalStateException("Failed to list remote directory '$remoteDirectory': ${err.message}", err)
+        }
         for (entry in entries) {
             if (entry.isDirectory) {
                 results.addAll(listRemoteRecursively(provider, entry.remotePath, currentDepth + 1, maxDepth))

@@ -510,6 +510,7 @@ class WebDavStorageProvider(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse WebDAV multi-status XML", e)
+            throw IllegalStateException("Failed to parse WebDAV multi-status XML: ${e.message}", e)
         }
         return results
     }

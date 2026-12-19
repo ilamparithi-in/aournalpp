@@ -11,6 +11,13 @@ import java.io.File
  */
 object DesktopConfigGenerator {
 
+    private fun escapeXmlAttr(value: String): String =
+        value
+            .replace("&", "&amp;")
+            .replace("\"", "&quot;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+
     private const val TAG = "DesktopConfigGenerator"
 
     private val FALLBACK_CUSTOMIZE_TOOLBAR_TITLES = setOf(
@@ -110,7 +117,8 @@ object DesktopConfigGenerator {
                 appendLine("      <focus>yes</focus>")
                 appendLine("    </application>")
                 for (t in preferencesTitles) {
-                    appendLine("    <application class=\"*\" title=\"*$t*\">")
+                    val safeT = escapeXmlAttr(t)
+                    appendLine("    <application class=\"*\" title=\"*$safeT*\">")
                     appendLine("      <decor>no</decor>")
                     appendLine("      <maximized>true</maximized>")
                     appendLine("      <focus>yes</focus>")
@@ -326,7 +334,8 @@ $fullscreenPreferencesRules
             appendLine("      </position>")
             appendLine("    </application>")
             for (t in customizeToolbarTitles) {
-                appendLine("    <application class=\"*\" title=\"*$t*\">")
+                val safeT = escapeXmlAttr(t)
+                appendLine("    <application class=\"*\" title=\"*$safeT*\">")
                 appendLine("      <decor>yes</decor>")
                 appendLine("      <maximized>no</maximized>")
                 appendLine("      <focus>yes</focus>")
@@ -369,7 +378,8 @@ $fullscreenPreferencesRules
                 appendLine("      </position>")
                 appendLine("    </application>")
                 for (t in preferencesTitles) {
-                    appendLine("    <application class=\"*\" title=\"*$t*\">")
+                    val safeT = escapeXmlAttr(t)
+                    appendLine("    <application class=\"*\" title=\"*$safeT*\">")
                     appendLine("      <decor>yes</decor>")
                     appendLine("      <maximized>no</maximized>")
                     appendLine("      <focus>yes</focus>")

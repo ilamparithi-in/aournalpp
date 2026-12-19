@@ -359,13 +359,17 @@ bootstrapTasksMap.forEach { (flavorName, target) ->
         dependsOn(compileShimsTask)
         inputs.files(
             rootDir.resolve("scripts/build_bootstrap.py"),
-            rootDir.resolve("scripts/bootstrap.lock.json")
+            rootDir.resolve("scripts/bootstrap.lock.json"),
+            fileTree(rootDir.resolve("scripts")) { include("*.c") }
         )
         outputs.file(flavorOutputFile)
         outputs.file(flavorManifestFile)
         outputs.dir(flavorJniDir)
-        onlyIf {
-            !flavorOutputFile.exists() || !flavorManifestFile.exists()
+        val explicitlyRequested = gradle.startParameter.taskNames.any {
+            it == bootstrapTaskName || it.endsWith(":$bootstrapTaskName") || it == "generateBootstrap" || it.endsWith(":generateBootstrap")
+        }
+        outputs.upToDateWhen {
+            !explicitlyRequested && flavorOutputFile.exists() && flavorManifestFile.exists()
         }
         doFirst {
             flavorOutDir.mkdirs()

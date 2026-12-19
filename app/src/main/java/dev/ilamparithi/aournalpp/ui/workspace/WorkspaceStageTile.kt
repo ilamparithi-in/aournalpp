@@ -34,7 +34,9 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -386,46 +388,46 @@ fun StagePane(
     var paneBounds by remember { mutableStateOf<Rect?>(null) }
 
     LaunchedEffect(window.id, timestamp) {
-        var bmp = WindowPreviewManager.loadPreview(tmpDir, window.id, timestamp)
+        var bmp = withContext(Dispatchers.IO) {
+            WindowPreviewManager.loadPreview(tmpDir, window.id, timestamp)
+        }
         if (bmp == null) {
             delay(150.milliseconds)
-            bmp = WindowPreviewManager.loadPreview(tmpDir, window.id, timestamp)
+            bmp = withContext(Dispatchers.IO) {
+                WindowPreviewManager.loadPreview(tmpDir, window.id, timestamp)
+            }
         }
         // Fallback to note document thumbnail if no live window capture exists yet
         if (bmp == null) {
-            val targetPath = window.filePath ?: run {
-                val f = dev.ilamparithi.aournalpp.runtime.ProcessSupervisor.resolveNoteFile(
-                    dev.ilamparithi.aournalpp.runtime.LinuxEnvironment(context).getNotesDirectory(),
-                    window.cleanTitle
-                )
-                f?.absolutePath
-            }
-            if (!targetPath.isNullOrBlank()) {
-                val file = File(targetPath)
-                if (file.exists()) {
-                    val lastMod = file.lastModified()
-                    val cached = ThumbnailManager.getCachedThumbnail(file, lastMod)
-                    if (cached != null) {
-                        bmp = cached.asAndroidBitmap()
-                    } else {
-                        val created = ThumbnailManager.getOrCreateThumbnailBitmap(context, file, null, lastMod)
-                        if (created != null) {
-                            bmp = created.asAndroidBitmap()
-                        }
-                    }
+            bmp = withContext(Dispatchers.IO) {
+                val targetPath = window.filePath ?: run {
+                    val f = dev.ilamparithi.aournalpp.runtime.ProcessSupervisor.resolveNoteFile(
+                        dev.ilamparithi.aournalpp.runtime.LinuxEnvironment(context).getNotesDirectory(),
+                        window.cleanTitle
+                    )
+                    f?.absolutePath
                 }
-            } else {
-                val doc = DocumentRepository.getInstance(context).findNoteDocumentByTitle(window.cleanTitle)
-                if (doc != null) {
-                    val cached = ThumbnailManager.getCachedThumbnail(doc.file, doc.lastModifiedMs)
-                    if (cached != null) {
-                        bmp = cached.asAndroidBitmap()
-                    } else {
-                        val thumb = ThumbnailManager.getOrCreateThumbnailBitmap(context, doc.file, null, doc.lastModifiedMs)
-                        if (thumb != null) {
-                            bmp = thumb.asAndroidBitmap()
+                if (!targetPath.isNullOrBlank()) {
+                    val file = File(targetPath)
+                    if (file.exists()) {
+                        val lastMod = file.lastModified()
+                        val cached = ThumbnailManager.getCachedThumbnail(file, lastMod)
+                        if (cached != null) {
+                            cached.asAndroidBitmap()
+                        } else {
+                            ThumbnailManager.getOrCreateThumbnailBitmap(context, file, null, lastMod)?.asAndroidBitmap()
                         }
-                    }
+                    } else null
+                } else {
+                    val doc = DocumentRepository.getInstance(context).findNoteDocumentByTitle(window.cleanTitle)
+                    if (doc != null) {
+                        val cached = ThumbnailManager.getCachedThumbnail(doc.file, doc.lastModifiedMs)
+                        if (cached != null) {
+                            cached.asAndroidBitmap()
+                        } else {
+                            ThumbnailManager.getOrCreateThumbnailBitmap(context, doc.file, null, doc.lastModifiedMs)?.asAndroidBitmap()
+                        }
+                    } else null
                 }
             }
         }

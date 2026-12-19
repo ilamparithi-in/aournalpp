@@ -90,18 +90,42 @@ class DebExtractor:
 
             elif filename.startswith("data.tar"):
                 filename = filename.rstrip("/")
+                dest_real = os.path.realpath(dest_dir)
+
+                def _safe_extract(tar_obj):
+                    for member in tar_obj.getmembers():
+                        if member.isdev():
+                            raise RuntimeError(f"Refusing device node in deb archive: {member.name}")
+                        if os.path.isabs(member.name):
+                            raise RuntimeError(f"Absolute path detected in deb archive: {member.name}")
+                        target_path = os.path.normpath(os.path.join(dest_real, member.name))
+                        if os.path.commonpath([dest_real, target_path]) != dest_real:
+                            raise RuntimeError(f"Tar Slip detected in deb archive: {member.name}")
+                        if member.issym() or member.islnk():
+                            link_target = member.linkname
+                            if os.path.isabs(link_target):
+                                if not (link_target.startswith("/data/data/com.termux/files/") or link_target.startswith("/data/user/0/com.termux/files/")):
+                                    resolved_link = os.path.normpath(link_target)
+                                    if os.path.commonpath([dest_real, resolved_link]) != dest_real:
+                                        raise RuntimeError(f"Unsafe absolute symlink in deb archive: {member.name} -> {link_target}")
+                            else:
+                                resolved_link = os.path.normpath(os.path.join(os.path.dirname(target_path), link_target))
+                                if os.path.commonpath([dest_real, resolved_link]) != dest_real:
+                                    raise RuntimeError(f"Symlink escape detected in deb archive: {member.name} -> {link_target}")
+                    tar_obj.extractall(path=dest_dir, filter='tar')
+
                 if filename.endswith(".xz"):
                     decompressed = lzma.decompress(file_data)
                     with tarfile.open(fileobj=io.BytesIO(decompressed), mode="r:") as tar:
-                        tar.extractall(path=dest_dir, filter='fully_trusted')
+                        _safe_extract(tar)
                     extracted = True
                 elif filename.endswith(".gz"):
                     with tarfile.open(fileobj=io.BytesIO(file_data), mode="r:gz") as tar:
-                        tar.extractall(path=dest_dir, filter='fully_trusted')
+                        _safe_extract(tar)
                     extracted = True
                 elif filename.endswith(".tar"):
                     with tarfile.open(fileobj=io.BytesIO(file_data), mode="r:") as tar:
-                        tar.extractall(path=dest_dir, filter='fully_trusted')
+                        _safe_extract(tar)
                     extracted = True
                 else:
                     raise RuntimeError(f"Unsupported payload format: {filename}")
@@ -159,7 +183,11 @@ def provision_xournalpp_translations(staging_usr: str, cache_dir: str):
                                 temp_po = os.path.join(mo_dir, "temp.po")
                                 with open(temp_po, "wb") as f:
                                     f.write(po_content)
-                                res = os.system(f"msgfmt -o '{mo_path}' '{temp_po}' 2>/dev/null")
+                                res = subprocess.run(
+                                    ["msgfmt", "-o", mo_path, temp_po],
+                                    stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL,
+                                ).returncode
                                 if os.path.exists(temp_po):
                                     os.remove(temp_po)
                                 if res == 0 and os.path.exists(mo_path) and os.path.getsize(mo_path) > 0:
@@ -310,11 +338,12 @@ class RepositoryIndex:
         with urllib.request.urlopen(req, timeout=30) as resp:
             pkg_gz_data = resp.read()
 
-        if expected_pkg_sha256:
-            actual_sha = hashlib.sha256(pkg_gz_data).hexdigest()
-            if actual_sha != expected_pkg_sha256:
-                raise RuntimeError(f"SHA-256 mismatch for Packages.gz from {repo_key}! Expected {expected_pkg_sha256}, got {actual_sha}")
-            print(f"[✔] Packages.gz SHA-256 verified for {repo_key}.")
+        if not expected_pkg_sha256:
+            raise RuntimeError(f"Missing expected SHA-256 for Packages.gz in InRelease for {repo_key}; refusing unverified index.")
+        actual_sha = hashlib.sha256(pkg_gz_data).hexdigest()
+        if actual_sha != expected_pkg_sha256:
+            raise RuntimeError(f"SHA-256 mismatch for Packages.gz from {repo_key}! Expected {expected_pkg_sha256}, got {actual_sha}")
+        print(f"[✔] Packages.gz SHA-256 verified for {repo_key}.")
 
         data = gzip.decompress(pkg_gz_data).decode("utf-8", errors="ignore")
 
@@ -549,8 +578,8 @@ def main():
         if os.path.exists(shim_c):
             dest_shim = os.path.join(target_abi_dir, "libxopp_shim.so")
             print(f"[*] Compiling {shim_c} -> {dest_shim} (16KB aligned)...")
-            cmd = f"{ndk_clang} -shared -fPIC {page_size_flags} -Wl,-soname,libxopp_shim.so -o '{dest_shim}' '{shim_c}' -ldl"
-            ret = os.system(cmd)
+            cmd = [ndk_clang, "-shared", "-fPIC", page_size_flags, "-Wl,-soname,libxopp_shim.so", "-o", dest_shim, shim_c, "-ldl"]
+            ret = subprocess.run(cmd).returncode
             if ret != 0 or not os.path.exists(dest_shim):
                 print(f"[!] Error compiling {shim_c}")
                 sys.exit(1)
@@ -562,8 +591,8 @@ def main():
         if os.path.exists(stub_c):
             dest_pa = os.path.join(target_abi_dir, "libportaudio.so")
             print(f"[*] Compiling {stub_c} -> {dest_pa} (16KB aligned)...")
-            cmd = f"{ndk_clang} -shared -fPIC {page_size_flags} -Wl,-soname,libportaudio.so.2 -o '{dest_pa}' '{stub_c}'"
-            ret = os.system(cmd)
+            cmd = [ndk_clang, "-shared", "-fPIC", page_size_flags, "-Wl,-soname,libportaudio.so.2", "-o", dest_pa, stub_c]
+            ret = subprocess.run(cmd).returncode
             if ret != 0 or not os.path.exists(dest_pa):
                 print(f"[!] Error compiling {stub_c}")
                 sys.exit(1)
@@ -686,8 +715,10 @@ def main():
     # Move extracted Termux rootfs to the standard usr/ prefix
     termux_usr = os.path.join(staging_dir, "data", "data", "com.termux", "files", "usr")
     if os.path.exists(termux_usr):
-        os.system(f"cp -a {termux_usr}/* {staging_usr}/ 2>/dev/null")
-        os.system(f"rm -rf {os.path.join(staging_dir, 'data')}")
+        entries = [os.path.join(termux_usr, entry) for entry in os.listdir(termux_usr)]
+        if entries:
+            subprocess.run(["cp", "-af", "--", *entries, staging_usr], check=True)
+        shutil.rmtree(os.path.join(staging_dir, "data"), ignore_errors=True)
 
     # Compile native helper binaries & stubs for the target architecture with 16KB max-page-size
     ndk_clang = find_ndk_clang(clang_target)
@@ -703,11 +734,11 @@ def main():
         out_pa = os.path.join(staging_usr, "lib", "libportaudio.so.2")
         if os.path.exists(stub_c):
             print("[*] Compiling libportaudio stub (16KB aligned)...")
-            res = os.system(f"{ndk_clang} -shared -fPIC {page_size_flags} -Wl,-soname,libportaudio.so.2 -o '{out_pa}' '{stub_c}'")
+            res = subprocess.run([ndk_clang, "-shared", "-fPIC", page_size_flags, "-Wl,-soname,libportaudio.so.2", "-o", out_pa, stub_c]).returncode
             if res != 0 or not os.path.exists(out_pa):
                 print(f"[!] Error compiling {stub_c}")
                 sys.exit(1)
-            os.system(f"cp '{out_pa}' '{os.path.join(staging_usr, 'lib', 'libportaudio.so')}'")
+            shutil.copy2(out_pa, os.path.join(staging_usr, "lib", "libportaudio.so"))
 
         # 2. GTK Android IME Bridge Module
         ime_c = os.path.join(scripts_dir, "gtk-android-ime.c")
@@ -716,11 +747,17 @@ def main():
         os.makedirs(gtk_mod_dir, exist_ok=True)
         if os.path.exists(ime_c):
             print("[*] Compiling GTK IME bridge module (libgtk-android-ime.so, 16KB aligned)...")
-            res = os.system(f"{ndk_clang} -shared -fPIC {page_size_flags} -I'{staging_usr}/include' -I'{staging_usr}/include/gtk-3.0' -I'{staging_usr}/include/glib-2.0' -I'{staging_usr}/lib/glib-2.0/include' -L'{staging_usr}/lib' -lgtk-3 -lgobject-2.0 -lglib-2.0 -Wl,-soname,libgtk-android-ime.so -o '{out_ime}' '{ime_c}' -ldl")
+            res = subprocess.run([
+                ndk_clang, "-shared", "-fPIC", page_size_flags,
+                f"-I{staging_usr}/include", f"-I{staging_usr}/include/gtk-3.0",
+                f"-I{staging_usr}/include/glib-2.0", f"-I{staging_usr}/lib/glib-2.0/include",
+                f"-L{staging_usr}/lib", "-lgtk-3", "-lgobject-2.0", "-lglib-2.0",
+                "-Wl,-soname,libgtk-android-ime.so", "-o", out_ime, ime_c, "-ldl"
+            ]).returncode
             if res != 0 or not os.path.exists(out_ime):
                 print(f"[!] Error compiling {ime_c}")
                 sys.exit(1)
-            os.system(f"cp '{out_ime}' '{os.path.join(gtk_mod_dir, 'libgtk-android-ime.so')}'")
+            shutil.copy2(out_ime, os.path.join(gtk_mod_dir, "libgtk-android-ime.so"))
 
         # 3. xopp-title-watcher Binary
         watcher_c = os.path.join(scripts_dir, "xopp-title-watcher.c")
@@ -728,7 +765,11 @@ def main():
         if os.path.exists(watcher_c):
             print("[*] Compiling xopp-title-watcher binary (16KB aligned)...")
             os.makedirs(os.path.join(staging_usr, "bin"), exist_ok=True)
-            res = os.system(f"{ndk_clang} -O2 {page_size_flags} -I'{staging_usr}/include' -L'{staging_usr}/lib' -lX11 -o '{out_watcher}' '{watcher_c}'")
+            res = subprocess.run([
+                ndk_clang, "-O2", page_size_flags,
+                f"-I{staging_usr}/include", f"-L{staging_usr}/lib", "-lX11",
+                "-o", out_watcher, watcher_c
+            ]).returncode
             if res != 0 or not os.path.exists(out_watcher):
                 print(f"[!] Error compiling {watcher_c}")
                 sys.exit(1)
@@ -740,7 +781,11 @@ def main():
         if os.path.exists(wallpaper_c):
             print("[*] Compiling xopp-wallpaper binary (16KB aligned)...")
             os.makedirs(os.path.join(staging_usr, "bin"), exist_ok=True)
-            res = os.system(f"{ndk_clang} -O2 {page_size_flags} -I'{staging_usr}/include' -L'{staging_usr}/lib' -lX11 -o '{out_wallpaper}' '{wallpaper_c}'")
+            res = subprocess.run([
+                ndk_clang, "-O2", page_size_flags,
+                f"-I{staging_usr}/include", f"-L{staging_usr}/lib", "-lX11",
+                "-o", out_wallpaper, wallpaper_c
+            ]).returncode
             if res != 0 or not os.path.exists(out_wallpaper):
                 print(f"[!] Error compiling {wallpaper_c}")
                 sys.exit(1)
@@ -751,7 +796,10 @@ def main():
         out_shim = os.path.join(staging_usr, "lib", "libxopp-shim.so")
         if os.path.exists(shim_c):
             print("[*] Compiling xopp-shim library (libxopp-shim.so, 16KB aligned)...")
-            res = os.system(f"{ndk_clang} -shared -fPIC {page_size_flags} -Wl,-soname,libxopp_shim.so -o '{out_shim}' '{shim_c}' -ldl")
+            res = subprocess.run([
+                ndk_clang, "-shared", "-fPIC", page_size_flags,
+                "-Wl,-soname,libxopp_shim.so", "-o", out_shim, shim_c, "-ldl"
+            ]).returncode
             if res != 0 or not os.path.exists(out_shim):
                 print(f"[!] Error compiling {shim_c}")
                 sys.exit(1)
@@ -766,7 +814,7 @@ def main():
                 except OSError:
                     pass
         if os.path.basename(root) in ["man", "doc", "include", "gtk-doc"]:
-            os.system(f"rm -rf '{root}'")
+            shutil.rmtree(root, ignore_errors=True)
 
     # Patch libxcb.so socket path
     libxcb_path = os.path.join(staging_usr, "lib", "libxcb.so")
@@ -802,7 +850,11 @@ def main():
     schemas_dir = os.path.join(staging_usr, "share", "glib-2.0", "schemas")
     if os.path.exists(schemas_dir):
         print("[*] Pre-compiling GSettings schemas...")
-        os.system(f"glib-compile-schemas '{schemas_dir}' 2>/dev/null || true")
+        subprocess.run(
+            ["glib-compile-schemas", schemas_dir],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
     # Patch Xournal++ mainmenubar.xml with <Ctrl>comma shortcut and _Preferences mnemonic
     menu_path = os.path.join(staging_usr, "share", "xournalpp", "ui", "mainmenubar.xml")
@@ -874,7 +926,15 @@ def main():
     print(f"[*] Packaging final archive to {args.output}...")
     out_dir = os.path.dirname(os.path.abspath(args.output))
     os.makedirs(out_dir, exist_ok=True)
-    os.system(f"tar -cf - -C '{staging_dir}' usr | xz -T0 > '{args.output}'")
+    with open(args.output, "wb") as out_f:
+        tar_proc = subprocess.Popen(["tar", "-cf", "-", "-C", staging_dir, "usr"], stdout=subprocess.PIPE)
+        xz_proc = subprocess.Popen(["xz", "-T0"], stdin=tar_proc.stdout, stdout=out_f)
+        if tar_proc.stdout:
+            tar_proc.stdout.close()
+        xz_rc = xz_proc.wait()
+        tar_rc = tar_proc.wait()
+    if tar_rc != 0 or xz_rc != 0:
+        raise RuntimeError(f"Failed to package bootstrap archive (tar={tar_rc}, xz={xz_rc})")
 
     # Generate bootstrap_manifest.json with package versions, uncompressed size, and SHA256
     print(f"[*] Computing bootstrap manifest metrics...")

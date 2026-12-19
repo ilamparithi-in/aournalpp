@@ -63,14 +63,14 @@ object MoReader {
                 val oLen = buf.getInt(origTabOffset + mid * 8)
                 val oOff = buf.getInt(origTabOffset + mid * 8 + 4)
 
-                if (oOff < 0 || oOff + oLen > bytes.size) break
+                if (oLen < 0 || oOff < 0 || oOff.toLong() + oLen.toLong() > bytes.size.toLong()) break
                 val origStr = String(bytes, oOff, oLen, Charsets.UTF_8)
 
                 val cmp = origStr.compareTo(targetKey)
                 if (cmp == 0) {
                     val tLen = buf.getInt(transTabOffset + mid * 8)
                     val tOff = buf.getInt(transTabOffset + mid * 8 + 4)
-                    if (tOff >= 0 && tOff + tLen <= bytes.size) {
+                    if (tLen >= 0 && tOff >= 0 && tOff.toLong() + tLen.toLong() <= bytes.size.toLong()) {
                         val transStr = String(bytes, tOff, tLen, Charsets.UTF_8)
                         // Filter out empty translations
                         if (transStr.isNotBlank()) {
