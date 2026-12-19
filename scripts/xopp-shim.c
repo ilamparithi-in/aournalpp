@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <stddef.h>
 #include <unistd.h>
 #include <string.h>
 #include <stdlib.h>
@@ -730,5 +731,98 @@ int gzwrite(void *file, const void *buf, unsigned int len) {
     }
 
     return real_gzwrite(file, buf, len);
+}
+
+/* ========================================================================= */
+/* X11 Unix Domain Socket Redirect for -nolisten tcp                         */
+/* ========================================================================= */
+
+typedef int (*real_connect_t)(int, const struct sockaddr *, socklen_t);
+static real_connect_t sys_connect = NULL;
+
+static int match_x11_socket_prefix(
+    const char *path,
+    size_t len,
+    const char **out_suffix,
+    size_t *out_suffix_len
+) {
+    static const char *const prefixes[] = {
+        "/data/local/tmp/.X11-unix/X",
+        "/tmp/.X11-unix/X",
+        "/data/data/com.termux/files/usr/tmp/.X11-unix/X",
+    };
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
+        size_t plen = strlen(prefixes[i]);
+        if (len > plen && memcmp(path, prefixes[i], plen) == 0) {
+            *out_suffix = path + plen;
+            *out_suffix_len = len - plen;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+__attribute__((visibility("default")))
+int connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {
+    if (!sys_connect) {
+        sys_connect = (real_connect_t)dlsym(RTLD_NEXT, "connect");
+    }
+    if (!sys_connect) {
+        errno = ENOSYS;
+        return -1;
+    }
+
+    if (addr && addrlen > (socklen_t)offsetof(struct sockaddr_un, sun_path) &&
+        addr->sa_family == AF_UNIX) {
+        const struct sockaddr_un *un = (const struct sockaddr_un *)addr;
+        size_t sun_len = (size_t)addrlen - offsetof(struct sockaddr_un, sun_path);
+        if (sun_len > sizeof(un->sun_path)) {
+            sun_len = sizeof(un->sun_path);
+        }
+
+        int is_abstract = (sun_len > 1 && un->sun_path[0] == '\0');
+        const char *raw_path = is_abstract ? &un->sun_path[1] : un->sun_path;
+        size_t raw_len = is_abstract ? (sun_len - 1) : strnlen(un->sun_path, sun_len);
+
+        const char *suffix = NULL;
+        size_t suffix_len = 0;
+        if (match_x11_socket_prefix(raw_path, raw_len, &suffix, &suffix_len)) {
+            const char *tmpdir = getenv("TMPDIR");
+            if (tmpdir && *tmpdir) {
+                size_t tmp_len = strlen(tmpdir);
+                while (tmp_len > 1 && tmpdir[tmp_len - 1] == '/') {
+                    tmp_len--;
+                }
+
+                struct sockaddr_un rewritten;
+                memset(&rewritten, 0, sizeof(rewritten));
+                rewritten.sun_family = AF_UNIX;
+
+                char *dst = is_abstract ? &rewritten.sun_path[1] : rewritten.sun_path;
+                size_t dst_cap = sizeof(rewritten.sun_path) - (is_abstract ? 1 : 0);
+
+                // Format: "<tmpdir>/.X11-unix/X<suffix>"
+                static const char mid[] = "/.X11-unix/X";
+                size_t mid_len = sizeof(mid) - 1;
+                size_t total = tmp_len + mid_len + suffix_len;
+
+                // Abstract socket: exact length (no NUL). Filesystem socket: include NUL.
+                if (total > 0 && total + (is_abstract ? 0 : 1) <= dst_cap) {
+                    memcpy(dst, tmpdir, tmp_len);
+                    memcpy(dst + tmp_len, mid, mid_len);
+                    memcpy(dst + tmp_len + mid_len, suffix, suffix_len);
+                    socklen_t new_len = (socklen_t)(
+                        offsetof(struct sockaddr_un, sun_path) +
+                        (is_abstract ? 1 : 0) +
+                        total +
+                        (is_abstract ? 0 : 1)
+                    );
+                    return sys_connect(sockfd, (const struct sockaddr *)&rewritten, new_len);
+                }
+            }
+        }
+    }
+
+    return sys_connect(sockfd, addr, addrlen);
 }
 
