@@ -343,11 +343,53 @@ object FileTransferQueueManager {
         }
     }
 
-    fun clearAll() {
+    /**
+     * Removes failed transfer items (scoped to [serviceId] if provided) and clears their flags.
+     */
+    fun clearFailed(serviceId: String? = null) {
+        val toRemove = _items.value.filter { item ->
+            item.status == TransferStatus.FAILED && (serviceId == null || item.serviceId == serviceId)
+        }
+        toRemove.forEach { item ->
+            cancellationFlags.remove(item.id)
+            pauseFlags.remove(item.id)
+            speedTrackers.remove(item.id)
+            lastProgressEmitMs.remove(item.id)
+        }
+        val removedIds = toRemove.map { it.id }.toSet()
+        _items.update { list -> list.filterNot { it.id in removedIds } }
+    }
+
+    /**
+     * Removes non-active transfer items (scoped to [serviceId] if provided).
+     * In-flight (`IN_PROGRESS`) transfers are always preserved so active uploads/downloads
+     * remain visible and tracked.
+     */
+    fun clearAll(serviceId: String? = null) {
+        val toRemove = _items.value.filter { item ->
+            item.status != TransferStatus.IN_PROGRESS &&
+                (serviceId == null || item.serviceId == serviceId)
+        }
+        if (toRemove.isEmpty()) return
+        toRemove.forEach { item ->
+            cancellationFlags.remove(item.id)
+            pauseFlags.remove(item.id)
+            speedTrackers.remove(item.id)
+            lastProgressEmitMs.remove(item.id)
+        }
+        val removedIds = toRemove.map { it.id }.toSet()
+        _items.update { list -> list.filterNot { it.id in removedIds } }
+    }
+
+    /**
+     * Clears all queue items and internal flags unconditionally. Intended strictly for unit test setup/teardown.
+     */
+    fun resetForTesting() {
         cancellationFlags.clear()
         pauseFlags.clear()
         speedTrackers.clear()
         lastProgressEmitMs.clear()
         _items.value = emptyList()
+        _isSyncRunning.value = false
     }
 }

@@ -56,4 +56,25 @@ class CloudBackupSettingsTest {
         assertFalse(BackupPreferences.isValidMaxDeletionPercentage(4))
         assertFalse(BackupPreferences.isValidMaxDeletionPercentage(51))
     }
+
+    @Test
+    fun testPeriodicSyncIntervalsExcludeSubMinimumAndSupportOnceDaily() {
+        assertFalse(5 in BackupPreferences.PERIODIC_SYNC_INTERVAL_OPTIONS)
+        assertEquals(listOf(0, 15, 30, 60, 1440), BackupPreferences.PERIODIC_SYNC_INTERVAL_OPTIONS)
+
+        // Legacy 5-minute setting migrates safely to 15-minute WorkManager floor
+        assertEquals(15, BackupPreferences.normalizePeriodicSyncIntervalMinutes(5))
+        assertEquals(0, BackupPreferences.normalizePeriodicSyncIntervalMinutes(0))
+        assertEquals(0, BackupPreferences.normalizePeriodicSyncIntervalMinutes(-1))
+        assertEquals(15, BackupPreferences.normalizePeriodicSyncIntervalMinutes(1))
+        assertEquals(1440, BackupPreferences.normalizePeriodicSyncIntervalMinutes(1440))
+        assertEquals(1440, BackupPreferences.normalizePeriodicSyncIntervalMinutes(2880))
+
+        // WorkManager schedule check: Manual (0) & invalid (5) excluded, 15..1440 (including Once Daily) enabled
+        assertFalse(BackupPreferences.isScheduledBackgroundInterval(0))
+        assertFalse(BackupPreferences.isScheduledBackgroundInterval(5))
+        assertTrue(BackupPreferences.isScheduledBackgroundInterval(15))
+        assertTrue(BackupPreferences.isScheduledBackgroundInterval(60))
+        assertTrue(BackupPreferences.isScheduledBackgroundInterval(1440))
+    }
 }

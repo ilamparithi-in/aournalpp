@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
     private val externalAutosaveToPrompt = androidx.compose.runtime.mutableStateOf<Pair<NoteDocument, AutosaveInfo>?>(null)
     private val pendingTabNavigation = androidx.compose.runtime.mutableStateOf<Int?>(null)
     private val pendingCloudSubpageNavigation = androidx.compose.runtime.mutableStateOf<CloudSubpage?>(null)
+    private val pendingMassDeletionServiceId = androidx.compose.runtime.mutableStateOf<String?>(null)
 
     val emergencyManager: MainActivityEmergencyManager by lazy {
         MainActivityEmergencyManager(
@@ -189,6 +190,9 @@ class MainActivity : ComponentActivity() {
             },
             onShowAutosavePrompt = { noteDoc, autoInfo ->
                 externalAutosaveToPrompt.value = noteDoc to autoInfo
+            },
+            onOpenMassDeletion = { serviceId ->
+                pendingMassDeletionServiceId.value = serviceId
             }
         )
     }
@@ -212,6 +216,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         emergencyManager.onResume()
+        dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()?.onMainAppOpened()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -229,6 +234,7 @@ class MainActivity : ComponentActivity() {
                 val isOnboardingCompleted by viewModel.isOnboardingCompleted.collectAsStateWithLifecycle()
                 val targetTab by pendingTabNavigation
                 val targetCloudSubpage by pendingCloudSubpageNavigation
+                val targetMassDeletionServiceId by pendingMassDeletionServiceId
 
                 var isStorageRevokedPostOnboarding by remember { mutableStateOf(false) }
                 val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -383,9 +389,13 @@ class MainActivity : ComponentActivity() {
                             MainResponsiveAppShell(
                                 targetTab = targetTab,
                                 targetCloudSubpage = targetCloudSubpage,
+                                targetMassDeletionServiceId = targetMassDeletionServiceId,
                                 onNavigationHandled = {
                                     pendingTabNavigation.value = null
                                     pendingCloudSubpageNavigation.value = null
+                                },
+                                onMassDeletionHandled = {
+                                    pendingMassDeletionServiceId.value = null
                                 }
                             )
                         }

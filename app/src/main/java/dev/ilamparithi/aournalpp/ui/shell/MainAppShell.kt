@@ -70,7 +70,9 @@ import kotlin.time.Duration.Companion.milliseconds
 fun MainResponsiveAppShell(
     targetTab: Int? = null,
     targetCloudSubpage: CloudSubpage? = null,
-    onNavigationHandled: () -> Unit = {}
+    targetMassDeletionServiceId: String? = null,
+    onNavigationHandled: () -> Unit = {},
+    onMassDeletionHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val reduceAnimations = LocalMotionPreferences.current.reduceAnimations
@@ -307,6 +309,8 @@ fun MainResponsiveAppShell(
                             tabGenerations = tabGenerations,
                             saveableStateHolder = saveableStateHolder,
                             targetCloudSubpage = targetCloudSubpage,
+                            targetMassDeletionServiceId = targetMassDeletionServiceId,
+                            onMassDeletionHandled = onMassDeletionHandled,
                             onTabSelect = onTabSelect
                         )
                     }
@@ -364,6 +368,8 @@ fun MainResponsiveAppShell(
                             tabGenerations = tabGenerations,
                             saveableStateHolder = saveableStateHolder,
                             targetCloudSubpage = targetCloudSubpage,
+                            targetMassDeletionServiceId = targetMassDeletionServiceId,
+                            onMassDeletionHandled = onMassDeletionHandled,
                             onTabSelect = onTabSelect
                         )
                     }
@@ -389,6 +395,8 @@ private fun TabHost(
     tabGenerations: Map<Int, Int>,
     saveableStateHolder: SaveableStateHolder,
     targetCloudSubpage: CloudSubpage? = null,
+    targetMassDeletionServiceId: String? = null,
+    onMassDeletionHandled: () -> Unit = {},
     onTabSelect: (Int) -> Unit
 ) {
     val gen = tabGenerations[tabId] ?: 0
@@ -398,6 +406,8 @@ private fun TabHost(
             RenderTabContent(
                 tab = tabId,
                 targetCloudSubpage = targetCloudSubpage,
+                targetMassDeletionServiceId = targetMassDeletionServiceId,
+                onMassDeletionHandled = onMassDeletionHandled,
                 onTabSelect = onTabSelect
             )
         }
@@ -408,6 +418,8 @@ private fun TabHost(
 private fun RenderTabContent(
     tab: Int,
     targetCloudSubpage: CloudSubpage? = null,
+    targetMassDeletionServiceId: String? = null,
+    onMassDeletionHandled: () -> Unit = {},
     onTabSelect: (Int) -> Unit
 ) {
     when (tab) {
@@ -425,6 +437,8 @@ private fun RenderTabContent(
         )
         AppTab.CLOUD.id -> CloudScreen(
             initialSubpage = targetCloudSubpage ?: CloudSubpage.OVERVIEW,
+            targetMassDeletionServiceId = targetMassDeletionServiceId,
+            onMassDeletionHandled = onMassDeletionHandled,
             onNavigateToSettings = { onTabSelect(AppTab.SETTINGS.id) }
         )
         AppTab.SETTINGS.id -> SettingsScreen(onBack = { onTabSelect(AppTab.HOME.id) })

@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.work.WorkManager
 import dev.ilamparithi.aournalpp.backup.security.CredentialsVault
 import dev.ilamparithi.aournalpp.backup.worker.BackupScheduler
+import dev.ilamparithi.aournalpp.backup.worker.BackupWorker
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -68,5 +71,22 @@ class BackupWorkerPolicyTest {
                 any<androidx.work.OneTimeWorkRequest>()
             )
         }
+    }
+
+    @Test
+    fun testShouldEmitProgressNotificationEnforcesGlobalAndPerSlotLimits() {
+        val t0 = 1_000_000L
+        // Initial emission when no prior notification occurred
+        assertTrue(BackupWorker.shouldEmitProgressNotification(t0, 0L, 0L))
+
+        // Blocked if another slot notified less than global window ago
+        assertFalse(BackupWorker.shouldEmitProgressNotification(t0 + 200L, t0, 0L))
+
+        // Allowed for a different slot after global window passes, still blocked for same slot before slot window
+        assertTrue(BackupWorker.shouldEmitProgressNotification(t0 + 450L, t0, 0L))
+        assertFalse(BackupWorker.shouldEmitProgressNotification(t0 + 450L, t0, t0))
+
+        // Allowed once both global and per-slot windows elapse
+        assertTrue(BackupWorker.shouldEmitProgressNotification(t0 + 850L, t0 + 100L, t0))
     }
 }

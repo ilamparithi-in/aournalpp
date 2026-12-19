@@ -646,6 +646,126 @@ class CanvasSessionManager @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Sequentially closes all open Xournal++ windows, automatically confirming GTK "Save changes"
+     * prompts for modified documents. If any unexpected or blocking dialog (such as "Save As"
+     * for an untitled document, Preferences, or duplicate-file conflict) prevents closing,
+     * aborts immediately without force-killing unsaved work and invokes [onBlocked].
+     */
+    fun initiateAutoSaveAndClose(
+        onAllClosed: () -> Unit,
+        onBlocked: (reason: String) -> Unit
+    ) {
+        if (!isSessionRunning) {
+            onAllClosed()
+            return
+        }
+
+        scope.launch(ioDispatcher) {
+            Log.i(TAG, "Starting sequential auto-save-and-close for quota protection...")
+            if (!supervisor.isXournalRunning()) {
+                withContext(mainDispatcher) {
+                    onAllClosed()
+                }
+                return@launch
+            }
+
+            // Fail safely if multiple windows share the same document path
+            val workspaceState = ActiveWorkspaceTracker.getWorkspaceState(env.tmpDir)
+            if (workspaceState != null) {
+                val duplicatePath = workspaceState.windows
+                    .filter { !it.filePath.isNullOrBlank() }
+                    .groupBy { it.filePath }
+                    .any { it.value.size > 1 }
+                if (duplicatePath) {
+                    Log.w(TAG, "Auto-save-and-close blocked: duplicate open windows share the same file.")
+                    withContext(mainDispatcher) {
+                        onBlocked("Multiple open windows share the same file")
+                    }
+                    return@launch
+                }
+            }
+
+            // Do not attempt closing if an unrelated dialog is already blocking Xournal++
+            val preExistingDialogs = supervisor.getVisibleXournalDialogWindowIds()
+            if (preExistingDialogs.isNotEmpty()) {
+                Log.w(TAG, "Auto-save-and-close blocked: pre-existing dialog(s) $preExistingDialogs")
+                withContext(mainDispatcher) {
+                    onBlocked("An open dialog requires user attention")
+                }
+                return@launch
+            }
+
+            while (isSessionRunning && supervisor.isXournalRunning()) {
+                val windowIds = supervisor.getVisibleXournalWindowIds()
+                if (windowIds.isEmpty()) {
+                    Log.i(TAG, "All Xournal++ windows auto-saved and closed.")
+                    break
+                }
+
+                val targetWid = windowIds.first()
+                Log.i(TAG, "Auto-closing window $targetWid...")
+                supervisor.activateWindow(targetWid)
+                delay(50.milliseconds)
+                supervisor.closeWindow(targetWid)
+
+                val pollStart = System.currentTimeMillis()
+                val confirmedDialogs = mutableSetOf<String>()
+                var blockReason: String? = null
+
+                while (isSessionRunning && supervisor.isXournalRunning()) {
+                    delay(50.milliseconds)
+                    val remainingWindows = supervisor.getVisibleXournalWindowIds()
+                    if (!remainingWindows.contains(targetWid)) {
+                        Log.i(TAG, "Window $targetWid saved/closed cleanly.")
+                        break
+                    }
+
+                    val dialogs = supervisor.getVisibleXournalDialogWindowIds()
+                    if (dialogs.isNotEmpty()) {
+                        for (diagWid in dialogs) {
+                            if (diagWid in confirmedDialogs) {
+                                // Previously confirmed dialog (or replacement) is still open after grace window
+                                continue
+                            }
+                            if (supervisor.confirmSaveDialog(diagWid)) {
+                                confirmedDialogs.add(diagWid)
+                                delay(150.milliseconds)
+                            } else {
+                                blockReason = "A save-as or non-confirmation dialog requires user input"
+                                break
+                            }
+                        }
+                        if (blockReason != null) break
+                    }
+
+                    if (System.currentTimeMillis() - pollStart > 3000L) {
+                        blockReason = if (dialogs.isNotEmpty()) {
+                            "Save confirmation dialog did not close in time"
+                        } else {
+                            "Window $targetWid did not close in time"
+                        }
+                        break
+                    }
+                }
+
+                if (blockReason != null) {
+                    Log.w(TAG, "Auto-save-and-close aborted: $blockReason")
+                    withContext(mainDispatcher) {
+                        onBlocked(blockReason)
+                    }
+                    return@launch
+                }
+
+                delay(50.milliseconds)
+            }
+
+            withContext(mainDispatcher) {
+                onAllClosed()
+            }
+        }
+    }
+
     fun initiateFocusAwareSequentialClose(
         onAllClosed: () -> Unit,
         onAborted: () -> Unit,

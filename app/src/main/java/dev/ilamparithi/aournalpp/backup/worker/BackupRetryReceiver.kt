@@ -19,9 +19,12 @@ class BackupRetryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val targetServiceId = intent?.getStringExtra(BackupWorker.KEY_TARGET_SERVICE_ID)
         val wifiOnly = intent?.getBooleanExtra(EXTRA_WIFI_ONLY, false) ?: false
+        val appContext = context.applicationContext
         Log.i(TAG, "Triggering cloud sync via BackupRetryReceiver (action=${intent?.action}, targetServiceId=$targetServiceId, wifiOnly=$wifiOnly)")
+        dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()
+            ?.onRetryRequested(targetServiceId)
         BackupScheduler.triggerImmediateSync(
-            context = context.applicationContext,
+            context = appContext,
             wifiOnly = wifiOnly,
             targetServiceId = targetServiceId
         )

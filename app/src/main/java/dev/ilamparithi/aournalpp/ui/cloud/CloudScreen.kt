@@ -227,6 +227,8 @@ enum class CloudSubpage {
 fun CloudScreen(
     initialSubpage: CloudSubpage = CloudSubpage.OVERVIEW,
     initialFolderToMapPath: String? = null,
+    targetMassDeletionServiceId: String? = null,
+    onMassDeletionHandled: () -> Unit = {},
     onNavigateToSettings: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -261,6 +263,9 @@ fun CloudScreen(
         contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasNotificationPermission = granted
+        if (granted) {
+            dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()?.reconcileNow()
+        }
     }
 
     var isBatteryOptimizationsIgnored by remember {
@@ -310,6 +315,36 @@ fun CloudScreen(
     var showMassDeletionDialog by remember { mutableStateOf(false) }
     var massDeletionCandidateItems by remember { mutableStateOf<List<dev.ilamparithi.aournalpp.backup.engine.ReconciliationPlanItem>>(emptyList()) }
     var massDeletionServiceName by remember { mutableStateOf("") }
+    var activeMassDeletionHold by remember { mutableStateOf<dev.ilamparithi.aournalpp.notifications.MassDeletionHold?>(null) }
+
+    val syncAlertStore = remember { dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context) }
+    val syncAlertState by syncAlertStore.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(targetMassDeletionServiceId, syncAlertState.massDeletionHolds) {
+        val serviceId = targetMassDeletionServiceId ?: return@LaunchedEffect
+        val hold = syncAlertState.massDeletionHolds[serviceId]
+        if (hold != null) {
+            currentSubpage = CloudSubpage.OVERVIEW
+            activeMassDeletionHold = hold
+            massDeletionServiceName = hold.serviceName
+            massDeletionCandidateItems = hold.candidates.map { cand ->
+                val classification = runCatching {
+                    dev.ilamparithi.aournalpp.backup.model.ReconciliationClassification.valueOf(cand.classificationName)
+                }.getOrDefault(dev.ilamparithi.aournalpp.backup.model.ReconciliationClassification.REMOTE_DELETION)
+                dev.ilamparithi.aournalpp.backup.engine.ReconciliationPlanItem(
+                    relativePath = cand.relativePath,
+                    scope = cand.scope,
+                    classification = classification,
+                    localState = null,
+                    baseState = null,
+                    remoteState = null,
+                    resolvedRemotePath = cand.resolvedRemotePath
+                )
+            }
+            showMassDeletionDialog = true
+        }
+        onMassDeletionHandled()
+    }
 
     var showServiceDialog by remember { mutableStateOf(false) }
     var editingService by remember { mutableStateOf<ServiceConfig?>(null) }
@@ -476,11 +511,6 @@ fun CloudScreen(
                         AournalppApplication.applicationScope.launch(Dispatchers.IO) {
                             try {
                                 val report = engine.resolveConflicts(resolutions)
-                                val remaining = ConflictPersistenceManager.getInstance(context).getConflicts()
-                                if (remaining.isEmpty()) {
-                                    val nm = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
-                                    nm?.cancel(dev.ilamparithi.aournalpp.backup.worker.BackupWorker.CONFLICT_NOTIFICATION_ID)
-                                }
                                 refreshState()
                                 if (report.errors.isNotEmpty()) {
                                     coroutineScope.launch {
@@ -1112,6 +1142,41 @@ fun CloudScreen(
                                 )
                             }
                         }
+
+                        if (queueFailedCount > 0) {
+                            TextButton(
+                                onClick = {
+                                    FileTransferQueueManager.clearFailed(queueSelectedServiceId)
+                                    val store = dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
+                                    if (queueSelectedServiceId != null) {
+                                        store.clearServiceError(queueSelectedServiceId!!)
+                                    } else {
+                                        store.clearAllErrors()
+                                    }
+                                    dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()?.reconcileNow()
+                                }
+                            ) {
+                                Text(stringResource(R.string.action_clear_failed))
+                            }
+                        }
+
+                        if (queueCloudFilteredItems.any { it.status != TransferStatus.IN_PROGRESS }) {
+                            TextButton(
+                                onClick = {
+                                    FileTransferQueueManager.clearAll(queueSelectedServiceId)
+                                    val store = dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
+                                    if (queueSelectedServiceId != null) {
+                                        store.clearServiceError(queueSelectedServiceId!!)
+                                    } else {
+                                        store.clearAllErrors()
+                                        store.dismissCompletedSummary()
+                                    }
+                                    dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()?.reconcileNow()
+                                }
+                            ) {
+                                Text(stringResource(R.string.action_clear_all))
+                            }
+                        }
                     }
                 }
             }
@@ -1685,6 +1750,50 @@ fun CloudScreen(
                     TextButton(onClick = { showDeviceRenameDialog = false }) {
                         Text(stringResource(android.R.string.cancel))
                     }
+                }
+            }
+        )
+    }
+
+    if (showMassDeletionDialog) {
+        val currentHold = activeMassDeletionHold
+        MassDeletionReviewDialog(
+            serviceName = massDeletionServiceName,
+            candidateItems = massDeletionCandidateItems,
+            onApproveDeletions = {
+                showMassDeletionDialog = false
+                if (currentHold != null) {
+                    coroutineScope.launch {
+                        val res = engine.executeMassDeletionHold(currentHold, quarantineToTrash = false)
+                        if (res.isSuccess) {
+                            snackbarHostState.showSnackbar("Deleted ${res.getOrDefault(0)} item(s) on ${currentHold.serviceName}")
+                        } else {
+                            snackbarHostState.showSnackbar("Failed: ${res.exceptionOrNull()?.message}")
+                        }
+                        refreshState()
+                    }
+                }
+            },
+            onQuarantineAllToTrash = {
+                showMassDeletionDialog = false
+                if (currentHold != null) {
+                    coroutineScope.launch {
+                        val res = engine.executeMassDeletionHold(currentHold, quarantineToTrash = true)
+                        if (res.isSuccess) {
+                            snackbarHostState.showSnackbar("Moved ${res.getOrDefault(0)} item(s) to trash on ${currentHold.serviceName}")
+                        } else {
+                            snackbarHostState.showSnackbar("Failed: ${res.exceptionOrNull()?.message}")
+                        }
+                        refreshState()
+                    }
+                }
+            },
+            onCancel = {
+                showMassDeletionDialog = false
+                if (currentHold != null) {
+                    dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()
+                        ?.onMassDeletionResolved(currentHold.serviceId)
+                        ?: syncAlertStore.clearMassDeletionHold(currentHold.serviceId)
                 }
             }
         )

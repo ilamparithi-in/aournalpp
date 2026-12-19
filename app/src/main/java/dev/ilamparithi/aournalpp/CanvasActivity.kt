@@ -72,6 +72,8 @@ class CanvasActivity : ComponentActivity() {
         @Volatile
         private var instance: CanvasActivity? = null
 
+        internal fun currentInstance(): CanvasActivity? = instance
+
         fun handleBackgroundCloseRequest() {
             instance?.requestBackgroundClose()
         }
@@ -262,6 +264,18 @@ class CanvasActivity : ComponentActivity() {
             setPackage(packageName)
         }
         sendBroadcast(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        CanvasSessionService.setForegroundState(this, true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !isFinishing) {
+            CanvasSessionService.setForegroundState(this, false)
+        }
     }
 
     override fun onResume() {
@@ -554,6 +568,49 @@ class CanvasActivity : ComponentActivity() {
                 }
             }
         )
+    }
+
+    internal fun performQuotaAutoSaveAndClose(onResult: (closedCleanly: Boolean, blockReason: String?) -> Unit) {
+        if (isAppExitInProgress || !::sessionManager.isInitialized) {
+            onResult(false, "Session busy or not initialized")
+            return
+        }
+        isAppExitInProgress = true
+        Log.i("CanvasActivity", "Executing background quota auto-save-and-close...")
+        sessionManager.initiateAutoSaveAndClose(
+            onAllClosed = {
+                runOnUiThread {
+                    Log.i("CanvasActivity", "Quota auto-save-and-close succeeded. Finalizing session.")
+                    sessionManager.stopSession()
+                    try {
+                        sendBroadcast(Intent("dev.ilamparithi.aournalpp.ACTION_SESSION_CLOSED").setPackage(packageName))
+                    } catch (e: Exception) {
+                        Log.w("CanvasActivity", "Failed to send ACTION_SESSION_CLOSED broadcast", e)
+                    }
+                    onResult(true, null)
+                    finishAndRemoveTask()
+                }
+            },
+            onBlocked = { reason ->
+                runOnUiThread {
+                    isAppExitInProgress = false
+                    Log.w("CanvasActivity", "Quota auto-save-and-close blocked: $reason")
+                    onResult(false, reason)
+                }
+            }
+        )
+    }
+
+    internal fun handleQuotaTimeoutShutdown() {
+        if (isFinishing || isDestroyed) return
+        Log.w("CanvasActivity", "Shutting down CanvasActivity after dataSync FGS timeout.")
+        if (::sessionManager.isInitialized) {
+            sessionManager.stopSession()
+        }
+        try {
+            sendBroadcast(Intent("dev.ilamparithi.aournalpp.ACTION_SESSION_CLOSED").setPackage(packageName))
+        } catch (_: Exception) {}
+        finishAndRemoveTask()
     }
 
     internal fun handleSmartBackPress() {

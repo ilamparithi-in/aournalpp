@@ -834,6 +834,7 @@ static void activate_window(Display *dpy, Window root, Window target) {
     ev.xclient.type = ClientMessage;
     ev.xclient.window = target;
     ev.xclient.message_type = net_active;
+    ev.xclient.format = 32;
     ev.xclient.data.l[0] = 2; // Source = Pager (window switcher/taskbar) to
                               // bypass focus-stealing suppression
     ev.xclient.data.l[1] = CurrentTime;
@@ -1161,7 +1162,8 @@ int main(int argc, char **argv) {
 
     int ret = poll(pfds, 2, 400); // 400ms periodic refresh & poll
     if (ret > 0) {
-      if (pfds[1].revents & (POLLIN | POLLHUP)) {
+      int stdin_eof = 0;
+      if (pfds[1].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
         while (1) {
           if (ipc_accum_len >= sizeof(ipc_accum) - 1) {
             ipc_accum_len = 0;
@@ -1176,14 +1178,16 @@ int main(int argc, char **argv) {
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
               break;
             }
+            stdin_eof = 1;
             break;
           } else {
             // EOF on stdin
+            stdin_eof = 1;
             break;
           }
         }
       }
-      if ((pfds[1].revents & POLLHUP) && ipc_accum_len == 0) {
+      if (stdin_eof || ((pfds[1].revents & POLLHUP) && ipc_accum_len == 0)) {
         break;
       }
     } else if (ret == 0) {

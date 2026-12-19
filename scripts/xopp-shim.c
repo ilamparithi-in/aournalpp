@@ -182,7 +182,7 @@ static int g_num_domain_dirs = 0;
 static char g_current_domain[64] = "xournalpp";
 static char g_current_locale[64] = "";
 
-static const char *get_domain_dir(const char *domain) {
+static const char *get_domain_dir(const char *domain, char *def_buf, size_t def_buf_len) {
     if (!domain || !*domain) domain = g_current_domain;
     for (int i = 0; i < g_num_domain_dirs; i++) {
         if (strcmp(g_domain_dirs[i].domain, domain) == 0) {
@@ -193,10 +193,9 @@ static const char *get_domain_dir(const char *domain) {
     if (textdomaindir && *textdomaindir) return textdomaindir;
 
     const char *prefix = getenv("PREFIX");
-    if (prefix && *prefix) {
-        static char def_path[1024];
-        snprintf(def_path, sizeof(def_path), "%s/share/locale", prefix);
-        return def_path;
+    if (prefix && *prefix && def_buf && def_buf_len > 0) {
+        snprintf(def_buf, def_buf_len, "%s/share/locale", prefix);
+        return def_buf;
     }
     return "/data/data/dev.ilamparithi.aournalpp/files/usr/share/locale";
 }
@@ -218,26 +217,41 @@ static int try_mmap_mo(const char *filepath, mo_catalog_t *cat) {
     int fd = open(filepath, O_RDONLY);
     if (fd < 0) return 0;
     struct stat st;
-    if (fstat(fd, &st) < 0 || st.st_size < 28) {
+    if (fstat(fd, &st) < 0 || st.st_size < 28 || (uint64_t)st.st_size > (uint64_t)SIZE_MAX) {
         close(fd);
         return 0;
     }
-    void *map = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd, 0);
+    size_t file_size = (size_t)st.st_size;
+    void *map = mmap(NULL, file_size, PROT_READ, MAP_SHARED, fd, 0);
     close(fd);
     if (map == MAP_FAILED) return 0;
 
     const uint32_t *hdr = (const uint32_t *)map;
     // GNU MO magic number: 0x950412de
     if (hdr[0] != 0x950412de) {
-        munmap(map, st.st_size);
+        munmap(map, file_size);
+        return 0;
+    }
+
+    uint32_t count = hdr[2];
+    uint32_t orig_tab = hdr[3];
+    uint32_t trans_tab = hdr[4];
+
+    // Validate header counts and table offsets against mapped file bounds to prevent OOB reads.
+    if (count > (uint32_t)(INT32_MAX / 2) ||
+        orig_tab < 28 || trans_tab < 28 ||
+        (orig_tab & 3u) != 0 || (trans_tab & 3u) != 0 ||
+        (uint64_t)orig_tab + (uint64_t)count * 8u > (uint64_t)file_size ||
+        (uint64_t)trans_tab + (uint64_t)count * 8u > (uint64_t)file_size) {
+        munmap(map, file_size);
         return 0;
     }
 
     cat->data = (const uint8_t *)map;
-    cat->size = st.st_size;
-    cat->count = hdr[2];
-    cat->orig_tab = hdr[3];
-    cat->trans_tab = hdr[4];
+    cat->size = file_size;
+    cat->count = count;
+    cat->orig_tab = orig_tab;
+    cat->trans_tab = trans_tab;
     return 1;
 }
 
@@ -254,7 +268,8 @@ static mo_catalog_t *get_or_load_catalog(const char *domain, const char *lang) {
 
     if (g_num_catalogs >= MAX_MO_CATALOGS) return NULL;
 
-    const char *base_dir = get_domain_dir(domain);
+    char def_dir_buf[1024];
+    const char *base_dir = get_domain_dir(domain, def_dir_buf, sizeof(def_dir_buf));
     char mo_path[1024];
 
     // Try lang directly: share/locale/<lang>/LC_MESSAGES/<domain>.mo
@@ -286,17 +301,32 @@ static mo_catalog_t *get_or_load_catalog(const char *domain, const char *lang) {
     return NULL;
 }
 
+static const char *mo_entry_cstr(const mo_catalog_t *cat, uint32_t tab_offset, int index) {
+    if (!cat || !cat->data || index < 0 || (uint32_t)index >= cat->count) return NULL;
+    uint64_t ent_offset = (uint64_t)tab_offset + (uint64_t)(uint32_t)index * 8u;
+    if (ent_offset + 8u > (uint64_t)cat->size) return NULL;
+    const uint32_t *ent = (const uint32_t *)(cat->data + ent_offset);
+    uint32_t len = ent[0];
+    uint32_t off = ent[1];
+    if ((uint64_t)off >= (uint64_t)cat->size || (uint64_t)len >= (uint64_t)cat->size - (uint64_t)off) {
+        return NULL;
+    }
+    if (cat->data[(size_t)off + (size_t)len] != '\0') {
+        return NULL;
+    }
+    return (const char *)(cat->data + off);
+}
+
 static const char *mo_lookup(mo_catalog_t *cat, const char *key) {
     if (!cat || !cat->data || !key) return NULL;
     int l = 0, r = (int)cat->count - 1;
     while (l <= r) {
         int m = l + (r - l) / 2;
-        const uint32_t *o_ent = (const uint32_t *)(cat->data + cat->orig_tab + m * 8);
-        const char *orig_str = (const char *)(cat->data + o_ent[1]);
+        const char *orig_str = mo_entry_cstr(cat, cat->orig_tab, m);
+        if (!orig_str) return NULL;
         int cmp = strcmp(key, orig_str);
         if (cmp == 0) {
-            const uint32_t *t_ent = (const uint32_t *)(cat->data + cat->trans_tab + m * 8);
-            return (const char *)(cat->data + t_ent[1]);
+            return mo_entry_cstr(cat, cat->trans_tab, m);
         }
         if (cmp < 0) r = m - 1;
         else l = m + 1;
@@ -313,9 +343,11 @@ static const char *do_translate(const char *domain, const char *context, const c
     // Determine target languages to try from env or settings
     const char *langs[6] = {NULL};
     int n_langs = 0;
+    char lang_buf[256];
+    char s_prim[64];
+    char s_pref[64];
 
     const char *env_language = getenv("LANGUAGE");
-    char lang_buf[256];
     if (env_language && *env_language) {
         strncpy(lang_buf, env_language, sizeof(lang_buf) - 1);
         lang_buf[sizeof(lang_buf) - 1] = '\0';
@@ -334,7 +366,6 @@ static const char *do_translate(const char *domain, const char *context, const c
         const char *env_lang = getenv("LANG");
         const char *primary = env_lc_all ? env_lc_all : (env_lc_msgs ? env_lc_msgs : (env_lang ? env_lang : g_current_locale));
         if (primary && *primary && strcmp(primary, "C") != 0 && strcmp(primary, "POSIX") != 0 && strcmp(primary, "default") != 0) {
-            static char s_prim[64];
             normalize_lang(primary, s_prim, sizeof(s_prim));
             langs[0] = s_prim;
             n_langs = 1;
@@ -362,7 +393,6 @@ static const char *do_translate(const char *domain, const char *context, const c
                                 v += 7;
                                 char *endq = strchr(v, '"');
                                 if (endq && endq > v) {
-                                    static char s_pref[64];
                                     size_t len = (size_t)(endq - v);
                                     if (len < sizeof(s_pref)) {
                                         memcpy(s_pref, v, len);
@@ -585,12 +615,12 @@ int execve(const char *pathname, char *const argv[], char *const envp[]) {
 
     // Attempt to redirect to Android's executable nativeLibraryDir
     // Android packages executables as lib<name>.so (or lib<name_with_underscores>.so)
+    char fallback_dir[512];
     const char *native_lib_dir = getenv("ANDROID_APP_LIB_DIR");
     if (!native_lib_dir || !*native_lib_dir) {
         // Fallback to searching first component in LD_LIBRARY_PATH
         const char *ld_path = getenv("LD_LIBRARY_PATH");
         if (ld_path && *ld_path) {
-            static char fallback_dir[512];
             const char *colon = strchr(ld_path, ':');
             size_t len = colon ? (size_t)(colon - ld_path) : strlen(ld_path);
             if (len < sizeof(fallback_dir)) {

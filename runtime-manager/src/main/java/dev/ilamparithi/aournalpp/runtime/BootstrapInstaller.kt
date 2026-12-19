@@ -543,43 +543,10 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
             }
             
             // Ensure GSettings schemas are compiled for GTK file chooser and desktop settings
-            val schemasDir = File(env.shareDir, "glib-2.0/schemas")
-            val compileSchemasBin = env.resolveExecutable("glib-compile-schemas")
-            if (compileSchemasBin.exists() && schemasDir.exists()) {
-                try {
-                    val pb = ProcessBuilder(compileSchemasBin.absolutePath, schemasDir.absolutePath)
-                        .redirectErrorStream(true)
-                    pb.environment().putAll(env.getEnvMap())
-                    val p = pb.start()
-                    p.waitFor()
-                    Log.i(TAG, "Compiled glib schemas successfully in ${schemasDir.absolutePath}")
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to compile glib schemas", e)
-                }
-            }
+            env.compileGlibSchemas(onlyIfMissing = false)
 
             // Ensure gdk-pixbuf loaders.cache is generated for icon rendering
-            val gdkDir = File(env.libDir, "gdk-pixbuf-2.0/2.10.0")
-            val loadersCache = File(gdkDir, "loaders.cache")
-            val loadersDir = File(gdkDir, "loaders")
-            val queryLoadersBin = env.resolveExecutable("gdk-pixbuf-query-loaders")
-            if (queryLoadersBin.exists() && loadersDir.exists()) {
-                try {
-                    val loaderFiles = loadersDir.listFiles { _, name -> name.endsWith(".so") }
-                    if (!loaderFiles.isNullOrEmpty()) {
-                        val cmd = mutableListOf(queryLoadersBin.absolutePath)
-                        loaderFiles.forEach { cmd.add(it.absolutePath) }
-                        val pb = ProcessBuilder(cmd)
-                            .redirectOutput(loadersCache)
-                        pb.environment().putAll(env.getEnvMap())
-                        val p = pb.start()
-                        p.waitFor()
-                        Log.i(TAG, "Generated gdk-pixbuf loaders.cache successfully")
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to run gdk-pixbuf-query-loaders", e)
-                }
-            }
+            env.generateGdkPixbufLoadersCache(onlyIfMissing = false)
 
             val currentVersion = getCurrentAppVersionCode()
             val versionFile = File(env.rootDir, VERSION_FLAG)

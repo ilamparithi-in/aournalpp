@@ -191,4 +191,13 @@ class BootstrapInstallerTest {
         // Traversing outside root
         assertFalse(BootstrapInstaller.isSymlinkTargetWithinRoot(root, binDir, "../../../../../etc/passwd"))
     }
+
+    @Test
+    fun `test runProcessWithDrain handles output exceeding pipe buffer without deadlock`() {
+        val pb = ProcessBuilder("/bin/sh", "-c", "awk 'BEGIN { for (i = 0; i < 4000; i++) print \"0123456789abcdef0123456789abcdef\" }'")
+            .redirectErrorStream(true)
+        val (exitCode, output) = LinuxEnvironment.runProcessWithDrain(pb, timeoutSeconds = 10L)
+        assertEquals(0, exitCode)
+        assertTrue(output.length > 100_000)
+    }
 }

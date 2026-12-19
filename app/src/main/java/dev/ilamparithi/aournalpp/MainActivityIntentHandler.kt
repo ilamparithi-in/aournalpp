@@ -34,7 +34,8 @@ class MainActivityIntentHandler(
     private val onNavigateTab: (tabId: Int, subpage: CloudSubpage?) -> Unit,
     private val onShowPrompt: (file: File, isImport: Boolean) -> Unit,
     private val onShowActiveNotePrompt: (targetFile: File, match: ActiveNotesTracker.ActiveNoteMatch) -> Unit,
-    private val onShowAutosavePrompt: ((dev.ilamparithi.aournalpp.model.NoteDocument, dev.ilamparithi.aournalpp.model.AutosaveInfo) -> Unit)? = null
+    private val onShowAutosavePrompt: ((dev.ilamparithi.aournalpp.model.NoteDocument, dev.ilamparithi.aournalpp.model.AutosaveInfo) -> Unit)? = null,
+    private val onOpenMassDeletion: (serviceId: String) -> Unit = {}
 ) {
     companion object {
         private const val TAG = "MainActivityIntentHandler"
@@ -44,22 +45,33 @@ class MainActivityIntentHandler(
         if (intent == null) return
         val action = intent.action
 
-        // 1. Notification / Tab Navigation (e.g. Action Open Transfer Queue or Conflicts)
+        // 1. Notification / Tab Navigation (e.g. Action Open Transfer Queue, Conflicts, or Mass Deletion)
         if (action == "dev.ilamparithi.aournalpp.ACTION_OPEN_TRANSFER_QUEUE" ||
             action == "dev.ilamparithi.aournalpp.ACTION_OPEN_CONFLICTS" ||
+            action == "dev.ilamparithi.aournalpp.ACTION_OPEN_MASS_DELETION" ||
             intent.hasExtra("EXTRA_OPEN_TAB") ||
-            intent.hasExtra("EXTRA_CLOUD_SUBPAGE")
+            intent.hasExtra("EXTRA_CLOUD_SUBPAGE") ||
+            intent.hasExtra("EXTRA_MASS_DELETION_SERVICE_ID")
         ) {
             val tabId = intent.getIntExtra("EXTRA_OPEN_TAB", AppTab.CLOUD.id)
             val subpageStr = intent.getStringExtra("EXTRA_CLOUD_SUBPAGE")
+            val massDeletionServiceId = intent.getStringExtra("EXTRA_MASS_DELETION_SERVICE_ID")
             val subpage = when {
                 subpageStr == "CONFLICT_RESOLUTION" || subpageStr == "CONFLICTS" || action == "dev.ilamparithi.aournalpp.ACTION_OPEN_CONFLICTS" ->
                     CloudSubpage.CONFLICT_RESOLUTION
-                subpageStr == "TRANSFER_QUEUE" || action == "dev.ilamparithi.aournalpp.ACTION_OPEN_TRANSFER_QUEUE" ->
+                subpageStr == "TRANSFER_QUEUE" || action == "dev.ilamparithi.aournalpp.ACTION_OPEN_TRANSFER_QUEUE" -> {
+                    dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()
+                        ?.onTransferQueueOpened()
                     CloudSubpage.TRANSFER_QUEUE
+                }
                 else -> null
             }
             onNavigateTab(tabId, subpage)
+            if ((action == "dev.ilamparithi.aournalpp.ACTION_OPEN_MASS_DELETION" || !massDeletionServiceId.isNullOrBlank()) &&
+                !massDeletionServiceId.isNullOrBlank()
+            ) {
+                onOpenMassDeletion(massDeletionServiceId)
+            }
             return
         }
 

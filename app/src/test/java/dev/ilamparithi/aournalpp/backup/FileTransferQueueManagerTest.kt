@@ -14,7 +14,7 @@ class FileTransferQueueManagerTest {
 
     @Before
     fun setup() {
-        FileTransferQueueManager.clearAll()
+        FileTransferQueueManager.resetForTesting()
     }
 
     @Test

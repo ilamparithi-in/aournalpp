@@ -108,6 +108,10 @@ fun TransferQueueSubpage(
     val allServices by vault.servicesFlow.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
+    LaunchedEffect(Unit) {
+        dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()?.onTransferQueueOpened()
+    }
+
     // Multi-cloud detection & filtering
     val cloudServices = remember(items) {
         items.map { it.serviceId to it.serviceName }.distinct()
@@ -262,13 +266,42 @@ fun TransferQueueSubpage(
                         }
                     }
 
-                    // Clear Completed Transfers
+                    // Clear Completed / Failed / All Transfers
                     if (completedCount > 0) {
                         IconButton(onClick = { FileTransferQueueManager.clearCompleted(selectedServiceId) }) {
                             Icon(
                                 Icons.Default.DeleteSweep,
                                 contentDescription = stringResource(R.string.action_clear_completed)
                             )
+                        }
+                    }
+                    if (failedCount > 0) {
+                        TextButton(onClick = {
+                            FileTransferQueueManager.clearFailed(selectedServiceId)
+                            val store = dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
+                            if (selectedServiceId != null) {
+                                store.clearServiceError(selectedServiceId!!)
+                            } else {
+                                store.clearAllErrors()
+                            }
+                            dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()?.reconcileNow()
+                        }) {
+                            Text(stringResource(R.string.action_clear_failed))
+                        }
+                    }
+                    if (cloudFilteredItems.any { it.status != TransferStatus.IN_PROGRESS }) {
+                        TextButton(onClick = {
+                            FileTransferQueueManager.clearAll(selectedServiceId)
+                            val store = dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
+                            if (selectedServiceId != null) {
+                                store.clearServiceError(selectedServiceId!!)
+                            } else {
+                                store.clearAllErrors()
+                                store.dismissCompletedSummary()
+                            }
+                            dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()?.reconcileNow()
+                        }) {
+                            Text(stringResource(R.string.action_clear_all))
                         }
                     }
                 },

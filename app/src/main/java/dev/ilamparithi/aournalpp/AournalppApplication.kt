@@ -4,6 +4,8 @@ import android.app.Application
 import dev.ilamparithi.aournalpp.backup.security.CredentialsVault
 import dev.ilamparithi.aournalpp.data.DocumentRepository
 import dev.ilamparithi.aournalpp.data.X11Preferences
+import dev.ilamparithi.aournalpp.notifications.NotificationChannels
+import dev.ilamparithi.aournalpp.notifications.NotificationCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +23,8 @@ class AournalppApplication : Application() {
         X11Preferences.initDefaults(this)
         DocumentRepository.init(this)
         dev.ilamparithi.aournalpp.logging.CrashHandler.install(this)
+        NotificationChannels.ensureAll(this)
+        NotificationCoordinator.init(this, applicationScope)
         try {
             java.io.File(cacheDir, "sync_active.flag").delete()
         } catch (_: Exception) {}

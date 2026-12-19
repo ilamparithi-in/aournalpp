@@ -409,6 +409,24 @@ class BackupEngine(
             if (cbEval.isTripped) {
                 Log.w(TAG, "Mass deletion halted by circuit breaker for ${serviceConfig.name}: ${cbEval.reason}")
                 errors.add("Mass deletion circuit breaker tripped: ${cbEval.reason}")
+                val candidates = (remoteDeletions + localDeletions).map { item ->
+                    dev.ilamparithi.aournalpp.notifications.MassDeletionCandidate(
+                        relativePath = item.relativePath,
+                        scope = item.scope,
+                        resolvedRemotePath = item.resolvedRemotePath,
+                        classificationName = item.classification.name
+                    )
+                }
+                dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
+                    .recordMassDeletionHold(
+                        serviceId = serviceConfig.id,
+                        serviceName = serviceConfig.name,
+                        pendingCount = totalCandidateDeletions,
+                        candidates = candidates
+                    )
+            } else {
+                dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
+                    .clearMassDeletionHold(serviceConfig.id)
             }
 
             // Step 5: Execute Clean Ingress (Downloads)
@@ -705,6 +723,83 @@ class BackupEngine(
             FileTransferQueueManager.setSyncActive(false)
             provider.disconnect()
             lock.release()
+        }
+    }
+
+    /**
+     * Executes user-reviewed deletions from a tripped mass-deletion circuit breaker hold.
+     * Clears the hold and notification on completion.
+     */
+    suspend fun executeMassDeletionHold(
+        hold: dev.ilamparithi.aournalpp.notifications.MassDeletionHold,
+        quarantineToTrash: Boolean
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        val serviceConfig = vault.getService(hold.serviceId)
+            ?: return@withContext Result.failure(IllegalStateException("Cloud service no longer exists"))
+        val environment = env ?: LinuxEnvironment(context)
+        val provider = getStorageProvider(serviceConfig)
+        var processed = 0
+        try {
+            provider.testConnection().getOrThrow()
+            for (cand in hold.candidates) {
+                val classification = runCatching {
+                    ReconciliationClassification.valueOf(cand.classificationName)
+                }.getOrDefault(ReconciliationClassification.REMOTE_DELETION)
+
+                if (classification == ReconciliationClassification.LOCAL_DELETION) {
+                    if (quarantineToTrash) {
+                        val res = provider.moveToTrash(cand.resolvedRemotePath)
+                        if (res.isSuccess) {
+                            syncDao.delete(serviceConfig.id, cand.scope, cand.relativePath)
+                            processed++
+                        }
+                    } else {
+                        val res = provider.deleteFile(cand.resolvedRemotePath)
+                        if (res.isSuccess) {
+                            syncDao.delete(serviceConfig.id, cand.scope, cand.relativePath)
+                            processed++
+                        }
+                    }
+                } else {
+                    val planItem = ReconciliationPlanItem(
+                        relativePath = cand.relativePath,
+                        scope = cand.scope,
+                        classification = classification,
+                        localState = null,
+                        baseState = null,
+                        remoteState = null,
+                        resolvedRemotePath = cand.resolvedRemotePath
+                    )
+                    val targetFile = resolveDestinationForItem(environment, planItem, serviceConfig.customMappings)
+                    if (quarantineToTrash) {
+                        val trashFolder = File(
+                            environment.getNotesDirectory(),
+                            ".trash/${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())}"
+                        )
+                        trashFolder.mkdirs()
+                        val dest = File(trashFolder, targetFile.name)
+                        if (!targetFile.exists() || targetFile.renameTo(dest) || targetFile.delete()) {
+                            syncDao.delete(serviceConfig.id, cand.scope, cand.relativePath)
+                            processed++
+                        }
+                    } else {
+                        if (!targetFile.exists() || targetFile.delete()) {
+                            syncDao.delete(serviceConfig.id, cand.scope, cand.relativePath)
+                            processed++
+                        }
+                    }
+                }
+            }
+            dev.ilamparithi.aournalpp.notifications.NotificationCoordinator.currentInstance()
+                ?.onMassDeletionResolved(hold.serviceId)
+                ?: dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
+                    .clearMassDeletionHold(hold.serviceId)
+            Result.success(processed)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed executing mass deletion hold for ${hold.serviceName}", e)
+            Result.failure(e)
+        } finally {
+            provider.disconnect()
         }
     }
 

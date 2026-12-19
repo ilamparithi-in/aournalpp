@@ -9,12 +9,24 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import dev.ilamparithi.aournalpp.CanvasActivity
 import dev.ilamparithi.aournalpp.R
-import java.io.File
+import dev.ilamparithi.aournalpp.notifications.AppNotificationManager
+import dev.ilamparithi.aournalpp.notifications.NotificationChannels
+import dev.ilamparithi.aournalpp.notifications.NotificationIds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Foreground Service running in the isolated `:canvas` process.
@@ -28,14 +40,25 @@ import java.io.File
  */
 class CanvasSessionService : Service() {
 
+    data class BackgroundInterval(val startMs: Long, val endMs: Long)
+
+    enum class QuotaAction {
+        NONE,
+        SEND_REMINDER,
+        AUTO_SAVE_AND_CLOSE
+    }
+
     companion object {
         private const val TAG = "CanvasSessionService"
-        const val CHANNEL_ID = "canvas_session_channel"
-        const val NOTIFICATION_ID = 2001
+        const val CHANNEL_ID = NotificationChannels.CHANNEL_CANVAS_ACTIVE
+        const val ALERT_CHANNEL_ID = NotificationChannels.CHANNEL_CANVAS_ALERTS
+        const val NOTIFICATION_ID = NotificationIds.CANVAS_SESSION_ID
+        const val NOTIFICATION_ALERT_ID = NotificationIds.CANVAS_ALERT_ID
 
         const val ACTION_START = "dev.ilamparithi.aournalpp.action.START_CANVAS_SESSION"
         const val ACTION_UPDATE_TITLE = "dev.ilamparithi.aournalpp.action.UPDATE_CANVAS_SESSION_TITLE"
         const val ACTION_UPDATE_SYNC_PROGRESS = "dev.ilamparithi.aournalpp.action.UPDATE_CANVAS_SYNC_PROGRESS"
+        const val ACTION_SET_FOREGROUND_STATE = "dev.ilamparithi.aournalpp.action.SET_CANVAS_FOREGROUND_STATE"
         const val ACTION_STOP = "dev.ilamparithi.aournalpp.action.STOP_CANVAS_SESSION"
 
         const val EXTRA_NOTE_TITLE = "extra_note_title"
@@ -44,6 +67,102 @@ class CanvasSessionService : Service() {
         const val EXTRA_SYNC_SERVICE_NAME = "extra_sync_service_name"
         const val EXTRA_SYNC_CURRENT_INDEX = "extra_sync_current_index"
         const val EXTRA_SYNC_TOTAL_COUNT = "extra_sync_total_count"
+        const val EXTRA_IS_FOREGROUND = "extra_is_foreground"
+
+        private const val QUOTA_PREFS_NAME = "canvas_quota_prefs"
+        private const val KEY_BG_INTERVALS = "bg_intervals"
+        private const val KEY_LAST_REMINDER_MS = "last_reminder_ms"
+
+        const val QUOTA_WINDOW_MS = 24L * 60L * 60L * 1000L
+        const val REMINDER_THRESHOLD_MS = 5L * 60L * 60L * 1000L
+        const val AUTO_CLOSE_THRESHOLD_MS = (5L * 60L + 45L) * 60L * 1000L
+        private const val QUOTA_POLL_INTERVAL_MS = 60_000L
+
+        /**
+         * Parses serialized `"start:end,..."` intervals, discarding any entries that ended
+         * completely before `[nowMs - windowMs]`.
+         */
+        fun parseIntervals(
+            raw: String?,
+            nowMs: Long,
+            windowMs: Long = QUOTA_WINDOW_MS
+        ): List<BackgroundInterval> {
+            if (raw.isNullOrBlank()) return emptyList()
+            val windowStart = nowMs - windowMs
+            return raw.split(",")
+                .mapNotNull { token ->
+                    val parts = token.split(":")
+                    if (parts.size != 2) return@mapNotNull null
+                    val start = parts[0].toLongOrNull() ?: return@mapNotNull null
+                    val end = parts[1].toLongOrNull() ?: return@mapNotNull null
+                    if (end <= start || end <= windowStart || start >= nowMs) return@mapNotNull null
+                    BackgroundInterval(maxOf(start, windowStart), minOf(end, nowMs))
+                }
+        }
+
+        /**
+         * Serializes pruned background intervals falling inside `[nowMs - windowMs, nowMs]`.
+         */
+        fun serializeIntervals(
+            intervals: List<BackgroundInterval>,
+            nowMs: Long,
+            windowMs: Long = QUOTA_WINDOW_MS
+        ): String {
+            val windowStart = nowMs - windowMs
+            return intervals
+                .mapNotNull { interval ->
+                    val s = maxOf(interval.startMs, windowStart)
+                    val e = minOf(interval.endMs, nowMs)
+                    if (e > s) BackgroundInterval(s, e) else null
+                }
+                .joinToString(",") { "${it.startMs}:${it.endMs}" }
+        }
+
+        /**
+         * Computes cumulative milliseconds spent in the background within the rolling `[nowMs - windowMs, nowMs]` window.
+         */
+        fun pruneAndComputeUsedMs(
+            intervals: List<BackgroundInterval>,
+            activeSegmentStartMs: Long?,
+            nowMs: Long,
+            windowMs: Long = QUOTA_WINDOW_MS
+        ): Long {
+            val windowStart = nowMs - windowMs
+            var total = 0L
+            for (interval in intervals) {
+                val start = maxOf(interval.startMs, windowStart)
+                val end = minOf(interval.endMs, nowMs)
+                if (end > start) {
+                    total += (end - start)
+                }
+            }
+            if (activeSegmentStartMs != null) {
+                val start = maxOf(activeSegmentStartMs, windowStart)
+                if (nowMs > start) {
+                    total += (nowMs - start)
+                }
+            }
+            return total
+        }
+
+        /**
+         * Evaluates which quota protection action to trigger given cumulative background duration.
+         */
+        fun evaluateQuotaAction(
+            usedMs: Long,
+            reminderSent: Boolean,
+            autoCloseTriggered: Boolean,
+            reminderThresholdMs: Long = REMINDER_THRESHOLD_MS,
+            autoCloseThresholdMs: Long = AUTO_CLOSE_THRESHOLD_MS
+        ): QuotaAction {
+            if (!autoCloseTriggered && usedMs >= autoCloseThresholdMs) {
+                return QuotaAction.AUTO_SAVE_AND_CLOSE
+            }
+            if (!reminderSent && usedMs >= reminderThresholdMs) {
+                return QuotaAction.SEND_REMINDER
+            }
+            return QuotaAction.NONE
+        }
 
         @Volatile
         private var isRunning: Boolean = false
@@ -154,6 +273,23 @@ class CanvasSessionService : Service() {
         }
 
         /**
+         * Reports whether CanvasActivity is currently visible in the foreground so Android 15+
+         * rolling background quota tracking counts only background duration.
+         */
+        fun setForegroundState(context: Context, isInForeground: Boolean) {
+            if (!isRunning) return
+            val intent = Intent(context, CanvasSessionService::class.java).apply {
+                action = ACTION_SET_FOREGROUND_STATE
+                putExtra(EXTRA_IS_FOREGROUND, isInForeground)
+            }
+            try {
+                context.startService(intent)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to update foreground state in CanvasSessionService", e)
+            }
+        }
+
+        /**
          * Helper to stop the foreground canvas session.
          */
         fun stopSession(context: Context) {
@@ -175,23 +311,62 @@ class CanvasSessionService : Service() {
     private var syncCurrentIndex: Int = 0
     private var syncTotalCount: Int = 0
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var quotaMonitorJob: Job? = null
+    private var isCanvasInForeground: Boolean = true
+    private var activeBackgroundStartMs: Long? = null
+    @Volatile
+    private var autoCloseTriggered: Boolean = false
+    @Volatile
+    private var autoCloseCompletedCleanly: Boolean = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var appNotificationManager: AppNotificationManager
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         isRunning = true
-        createNotificationChannel()
+        appNotificationManager = AppNotificationManager(this)
+        NotificationChannels.ensureAll(this)
     }
 
     override fun onDestroy() {
+        commitActiveBackgroundSegment(System.currentTimeMillis())
+        quotaMonitorJob?.cancel()
+        quotaMonitorJob = null
+        serviceScope.cancel()
         isRunning = false
         super.onDestroy()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            super.onTimeout(startId, fgsType)
+        }
+        Log.w(TAG, "dataSync FGS timeout invoked (startId=$startId, fgsType=$fgsType). Stopping immediately.")
+        commitActiveBackgroundSegment(System.currentTimeMillis())
+        quotaMonitorJob?.cancel()
+        if (!autoCloseCompletedCleanly) {
+            postQuotaAlertNotification(
+                title = getString(R.string.notification_canvas_quota_timeout_title),
+                message = getString(R.string.notification_canvas_quota_timeout_text),
+                openMainApp = true
+            )
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+        mainHandler.post {
+            CanvasActivity.currentInstance()?.handleQuotaTimeoutShutdown()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
                 Log.i(TAG, "Stopping canvas session foreground service")
+                commitActiveBackgroundSegment(System.currentTimeMillis())
+                quotaMonitorJob?.cancel()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -210,7 +385,7 @@ class CanvasSessionService : Service() {
                     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                     nm?.notify(NOTIFICATION_ID, notification)
                 }
-                return START_STICKY
+                return START_NOT_STICKY
             }
             ACTION_UPDATE_SYNC_PROGRESS -> {
                 if (!isRunning) {
@@ -224,7 +399,16 @@ class CanvasSessionService : Service() {
                 val notification = buildNotification(currentNoteTitle, currentNoteCount)
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 nm?.notify(NOTIFICATION_ID, notification)
-                return START_STICKY
+                return START_NOT_STICKY
+            }
+            ACTION_SET_FOREGROUND_STATE -> {
+                if (!isRunning) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                val foreground = intent.getBooleanExtra(EXTRA_IS_FOREGROUND, true)
+                onCanvasForegroundStateChanged(foreground)
+                return START_NOT_STICKY
             }
             ACTION_START -> {
                 val title = intent.getStringExtra(EXTRA_NOTE_TITLE) ?: currentNoteTitle
@@ -246,62 +430,125 @@ class CanvasSessionService : Service() {
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to startForeground CanvasSessionService", e)
                 }
-                return START_STICKY
+                return START_NOT_STICKY
             }
             else -> {
                 if (!isRunning) {
                     stopSelf()
-                    return START_NOT_STICKY
                 }
+                return START_NOT_STICKY
             }
         }
-        return START_STICKY
     }
 
-    private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            getString(R.string.notification_channel_canvas_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = getString(R.string.notification_channel_canvas_desc)
-            setShowBadge(false)
+    private fun onCanvasForegroundStateChanged(foreground: Boolean) {
+        if (foreground) {
+            appNotificationManager.cancelCanvasAlert()
         }
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        nm?.createNotificationChannel(channel)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            isCanvasInForeground = foreground
+            return
+        }
+        val nowMs = System.currentTimeMillis()
+        isCanvasInForeground = foreground
+        if (foreground) {
+            commitActiveBackgroundSegment(nowMs)
+            quotaMonitorJob?.cancel()
+            quotaMonitorJob = null
+        } else {
+            if (activeBackgroundStartMs == null) {
+                activeBackgroundStartMs = nowMs
+            }
+            ensureQuotaMonitorRunning()
+        }
+    }
+
+    private fun commitActiveBackgroundSegment(nowMs: Long) {
+        val segStart = activeBackgroundStartMs ?: return
+        activeBackgroundStartMs = null
+        if (nowMs <= segStart) return
+        val prefs = getSharedPreferences(QUOTA_PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = parseIntervals(prefs.getString(KEY_BG_INTERVALS, null), nowMs)
+        val updated = existing + BackgroundInterval(segStart, nowMs)
+        prefs.edit().putString(KEY_BG_INTERVALS, serializeIntervals(updated, nowMs)).apply()
+    }
+
+    private fun ensureQuotaMonitorRunning() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        if (quotaMonitorJob?.isActive == true) return
+        quotaMonitorJob = serviceScope.launch {
+            while (isActive && !isCanvasInForeground && isRunning) {
+                evaluateBackgroundQuotaTick()
+                delay(QUOTA_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun evaluateBackgroundQuotaTick() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val nowMs = System.currentTimeMillis()
+        val prefs = getSharedPreferences(QUOTA_PREFS_NAME, Context.MODE_PRIVATE)
+        val intervals = parseIntervals(prefs.getString(KEY_BG_INTERVALS, null), nowMs)
+        val usedMs = pruneAndComputeUsedMs(intervals, activeBackgroundStartMs, nowMs)
+        val lastReminderMs = prefs.getLong(KEY_LAST_REMINDER_MS, 0L)
+        val reminderRecentlySent = lastReminderMs > 0L && (nowMs - lastReminderMs) < (QUOTA_WINDOW_MS - REMINDER_THRESHOLD_MS)
+
+        when (evaluateQuotaAction(usedMs, reminderRecentlySent, autoCloseTriggered)) {
+            QuotaAction.SEND_REMINDER -> {
+                prefs.edit().putLong(KEY_LAST_REMINDER_MS, nowMs).apply()
+                postQuotaAlertNotification(
+                    title = getString(R.string.notification_canvas_quota_reminder_title),
+                    message = getString(R.string.notification_canvas_quota_reminder_text),
+                    openMainApp = false
+                )
+            }
+            QuotaAction.AUTO_SAVE_AND_CLOSE -> {
+                autoCloseTriggered = true
+                commitActiveBackgroundSegment(nowMs)
+                quotaMonitorJob?.cancel()
+                mainHandler.post {
+                    val activity = CanvasActivity.currentInstance()
+                    if (activity == null) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                        return@post
+                    }
+                    activity.performQuotaAutoSaveAndClose { closedCleanly, _ ->
+                        if (closedCleanly) {
+                            autoCloseCompletedCleanly = true
+                            postQuotaAlertNotification(
+                                title = getString(R.string.notification_canvas_quota_autoclosed_title),
+                                message = getString(R.string.notification_canvas_quota_autoclosed_text),
+                                openMainApp = true
+                            )
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        } else {
+                            postQuotaAlertNotification(
+                                title = getString(R.string.notification_canvas_quota_blocked_title),
+                                message = getString(R.string.notification_canvas_quota_blocked_text),
+                                openMainApp = false
+                            )
+                        }
+                    }
+                }
+            }
+            QuotaAction.NONE -> Unit
+        }
+    }
+
+    private fun postQuotaAlertNotification(title: String, message: String, openMainApp: Boolean) {
+        appNotificationManager.postCanvasAlert(title, message, openMainApp)
     }
 
     private fun buildNotification(noteTitle: String?, noteCount: Int = currentNoteCount): Notification {
-        val openCanvasIntent = Intent(this, CanvasActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            openCanvasIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val contentText = formatNotificationText(this, noteTitle, noteCount)
         val subText = if (isSyncingState) formatSyncSubText(this, syncServiceName, syncCurrentIndex, syncTotalCount) else null
-
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(getString(R.string.notification_canvas_title))
-            .setContentText(contentText)
-            .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentIntent(pendingIntent)
-
-        if (subText != null) {
-            builder.setSubText(subText)
-            if (syncTotalCount > 0) {
-                builder.setProgress(syncTotalCount, syncCurrentIndex, false)
-            }
-        }
-
-        return builder.build()
+        return appNotificationManager.buildCanvasSessionNotification(
+            contentText = contentText,
+            subText = subText,
+            syncCurrent = syncCurrentIndex,
+            syncTotal = syncTotalCount
+        )
     }
 }

@@ -147,7 +147,6 @@ fun CloudBackupSettingsScreen(
 
     val intervalOptions = listOf(
         0 to "Manual Only",
-        5 to "Every 5 Minutes",
         15 to "Every 15 Minutes",
         30 to "Every 30 Minutes",
         60 to "Every 1 Hour",

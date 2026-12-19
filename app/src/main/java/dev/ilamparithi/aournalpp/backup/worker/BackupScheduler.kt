@@ -45,9 +45,9 @@ object BackupScheduler {
             cancelDailySync(workManager)
         }
 
-        // 2. Interval-based periodic sync (e.g. every 15m, 30m, 60m)
+        // 2. Interval-based periodic sync (e.g. every 15m, 30m, 60m, 24h)
         val intervalMinutes = prefs.periodicSyncIntervalMinutes
-        if (intervalMinutes in 15..1439) {
+        if (BackupPreferences.isScheduledBackgroundInterval(intervalMinutes)) {
             scheduleIntervalSync(context, intervalMinutes.toLong(), prefs.isWifiOnlyEnabled)
         } else {
             cancelIntervalSync(workManager)

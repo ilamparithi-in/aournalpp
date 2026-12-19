@@ -32,6 +32,25 @@ class BackupPreferences(context: Context) {
 
         val CIRCUIT_BREAKER_MAX_FILES_RANGE = 1..25
         val CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE = 5..50
+        const val MIN_PERIODIC_SYNC_INTERVAL_MINUTES = 15
+        const val MAX_PERIODIC_SYNC_INTERVAL_MINUTES = 1440
+        val PERIODIC_SYNC_INTERVAL_OPTIONS = listOf(0, 15, 30, 60, 1440)
+
+        /**
+         * Normalizes saved sync intervals so legacy sub-15-minute values (such as 5 minutes)
+         * migrate cleanly to Android WorkManager's 15-minute minimum while preserving 0 (Manual Only).
+         */
+        fun normalizePeriodicSyncIntervalMinutes(minutes: Int): Int {
+            return when {
+                minutes <= 0 -> 0
+                minutes < MIN_PERIODIC_SYNC_INTERVAL_MINUTES -> MIN_PERIODIC_SYNC_INTERVAL_MINUTES
+                minutes > MAX_PERIODIC_SYNC_INTERVAL_MINUTES -> MAX_PERIODIC_SYNC_INTERVAL_MINUTES
+                else -> minutes
+            }
+        }
+
+        fun isScheduledBackgroundInterval(minutes: Int): Boolean =
+            minutes in MIN_PERIODIC_SYNC_INTERVAL_MINUTES..MAX_PERIODIC_SYNC_INTERVAL_MINUTES
 
         fun isValidMaxDeletionCount(count: Int): Boolean = count in CIRCUIT_BREAKER_MAX_FILES_RANGE
         fun isValidMaxDeletionPercentage(percentage: Int): Boolean = percentage in CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE
@@ -52,8 +71,18 @@ class BackupPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_CHECK_REMOTE_CHANGES_ON_LAUNCH, value).apply()
 
     var periodicSyncIntervalMinutes: Int
-        get() = prefs.getInt(KEY_PERIODIC_SYNC_INTERVAL_MINUTES, 15) // 0 = Manual, 5, 15, 30, 60, 1440
-        set(value) = prefs.edit().putInt(KEY_PERIODIC_SYNC_INTERVAL_MINUTES, value).apply()
+        get() {
+            val raw = prefs.getInt(KEY_PERIODIC_SYNC_INTERVAL_MINUTES, MIN_PERIODIC_SYNC_INTERVAL_MINUTES) // 0 = Manual, 15, 30, 60, 1440
+            val normalized = normalizePeriodicSyncIntervalMinutes(raw)
+            if (normalized != raw && prefs.contains(KEY_PERIODIC_SYNC_INTERVAL_MINUTES)) {
+                prefs.edit().putInt(KEY_PERIODIC_SYNC_INTERVAL_MINUTES, normalized).apply()
+            }
+            return normalized
+        }
+        set(value) = prefs.edit().putInt(
+            KEY_PERIODIC_SYNC_INTERVAL_MINUTES,
+            normalizePeriodicSyncIntervalMinutes(value)
+        ).apply()
 
     var isDailyScheduledSyncEnabled: Boolean
         get() = prefs.getBoolean(KEY_DAILY_SCHEDULED_SYNC, false)

@@ -6,6 +6,7 @@ import android.system.Os
 import android.util.Log
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
 
 class LinuxEnvironment(private val context: Context) {
     companion object {
@@ -20,6 +21,52 @@ class LinuxEnvironment(private val context: Context) {
         const val PREF_KEY_EMERGENCY_DIR = "pref_special_emergency_dir"
         const val PREF_KEY_ONBOARDING_COMPLETED = AppPreferences.PREF_KEY_ONBOARDING_COMPLETED
         const val PREF_KEY_REDUCE_ANIMATIONS = AppPreferences.PREF_KEY_REDUCE_ANIMATIONS
+
+        /**
+         * Executes [processBuilder], draining stdout/stderr streams concurrently before waiting
+         * with [timeoutSeconds] so child processes never deadlock on full OS pipe buffers.
+         */
+        fun runProcessWithDrain(
+            processBuilder: ProcessBuilder,
+            timeoutSeconds: Long = 30L
+        ): Pair<Int, String> {
+            val process = processBuilder.start()
+            val errOutput = StringBuilder()
+            val errThread = Thread {
+                try {
+                    process.errorStream.bufferedReader().use { reader ->
+                        errOutput.append(reader.readText())
+                    }
+                } catch (_: Exception) {
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+
+            val stdOutput = try {
+                process.inputStream.bufferedReader().use { it.readText() }
+            } catch (_: Exception) {
+                ""
+            }
+
+            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                errThread.join(500L)
+                return -1 to "Process timed out after ${timeoutSeconds}s"
+            }
+            errThread.join(1000L)
+
+            val combined = buildString {
+                if (stdOutput.isNotBlank()) append(stdOutput)
+                if (errOutput.isNotBlank()) {
+                    if (isNotEmpty()) append('\n')
+                    append(errOutput)
+                }
+            }
+            return process.exitValue() to combined
+        }
 
         /**
          * Sanitizes Xournal++ settings XML content by ensuring 'autoloadMostRecent' and legacy 'autoloadLastFile'
@@ -373,46 +420,10 @@ class LinuxEnvironment(private val context: Context) {
         }
 
         // Self-heal: Compile GLib GSettings schemas if gschemas.compiled is missing
-        val schemasDir = File(shareDir, "glib-2.0/schemas")
-        val compileSchemasBin = resolveExecutable("glib-compile-schemas")
-        val compiledSchema = File(schemasDir, "gschemas.compiled")
-        if (!compiledSchema.exists() && compileSchemasBin.exists() && schemasDir.exists()) {
-            try {
-                val pb = ProcessBuilder(compileSchemasBin.absolutePath, schemasDir.absolutePath)
-                    .directory(homeDir)
-                    .redirectErrorStream(true)
-                pb.environment().putAll(getEnvMap())
-                val p = pb.start()
-                p.waitFor()
-                Log.i(TAG, "Self-healed & compiled glib schemas in ${schemasDir.absolutePath}")
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to compile glib schemas during ensureDirectoryTree", e)
-            }
-        }
+        compileGlibSchemas(onlyIfMissing = true)
 
         // Self-heal: Generate GDK Pixbuf loaders.cache if missing or empty
-        val gdkDir = File(libDir, "gdk-pixbuf-2.0/2.10.0")
-        val loadersCache = File(gdkDir, "loaders.cache")
-        val loadersDir = File(gdkDir, "loaders")
-        val queryLoadersBin = resolveExecutable("gdk-pixbuf-query-loaders")
-        if ((!loadersCache.exists() || loadersCache.length() == 0L) && queryLoadersBin.exists() && loadersDir.exists()) {
-            try {
-                val loaderFiles = loadersDir.listFiles { _, name -> name.endsWith(".so") }
-                if (!loaderFiles.isNullOrEmpty()) {
-                    val cmd = mutableListOf(queryLoadersBin.absolutePath)
-                    loaderFiles.forEach { cmd.add(it.absolutePath) }
-                    val pb = ProcessBuilder(cmd)
-                        .directory(homeDir)
-                        .redirectOutput(loadersCache)
-                    pb.environment().putAll(getEnvMap())
-                    val p = pb.start()
-                    p.waitFor()
-                    Log.i(TAG, "Self-healed & generated gdk-pixbuf loaders.cache")
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to generate loaders.cache during ensureDirectoryTree", e)
-            }
-        }
+        generateGdkPixbufLoadersCache(onlyIfMissing = true)
 
         // Self-heal: Ensure fontconfig fonts.conf points strictly to private XDG and internal cache dirs,
         // avoiding relative var/cache/fontconfig polluting user directories.
@@ -473,6 +484,63 @@ class LinuxEnvironment(private val context: Context) {
             NotesHomeConfigManager.sync(context, this)
         } else {
             Log.i(TAG, "Skipping workspace and external storage configuration: onboarding not completed yet")
+        }
+    }
+
+    /**
+     * Compiles GLib GSettings schemas using [runProcessWithDrain] so large tool output cannot
+     * deadlock [Process.waitFor].
+     */
+    fun compileGlibSchemas(onlyIfMissing: Boolean = false) {
+        val schemasDir = File(shareDir, "glib-2.0/schemas")
+        val compiledSchema = File(schemasDir, "gschemas.compiled")
+        if (onlyIfMissing && compiledSchema.exists()) return
+        val compileSchemasBin = resolveExecutable("glib-compile-schemas")
+        if (!compileSchemasBin.exists() || !schemasDir.exists()) return
+        try {
+            val pb = ProcessBuilder(compileSchemasBin.absolutePath, schemasDir.absolutePath)
+                .directory(homeDir)
+                .redirectErrorStream(true)
+            pb.environment().putAll(getEnvMap())
+            val (exitCode, output) = runProcessWithDrain(pb)
+            if (exitCode == 0) {
+                Log.i(TAG, "Compiled glib schemas successfully in ${schemasDir.absolutePath}")
+            } else {
+                Log.w(TAG, "glib-compile-schemas exited with code $exitCode: ${output.take(500)}")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to compile glib schemas", e)
+        }
+    }
+
+    /**
+     * Generates gdk-pixbuf `loaders.cache` using [runProcessWithDrain] to drain stderr while writing
+     * stdout directly to the cache file.
+     */
+    fun generateGdkPixbufLoadersCache(onlyIfMissing: Boolean = false) {
+        val gdkDir = File(libDir, "gdk-pixbuf-2.0/2.10.0")
+        val loadersCache = File(gdkDir, "loaders.cache")
+        if (onlyIfMissing && loadersCache.exists() && loadersCache.length() > 0L) return
+        val loadersDir = File(gdkDir, "loaders")
+        val queryLoadersBin = resolveExecutable("gdk-pixbuf-query-loaders")
+        if (!queryLoadersBin.exists() || !loadersDir.exists()) return
+        try {
+            val loaderFiles = loadersDir.listFiles { _, name -> name.endsWith(".so") }
+            if (loaderFiles.isNullOrEmpty()) return
+            val cmd = mutableListOf(queryLoadersBin.absolutePath)
+            loaderFiles.forEach { cmd.add(it.absolutePath) }
+            val pb = ProcessBuilder(cmd)
+                .directory(homeDir)
+                .redirectOutput(loadersCache)
+            pb.environment().putAll(getEnvMap())
+            val (exitCode, output) = runProcessWithDrain(pb)
+            if (exitCode == 0) {
+                Log.i(TAG, "Generated gdk-pixbuf loaders.cache successfully")
+            } else {
+                Log.w(TAG, "gdk-pixbuf-query-loaders exited with code $exitCode: ${output.take(500)}")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to generate gdk-pixbuf loaders.cache", e)
         }
     }
 
