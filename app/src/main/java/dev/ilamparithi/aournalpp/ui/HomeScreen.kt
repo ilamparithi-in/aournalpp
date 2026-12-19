@@ -52,7 +52,9 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import dev.ilamparithi.aournalpp.utils.a11yHeading
 import dev.ilamparithi.aournalpp.utils.minTouchTarget
 import dev.ilamparithi.aournalpp.utils.AccessibilityUtils
+import dev.ilamparithi.aournalpp.data.AppPreferences
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
+import dev.ilamparithi.aournalpp.ui.hub.dialog.DeleteNoteDialog
 import dev.ilamparithi.aournalpp.utils.FileNameTemplateEngine
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -209,6 +211,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val generalPrefs = remember(context) { AppPreferences.getGeneralPrefs(context) }
     val scope = rememberCoroutineScope()
     val repository = viewModel.repository
     val env = viewModel.env
@@ -368,12 +371,33 @@ fun HomeScreen(
         }
     }
 
+    val performMoveNoteToTrash: (NoteDocument) -> Unit = { note ->
+        viewModel.deleteNote(note) { result ->
+            if (result.isSuccess) {
+                scope.launch {
+                    val action = snackbarHostState.showSnackbar(
+                        message = "Moved \"${note.title}\" to Trash",
+                        actionLabel = "Undo",
+                        duration = androidx.compose.material3.SnackbarDuration.Short
+                    )
+                    if (action == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                        viewModel.restoreFromTrash(note)
+                    }
+                }
+            } else {
+                scope.launch { snackbarHostState.showSnackbar("Failed to delete: ${result.exceptionOrNull()?.message}") }
+            }
+        }
+    }
+
     val onDelete: (NoteDocument) -> Unit = { note ->
         val activeMatch = ActiveNotesTracker.findActiveNote(context, note.file)
         if (activeMatch != null) {
             viewModel.setDialogState(
                 HomeDialogState.ActiveNoteBlocked(note.file, activeMatch, ActiveNoteBlockedOperation.DELETE)
             )
+        } else if (!generalPrefs.getBoolean(AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH, true)) {
+            performMoveNoteToTrash(note)
         } else {
             viewModel.setDialogState(HomeDialogState.DeleteNote(note))
         }
@@ -792,6 +816,7 @@ private fun HomeDialogHost(
     onDirectOpen: (File) -> Unit
 ) {
     val context = LocalContext.current
+    val generalPrefs = remember(context) { AppPreferences.getGeneralPrefs(context) }
     val scope = rememberCoroutineScope()
 
     when (dialogState) {
@@ -1125,56 +1150,31 @@ private fun HomeDialogHost(
 
         is HomeDialogState.DeleteNote -> {
             val note = dialogState.note
-            AlertDialog(
-                onDismissRequest = { viewModel.dismissDialog() },
-                properties = AppDialogDefaults.Properties,
-                modifier = Modifier.promptWidth(),
-                icon = {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(32.dp)
-                    )
-                },
-                title = {
-                    Text(
-                        androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.dialog_delete_note_title),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                text = {
-                    Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.dialog_delete_note_body, note.title))
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.dismissDialog()
-                            viewModel.deleteNote(note) { result ->
-                                if (result.isSuccess) {
-                                    scope.launch {
-                                        val action = snackbarHostState.showSnackbar(
-                                            message = "Moved \"${note.title}\" to Trash",
-                                            actionLabel = "Undo",
-                                            duration = androidx.compose.material3.SnackbarDuration.Short
-                                        )
-                                        if (action == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                                            viewModel.restoreFromTrash(note)
-                                        }
-                                    }
-                                } else {
-                                    scope.launch { snackbarHostState.showSnackbar("Failed to delete: ${result.exceptionOrNull()?.message}") }
+            DeleteNoteDialog(
+                note = note,
+                isViewingTrash = false,
+                onDismiss = { viewModel.dismissDialog() },
+                onConfirmDelete = { doNotAskAgain ->
+                    viewModel.dismissDialog()
+                    if (doNotAskAgain) {
+                        generalPrefs.edit().putBoolean(AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH, false).apply()
+                        AppPreferences.notifyChanged(context, AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH)
+                    }
+                    viewModel.deleteNote(note) { result ->
+                        if (result.isSuccess) {
+                            scope.launch {
+                                val action = snackbarHostState.showSnackbar(
+                                    message = "Moved \"${note.title}\" to Trash",
+                                    actionLabel = "Undo",
+                                    duration = androidx.compose.material3.SnackbarDuration.Short
+                                )
+                                if (action == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                    viewModel.restoreFromTrash(note)
                                 }
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_move_to_trash))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { viewModel.dismissDialog() }) {
-                        Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_cancel))
+                        } else {
+                            scope.launch { snackbarHostState.showSnackbar("Failed to delete: ${result.exceptionOrNull()?.message}") }
+                        }
                     }
                 }
             )

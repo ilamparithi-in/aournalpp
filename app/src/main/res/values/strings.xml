@@ -825,6 +825,8 @@
     <string name="dialog_delete_note_title">Move Note to Trash?</string>
     <!-- Move single note to trash confirmation body text. %1$s is note name -->
     <string name="dialog_delete_note_body">Move \"%1$s\" to Trash? You can restore it later from Trash.</string>
+    <!-- Checkbox label to suppress future confirmation dialogs -->
+    <string name="dialog_do_not_ask_again">Do not ask again</string>
     <!-- Delete single folder confirmation dialog title -->
     <string name="dialog_delete_folder_title">Delete Folder?</string>
     <!-- Delete single folder confirmation body text. %1$s is folder name -->
@@ -1298,6 +1300,8 @@
     <string name="pref_show_hidden_files_desc">Display hidden dotfiles (.note.xopp) and emergency backup copies in Document Hub.</string>
     <string name="pref_intelligent_recovery_title">Intelligent Session Recovery</string>
     <string name="pref_intelligent_recovery_desc">Detect interrupted sessions or crashed notes upon launch and offer restoration.</string>
+    <string name="pref_confirm_move_to_trash_title">Confirm Before Moving to Trash</string>
+    <string name="pref_confirm_move_to_trash_desc">Ask for confirmation before moving a note to Trash.</string>
 
     <!-- ======================================================================= -->
     <!-- Appearance & Canvas Settings                                            -->

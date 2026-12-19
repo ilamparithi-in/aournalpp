@@ -126,10 +126,18 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
 
         fun isSymlinkTargetWithinRoot(rootDir: File, destParent: File, linkTarget: String): Boolean {
             val canonicalRoot = rootDir.canonicalFile.toPath()
+            val canonicalParent = destParent.canonicalFile
+            val rawRootPath = rootDir.toPath().normalize()
             val targetFile = if (File(linkTarget).isAbsolute) {
-                File(linkTarget)
+                val rawTarget = File(linkTarget)
+                val normTarget = rawTarget.toPath().normalize()
+                if (normTarget.startsWith(rawRootPath)) {
+                    canonicalRoot.resolve(rawRootPath.relativize(normTarget)).toFile()
+                } else {
+                    rawTarget
+                }
             } else {
-                File(destParent, linkTarget)
+                File(canonicalParent, linkTarget)
             }
             val normalized = targetFile.toPath().normalize()
             return normalized.startsWith(canonicalRoot) && targetFile.canonicalFile.toPath().startsWith(canonicalRoot)

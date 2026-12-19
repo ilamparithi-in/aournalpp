@@ -1,9 +1,21 @@
 package dev.ilamparithi.aournalpp.ui.hub.dialog
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material.icons.Icons
@@ -12,6 +24,8 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,14 +45,17 @@ import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.model.NoteDocument
 import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
 import dev.ilamparithi.aournalpp.ui.promptWidth
+import dev.ilamparithi.aournalpp.utils.minTouchTarget
 
 @Composable
 fun DeleteNoteDialog(
     note: NoteDocument,
     isViewingTrash: Boolean,
     onDismiss: () -> Unit,
-    onConfirmDelete: () -> Unit
+    onConfirmDelete: (doNotAskAgain: Boolean) -> Unit
 ) {
+    var doNotAskAgain by remember(note, isViewingTrash) { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
@@ -52,15 +69,51 @@ fun DeleteNoteDialog(
             )
         },
         text = {
-            Text(
-                if (isViewingTrash) "Permanently delete \"${note.title}\"? This action cannot be undone."
-                else stringResource(R.string.dialog_delete_note_body, note.title)
-            )
+            if (isViewingTrash) {
+                Text("Permanently delete \"${note.title}\"? This action cannot be undone.")
+            } else {
+                val stateSelected = stringResource(R.string.state_selected)
+                val stateNotSelected = stringResource(R.string.state_not_selected)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(stringResource(R.string.dialog_delete_note_body, note.title))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .minTouchTarget()
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Checkbox
+                                stateDescription = if (doNotAskAgain) stateSelected else stateNotSelected
+                            }
+                            .clickable { doNotAskAgain = !doNotAskAgain }
+                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = doNotAskAgain,
+                            onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.dialog_do_not_ask_again),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
         },
         confirmButton = {
             Button(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                onClick = onConfirmDelete
+                onClick = { onConfirmDelete(!isViewingTrash && doNotAskAgain) }
             ) {
                 Text(
                     if (isViewingTrash) stringResource(R.string.action_delete_permanent)

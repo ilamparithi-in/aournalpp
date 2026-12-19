@@ -107,11 +107,10 @@ class CanvasSessionManager @JvmOverloads constructor(
                         }
 
                         override fun onCursorWindowChanged(surface: android.view.Surface?) {
-                            try {
-                                entryPoint.cursorWindowChanged(surface)
-                            } catch (e: Exception) {
-                                Log.w(TAG, "Failed to update X11 cursor surface", e)
-                            }
+                            // TODO: Fix upstream termux-x11 deadlock in Renderer::setCursorWindow (stateChangeFinishCond)
+                            // vs Renderer::threadLoop (stateCond) in submodules/termux-x11/lorie/src/main/cpp/lorie/renderer.cpp
+                            // (lines 598-599 / 1048-1049) triggered when sendSurface() calls windowChanged and
+                            // cursorWindowChanged back-to-back on the main thread. Re-enable once fixed upstream.
                         }
                     })
 

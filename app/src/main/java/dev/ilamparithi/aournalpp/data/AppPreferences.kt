@@ -17,6 +17,7 @@ object AppPreferences {
     const val PREFS_X11 = "aournalpp_x11"
     const val PREFS_BACKUP = "aournalpp_backup"
     const val PREF_VISIBLE_FILE_TYPES = "pref_visible_file_types"
+    const val PREF_CONFIRM_MOVE_TO_TRASH = "pref_confirm_move_to_trash"
     val DEFAULT_FILE_TYPES = setOf("xopp", "pdf", "xoj")
     val ALL_NOTE_FILE_TYPES = setOf(NoteFileType.XOPP, NoteFileType.XOJ, NoteFileType.PDF)
 

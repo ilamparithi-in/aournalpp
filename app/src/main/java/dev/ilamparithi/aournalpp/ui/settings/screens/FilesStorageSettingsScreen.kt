@@ -632,11 +632,31 @@ fun FilesStorageSettingsScreen(
                         headline = stringResource(R.string.pref_intelligent_recovery_title),
                         supporting = stringResource(R.string.pref_intelligent_recovery_desc),
                         checked = intelligentRecoveryPref,
-                        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                        shape = RoundedCornerShape(0.dp),
                         onCheckedChange = {
                             intelligentRecoveryPref = it
                             prefs.edit().putBoolean("pref_intelligent_emergency_recovery", it).apply()
                             AppPreferences.notifyChanged(context, "pref_intelligent_emergency_recovery")
+                        }
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    var confirmMoveToTrashPref by remember {
+                        mutableStateOf(prefs.getBoolean(AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH, true))
+                    }
+                    SettingsSwitchListItem(
+                        headline = stringResource(R.string.pref_confirm_move_to_trash_title),
+                        supporting = stringResource(R.string.pref_confirm_move_to_trash_desc),
+                        checked = confirmMoveToTrashPref,
+                        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                        onCheckedChange = {
+                            confirmMoveToTrashPref = it
+                            prefs.edit().putBoolean(AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH, it).apply()
+                            AppPreferences.notifyChanged(context, AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH)
                         }
                     )
                 }

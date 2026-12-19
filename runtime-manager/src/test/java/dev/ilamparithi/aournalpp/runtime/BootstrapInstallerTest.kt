@@ -250,6 +250,29 @@ class BootstrapInstallerTest {
     }
 
     @Test
+    fun `test isSymlinkTargetWithinRoot handles symlinked Android user-0 root`() {
+        val realData = tempFolder.newFolder("real_data")
+        val realRoot = File(realData, "files").apply { mkdirs() }
+        val libDir = File(realRoot, "usr/lib").apply { mkdirs() }
+
+        // Simulate /data/user/0 -> /data/data
+        val aliasParent = File(tempFolder.root, "alias_user_0")
+        java.nio.file.Files.createSymbolicLink(aliasParent.toPath(), realData.toPath())
+        val aliasRoot = File(aliasParent, "files")
+        val aliasLibDir = File(aliasRoot, "usr/lib")
+
+        // Relative .so symlink inside symlinked root must pass
+        assertTrue(BootstrapInstaller.isSymlinkTargetWithinRoot(aliasRoot, aliasLibDir, "libglib-2.0.so.0.9000.3"))
+
+        // Absolute rewritten symlink pointing into aliasRoot must pass
+        assertTrue(BootstrapInstaller.isSymlinkTargetWithinRoot(aliasRoot, aliasLibDir, "${aliasRoot.absolutePath}/usr/share/xkeyboard-config-2"))
+
+        // Escape outside root must still be rejected
+        assertFalse(BootstrapInstaller.isSymlinkTargetWithinRoot(aliasRoot, aliasLibDir, "../../../../../etc/passwd"))
+        assertFalse(BootstrapInstaller.isSymlinkTargetWithinRoot(aliasRoot, aliasLibDir, "/etc/passwd"))
+    }
+
+    @Test
     fun `test runProcessWithDrain handles output exceeding pipe buffer without deadlock`() {
         val pb = ProcessBuilder("/bin/sh", "-c", "awk 'BEGIN { for (i = 0; i < 4000; i++) print \"0123456789abcdef0123456789abcdef\" }'")
             .redirectErrorStream(true)

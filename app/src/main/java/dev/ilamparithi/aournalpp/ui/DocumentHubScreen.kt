@@ -93,6 +93,7 @@ import dev.ilamparithi.aournalpp.CanvasActivity
 import dev.ilamparithi.aournalpp.LicensesActivity
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.SettingsActivity
+import dev.ilamparithi.aournalpp.data.AppPreferences
 import dev.ilamparithi.aournalpp.data.DocumentRepository
 import dev.ilamparithi.aournalpp.model.FolderItem
 import dev.ilamparithi.aournalpp.model.NoteDocument
@@ -178,6 +179,7 @@ fun DocumentHubScreen(
     viewModel: DocumentHubViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val generalPrefs = remember(context) { AppPreferences.getGeneralPrefs(context) }
     val scope = rememberCoroutineScope()
     val hapticFeedback = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -727,9 +729,22 @@ fun DocumentHubScreen(
                                 noteToCopyMove = note
                             }
                         } }
-                        val handleDeleteNote: (NoteDocument) -> Unit = remember { { note ->
+                        val handleDeleteNote: (NoteDocument) -> Unit = remember(isViewingTrash) { { note ->
                             guardNoteOperation(note, ActiveNoteBlockedOperation.DELETE) {
-                                noteToDelete = note
+                                if (!isViewingTrash && !generalPrefs.getBoolean(AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH, true)) {
+                                    scope.launch {
+                                        val result = repository.moveToTrash(listOf(note))
+                                        viewModel.loadContentNow()
+                                        if (result.isSuccess) {
+                                            val receipt = result.getOrNull()
+                                            showUndoSnackbar("Moved \"${note.title}\" to Trash") {
+                                                receipt?.let { repository.restoreTrashItems(it.trashFileNames) }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    noteToDelete = note
+                                }
                             }
                         } }
                         val handleRestoreNote: (NoteDocument) -> Unit = remember { { note ->
@@ -1439,8 +1454,12 @@ fun DocumentHubScreen(
                 note = doc,
                 isViewingTrash = isViewingTrash,
                 onDismiss = { noteToDelete = null },
-                onConfirmDelete = {
+                onConfirmDelete = { doNotAskAgain ->
                     noteToDelete = null
+                    if (!isViewingTrash && doNotAskAgain) {
+                        generalPrefs.edit().putBoolean(AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH, false).apply()
+                        AppPreferences.notifyChanged(context, AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH)
+                    }
                     scope.launch {
                         if (isViewingTrash) {
                             repository.deletePermanently(listOf(doc))
