@@ -401,7 +401,11 @@ androidComponents.onVariants { variant ->
     val prefixes = listOf(
         "merge${capitalizedFlavor}${buildTypeName}Assets",
         "merge${capitalizedFlavor}${buildTypeName}JniLibFolders",
-        "merge${capitalizedFlavor}${buildTypeName}NativeLibs"
+        "merge${capitalizedFlavor}${buildTypeName}NativeLibs",
+        "generate${capitalizedFlavor}${buildTypeName}LintReportModel",
+        "generate${capitalizedFlavor}${buildTypeName}UnitTestLintModel",
+        "generate${capitalizedFlavor}${buildTypeName}AndroidTestLintModel",
+        "lintAnalyze${capitalizedFlavor}${buildTypeName}"
     )
     tasks.configureEach {
         if (name in prefixes) {

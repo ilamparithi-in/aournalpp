@@ -64,6 +64,7 @@ import dev.ilamparithi.aournalpp.ui.settings.screens.FilesStorageSettingsScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.InputSettingsScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.LenovoPenSettingsScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.LogManagerScreen
+import dev.ilamparithi.aournalpp.ui.settings.screens.EnvironmentInfoScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.SystemMaintenanceSettingsScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.ToolbarSettingsScreen
 import dev.ilamparithi.aournalpp.utils.a11yHeading
@@ -337,6 +338,11 @@ fun SettingsNavigationHost(onFinish: () -> Unit) {
                         onBack = { activeDialogSubpage = null }
                     )
                 }
+                SettingsSubpage.ENVIRONMENT_INFO -> {
+                    EnvironmentInfoScreen(
+                        onBack = { activeDialogSubpage = null }
+                    )
+                }
                 SettingsSubpage.LENOVO_PEN -> {
                     LenovoPenSettingsScreen(
                         onBack = { activeDialogSubpage = null }
@@ -533,7 +539,8 @@ private fun DetailPaneContent(
             SystemMaintenanceSettingsScreen(
                 showTopBar = showTopBar,
                 onBack = onBack,
-                onNavigateToLogManager = { onNavigateDialog(SettingsSubpage.LOG_MANAGER) }
+                onNavigateToLogManager = { onNavigateDialog(SettingsSubpage.LOG_MANAGER) },
+                onNavigateToEnvironmentInfo = { onNavigateDialog(SettingsSubpage.ENVIRONMENT_INFO) }
             )
         }
         SettingsCategory.ABOUT -> {

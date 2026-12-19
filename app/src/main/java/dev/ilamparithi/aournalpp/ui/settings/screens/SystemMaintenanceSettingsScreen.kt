@@ -80,8 +80,13 @@ import dev.ilamparithi.aournalpp.utils.minTouchTarget
 import kotlinx.coroutines.launch
 
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import dev.ilamparithi.aournalpp.logging.CrashLogStorage
+import dev.ilamparithi.aournalpp.runtime.BootstrapInstaller
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Section 6: System & Maintenance Settings Screen.
@@ -97,7 +102,8 @@ import dev.ilamparithi.aournalpp.logging.CrashLogStorage
 fun SystemMaintenanceSettingsScreen(
     showTopBar: Boolean = true,
     onBack: (() -> Unit)? = null,
-    onNavigateToLogManager: () -> Unit = {}
+    onNavigateToLogManager: () -> Unit = {},
+    onNavigateToEnvironmentInfo: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -106,6 +112,14 @@ fun SystemMaintenanceSettingsScreen(
     val configManager = remember { XournalConfigManager(env) }
     val crashStorage = remember { CrashLogStorage(context) }
     var crashCount by remember { mutableIntStateOf(crashStorage.getCrashCount()) }
+    var installedPkgCount by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(Unit) {
+        installedPkgCount = withContext(Dispatchers.IO) {
+            val installer = BootstrapInstaller(context, env)
+            (installer.getInstalledManifest() ?: installer.getIncomingManifest())?.packages?.size
+        }
+    }
 
     // 1. Language & Localization State
     var showAppLanguageDialog by remember { mutableStateOf(false) }
@@ -543,6 +557,20 @@ fun SystemMaintenanceSettingsScreen(
                             stringResource(R.string.log_manager_badge_healthy)
                         },
                         onClick = onNavigateToLogManager
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    // Environment Info (Bootstrap Manifest Viewer)
+                    MaintenanceActionRow(
+                        icon = Icons.Default.Memory,
+                        title = "Environment Info",
+                        description = "Inspect installed bootstrap manifest, archive hash, and packages",
+                        badgeText = installedPkgCount?.let { "$it pkg" },
+                        onClick = onNavigateToEnvironmentInfo
                     )
                 }
             }

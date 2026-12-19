@@ -9,11 +9,12 @@ enum class SettingsSubpage {
     LENOVO_PEN,
     DISPLAY,
     SAFE_AREA_EDITOR,
-    LOG_MANAGER;
+    LOG_MANAGER,
+    ENVIRONMENT_INFO;
 
     val isFullPage: Boolean
         get() = when (this) {
-            LOG_MANAGER, LENOVO_PEN -> true
+            LOG_MANAGER, LENOVO_PEN, ENVIRONMENT_INFO -> true
             else -> false
         }
 }
