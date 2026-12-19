@@ -83,11 +83,18 @@ class GoogleDriveProvider(
     private val folderIdCache = ConcurrentHashMap<String, String>()
 
     private val refreshMutex = Mutex()
-    private var currentAccessToken: String = config.authToken.ifBlank { config.passwordOrSecret }.trim()
-    private var currentRefreshToken: String = config.refreshToken.trim()
-    private var currentExpiryEpochMs: Long = config.tokenExpiryEpochMs
+    @Volatile private var currentAccessToken: String = config.authToken.ifBlank { config.passwordOrSecret }.trim()
+    @Volatile private var currentRefreshToken: String = config.refreshToken.trim()
+    @Volatile private var currentExpiryEpochMs: Long = config.tokenExpiryEpochMs
 
-    private suspend fun refreshAndPersistToken(): Boolean = refreshMutex.withLock {
+    private suspend fun refreshAndPersistToken(failedAccessToken: String? = null): Boolean = refreshMutex.withLock {
+        if (failedAccessToken != null &&
+            currentAccessToken.isNotBlank() &&
+            currentAccessToken != failedAccessToken &&
+            !isTokenExpired(currentExpiryEpochMs)
+        ) {
+            return true
+        }
         if (currentRefreshToken.isBlank()) {
             Log.w(TAG, "Cannot refresh Google Drive token: refresh token is blank.")
             return false
@@ -122,13 +129,14 @@ class GoogleDriveProvider(
 
     private suspend fun executeWithAuth(requestFactory: (token: String) -> Request): Response {
         ensureValidToken()
-        val initialRequest = requestFactory(currentAccessToken)
+        val usedToken = currentAccessToken
+        val initialRequest = requestFactory(usedToken)
         var response = httpClient.newCall(initialRequest).execute()
 
         if (response.code == 401 && currentRefreshToken.isNotBlank()) {
             response.close()
             Log.i(TAG, "Google Drive returned HTTP 401 Unauthorized. Attempting token refresh & retry...")
-            val refreshed = refreshAndPersistToken()
+            val refreshed = refreshAndPersistToken(failedAccessToken = usedToken)
             if (refreshed) {
                 val retryRequest = requestFactory(currentAccessToken)
                 response = httpClient.newCall(retryRequest).execute()
@@ -263,7 +271,8 @@ class GoogleDriveProvider(
             val parentPath = File(cleanPath).parent?.replace('\\', '/') ?: ""
 
             val parentFolderId = if (parentPath.isNotEmpty()) {
-                resolveFolderId(parentPath, createIfMissing = true) ?: "root"
+                resolveFolderId(parentPath, createIfMissing = true)
+                    ?: error("Failed to resolve or create Google Drive folder: $parentPath")
             } else {
                 "root"
             }

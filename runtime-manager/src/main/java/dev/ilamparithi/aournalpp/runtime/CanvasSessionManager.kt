@@ -361,6 +361,16 @@ class CanvasSessionManager @JvmOverloads constructor(
                 while (imeServerRunning && isSessionRunning) {
                     try {
                         val client = server.accept()
+                        val peerUid = try {
+                            client.peerCredentials.uid
+                        } catch (_: Exception) {
+                            -1
+                        }
+                        if (peerUid != android.os.Process.myUid()) {
+                            Log.w(TAG, "Rejected IME bridge connection from unauthorized uid=$peerUid")
+                            try { client.close() } catch (_: Exception) {}
+                            continue
+                        }
                         scope.launch(Dispatchers.IO) {
                             try {
                                 client.inputStream.bufferedReader().use { reader ->

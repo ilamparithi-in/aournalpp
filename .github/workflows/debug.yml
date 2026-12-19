@@ -118,7 +118,7 @@ jobs:
     name: Publish Latest Debug Release
     needs: build-debug
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.publish_release != false)
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish_release != false)
     permissions:
       contents: write
       actions: read
@@ -144,7 +144,6 @@ jobs:
           cat checksums.txt
 
       - name: Publish to GitHub Debug Release
-        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: debug

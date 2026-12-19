@@ -523,6 +523,7 @@ class LinuxEnvironment(private val context: Context) {
         val loadersDir = File(gdkDir, "loaders")
         val queryLoadersBin = resolveExecutable("gdk-pixbuf-query-loaders")
         if (!queryLoadersBin.exists() || !loadersDir.exists()) return
+        val tempCache = File(gdkDir, "loaders.cache.tmp")
         try {
             val loaderFiles = loadersDir.listFiles { _, name -> name.endsWith(".so") }
             if (loaderFiles.isNullOrEmpty()) return
@@ -530,15 +531,22 @@ class LinuxEnvironment(private val context: Context) {
             loaderFiles.forEach { cmd.add(it.absolutePath) }
             val pb = ProcessBuilder(cmd)
                 .directory(homeDir)
-                .redirectOutput(loadersCache)
+                .redirectOutput(tempCache)
             pb.environment().putAll(getEnvMap())
             val (exitCode, output) = runProcessWithDrain(pb)
-            if (exitCode == 0) {
+            if (exitCode == 0 && tempCache.exists() && tempCache.length() > 0L) {
+                if (loadersCache.exists()) loadersCache.delete()
+                if (!tempCache.renameTo(loadersCache)) {
+                    tempCache.copyTo(loadersCache, overwrite = true)
+                    tempCache.delete()
+                }
                 Log.i(TAG, "Generated gdk-pixbuf loaders.cache successfully")
             } else {
+                tempCache.delete()
                 Log.w(TAG, "gdk-pixbuf-query-loaders exited with code $exitCode: ${output.take(500)}")
             }
         } catch (e: Exception) {
+            tempCache.delete()
             Log.w(TAG, "Failed to generate gdk-pixbuf loaders.cache", e)
         }
     }

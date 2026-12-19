@@ -688,10 +688,15 @@ class DocumentRepository internal constructor(
                 }
             }
 
+        fun escapeLike(value: String): String =
+            value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        val escapedFolderPrefix = escapeLike(folderPathPrefix)
+        val escapedQuery = escapeLike(trimmedQuery)
+
         // Upsert only new or modified notes to Room SQLite index (single subtree query)
         if (discoveredEntities.isNotEmpty()) {
             try {
-                val existingByPath = noteIndexDao.getSubtreeTimestamps(folderPath, folderPathPrefix)
+                val existingByPath = noteIndexDao.getSubtreeTimestamps(folderPath, escapedFolderPrefix)
                     .associate { it.path to it.lastModifiedMs }
                 val changedEntities = discoveredEntities.filter {
                     existingByPath[it.path] != it.lastModifiedMs
@@ -706,7 +711,7 @@ class DocumentRepository internal constructor(
 
         // 2. Query Room index with SQL LIKE for accurate mid-word substring matching
         val searchResults = try {
-            noteIndexDao.searchNotesLike(folderPath, folderPathPrefix, trimmedQuery, enabledExtensions)
+            noteIndexDao.searchNotesLike(folderPath, escapedFolderPrefix, escapedQuery, enabledExtensions)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             emptyList()
@@ -891,6 +896,13 @@ class DocumentRepository internal constructor(
                 error("Failed to rename folder to '$cleanName'")
             }
 
+            try {
+                val oldFolderPath = folderDir.absolutePath
+                val escapedOldPrefix = "$oldFolderPath/".replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                noteIndexDao.deleteByFolderPath(oldFolderPath, escapedOldPrefix)
+            } catch (_: Exception) {
+            }
+
             // If folder had a special role, update LinuxEnvironment special path
             if (!oldMeta.role.isNullOrBlank()) {
                 env.setSpecialDirectoryPath(oldMeta.role, targetDir.absolutePath)
@@ -1042,6 +1054,10 @@ class DocumentRepository internal constructor(
 
                 if (file.renameTo(destFile)) {
                     movedCount++
+                    try {
+                        noteIndexDao.deleteByPath(file.absolutePath)
+                    } catch (_: Exception) {
+                    }
 
                     // Move all associated autosave and backup files into destFolder as well
                     for (assoc in srcAssociated) {
@@ -1089,6 +1105,12 @@ class DocumentRepository internal constructor(
                 
                 if (folder.renameTo(destSubFolder)) {
                     movedCount++
+                    try {
+                        val oldFolderPath = folder.absolutePath
+                        val escapedOldPrefix = "$oldFolderPath/".replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                        noteIndexDao.deleteByFolderPath(oldFolderPath, escapedOldPrefix)
+                    } catch (_: Exception) {
+                    }
                     val wasPinned = isFolderPinned(folder.absolutePath)
                     if (wasPinned) {
                         val currentPinned = getPinnedFolderPaths().toMutableList()
@@ -1214,6 +1236,11 @@ class DocumentRepository internal constructor(
 
             if (!doc.file.renameTo(targetFile)) {
                 error("Failed to rename file to '$targetName'")
+            }
+
+            try {
+                noteIndexDao.deleteByPath(doc.file.absolutePath)
+            } catch (_: Exception) {
             }
 
             updateOpenedNotePath(doc.file.absolutePath, targetFile.absolutePath)

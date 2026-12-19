@@ -120,62 +120,68 @@ class SftpStorageProvider(
     }
 
     override suspend fun testConnection(): Result<Boolean> = withContext(Dispatchers.IO) {
-        runCatching {
-            val sftp = getOrConnectSftp()
-            val base = config.remoteBasePath.trim().trimEnd('/')
-            if (base.isNotEmpty()) {
-                try {
-                    sftp.statExistence(base)
-                } catch (e: Exception) {
-                    sftp.mkdirs(base)
+        transferMutex.withLock {
+            runCatching {
+                val sftp = getOrConnectSftp()
+                val base = config.remoteBasePath.trim().trimEnd('/')
+                if (base.isNotEmpty()) {
+                    try {
+                        sftp.statExistence(base)
+                    } catch (e: Exception) {
+                        sftp.mkdirs(base)
+                    }
                 }
+                true
             }
-            true
         }
     }
 
     override suspend fun listFiles(remoteDirectory: String): Result<List<RemoteFileMetadata>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val sftp = getOrConnectSftp()
-            val targetDir = resolveRemotePath(remoteDirectory)
-            val stat = sftp.statExistence(targetDir) ?: return@runCatching emptyList()
-            if (stat.type != FileMode.Type.DIRECTORY) {
-                return@runCatching emptyList()
-            }
+        transferMutex.withLock {
+            runCatching {
+                val sftp = getOrConnectSftp()
+                val targetDir = resolveRemotePath(remoteDirectory)
+                val stat = sftp.statExistence(targetDir) ?: return@runCatching emptyList()
+                if (stat.type != FileMode.Type.DIRECTORY) {
+                    return@runCatching emptyList()
+                }
 
-            val entries = sftp.ls(targetDir)
-            val list = mutableListOf<RemoteFileMetadata>()
+                val entries = sftp.ls(targetDir)
+                val list = mutableListOf<RemoteFileMetadata>()
 
-            val cleanRelDir = remoteDirectory.trim('/').replace('\\', '/')
+                val cleanRelDir = remoteDirectory.trim('/').replace('\\', '/')
 
-            for (entry in entries) {
-                val name = entry.name
-                if (name == "." || name == "..") continue
+                for (entry in entries) {
+                    val name = entry.name
+                    if (name == "." || name == "..") continue
 
-                val isDir = entry.attributes.type == FileMode.Type.DIRECTORY
-                val size = entry.attributes.size
-                val mtimeEpoch = entry.attributes.mtime * 1000L
-                val itemRelPath = if (cleanRelDir.isEmpty()) name else "$cleanRelDir/$name"
+                    val isDir = entry.attributes.type == FileMode.Type.DIRECTORY
+                    val size = entry.attributes.size
+                    val mtimeEpoch = entry.attributes.mtime * 1000L
+                    val itemRelPath = if (cleanRelDir.isEmpty()) name else "$cleanRelDir/$name"
 
-                list.add(
-                    RemoteFileMetadata(
-                        remotePath = itemRelPath,
-                        isDirectory = isDir,
-                        sizeBytes = size,
-                        lastModifiedEpochMs = mtimeEpoch,
-                        contentHash = null
+                    list.add(
+                        RemoteFileMetadata(
+                            remotePath = itemRelPath,
+                            isDirectory = isDir,
+                            sizeBytes = size,
+                            lastModifiedEpochMs = mtimeEpoch,
+                            contentHash = null
+                        )
                     )
-                )
+                }
+                list
             }
-            list
         }
     }
 
     override suspend fun createDirectory(remoteDirectory: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val sftp = getOrConnectSftp()
-            val targetDir = resolveRemotePath(remoteDirectory)
-            sftp.mkdirs(targetDir)
+        transferMutex.withLock {
+            runCatching {
+                val sftp = getOrConnectSftp()
+                val targetDir = resolveRemotePath(remoteDirectory)
+                sftp.mkdirs(targetDir)
+            }
         }
     }
 
@@ -258,24 +264,28 @@ class SftpStorageProvider(
     }
 
     override suspend fun deleteFile(remotePath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val sftp = getOrConnectSftp()
-            val targetPath = resolveRemotePath(remotePath)
-            val stat = sftp.statExistence(targetPath) ?: return@runCatching
-            if (stat.type == FileMode.Type.DIRECTORY) {
-                sftp.rmdir(targetPath)
-            } else {
-                sftp.rm(targetPath)
+        transferMutex.withLock {
+            runCatching {
+                val sftp = getOrConnectSftp()
+                val targetPath = resolveRemotePath(remotePath)
+                val stat = sftp.statExistence(targetPath) ?: return@runCatching
+                if (stat.type == FileMode.Type.DIRECTORY) {
+                    sftp.rmdir(targetPath)
+                } else {
+                    sftp.rm(targetPath)
+                }
             }
         }
     }
 
     override suspend fun renameOrMove(srcPath: String, destPath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val sftp = getOrConnectSftp()
-            val targetSrc = resolveRemotePath(srcPath)
-            val targetDest = resolveRemotePath(destPath)
-            sftp.rename(targetSrc, targetDest)
+        transferMutex.withLock {
+            runCatching {
+                val sftp = getOrConnectSftp()
+                val targetSrc = resolveRemotePath(srcPath)
+                val targetDest = resolveRemotePath(destPath)
+                sftp.rename(targetSrc, targetDest)
+            }
         }
     }
 

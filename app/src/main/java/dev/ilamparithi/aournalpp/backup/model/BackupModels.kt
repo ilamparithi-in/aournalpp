@@ -241,7 +241,23 @@ data class MappingSet(
     val description: String = "",
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val items: List<MappingTemplateItem> = emptyList()
-)
+) {
+    companion object {
+        fun filter(sets: List<MappingSet>, query: String): List<MappingSet> {
+            if (query.isBlank()) return sets
+            val q = query.trim().lowercase()
+            return sets.filter { set ->
+                set.name.lowercase().contains(q) ||
+                    set.description.lowercase().contains(q) ||
+                    set.items.any { item ->
+                        item.name.lowercase().contains(q) ||
+                            item.localFolderPath.lowercase().contains(q) ||
+                            item.remoteFolderPath.lowercase().contains(q)
+                    }
+            }
+        }
+    }
+}
 
 /**
  * Result of checking whether local and remote folders in a custom mapping exist.

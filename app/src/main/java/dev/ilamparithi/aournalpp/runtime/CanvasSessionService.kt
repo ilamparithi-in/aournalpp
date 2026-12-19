@@ -429,6 +429,8 @@ class CanvasSessionService : Service() {
                     Log.i(TAG, "CanvasSessionService started in foreground for: $title (count=$count)")
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to startForeground CanvasSessionService", e)
+                    isRunning = false
+                    stopSelf()
                 }
                 return START_NOT_STICKY
             }

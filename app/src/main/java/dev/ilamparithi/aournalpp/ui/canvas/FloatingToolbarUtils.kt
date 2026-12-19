@@ -151,4 +151,51 @@ object FloatingToolbarUtils {
             showSnapAssistHost ||
             isSwitchTransitionActive
     }
+
+    class RapidTapDetector(
+        private val thresholdCount: Int = 3,
+        private val windowMs: Long = 2000L
+    ) {
+        val timestamps = mutableListOf<Long>()
+
+        fun registerTap(now: Long, isEnabled: Boolean = true): Boolean {
+            timestamps.add(now)
+            timestamps.removeAll { now - it > windowMs }
+            if (isEnabled && timestamps.size >= thresholdCount) {
+                timestamps.clear()
+                return true
+            }
+            return false
+        }
+    }
+
+    class TitleResizeTracker(initialWidth: Float = 100f) {
+        var isAltTabDebouncing: Boolean = false
+            private set
+        var heldWidth: Float = 0f
+            private set
+        var currentTargetWidth: Float = initialWidth
+            private set
+
+        fun onAltTabSwitcherTapped(newTitleWidth: Float) {
+            isAltTabDebouncing = true
+            heldWidth = maxOf(heldWidth, currentTargetWidth)
+            if (newTitleWidth > heldWidth) {
+                heldWidth = newTitleWidth
+            }
+            currentTargetWidth = heldWidth
+        }
+
+        fun onOtherWindowOpened(newTitleWidth: Float) {
+            isAltTabDebouncing = false
+            heldWidth = 0f
+            currentTargetWidth = newTitleWidth
+        }
+
+        fun onDebounceExpired(naturalWidth: Float) {
+            isAltTabDebouncing = false
+            heldWidth = 0f
+            currentTargetWidth = naturalWidth
+        }
+    }
 }

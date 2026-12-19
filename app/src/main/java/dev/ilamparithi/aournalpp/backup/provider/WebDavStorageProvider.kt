@@ -183,7 +183,7 @@ class WebDavStorageProvider(
                     if (response.isSuccessful || response.code == 201 || response.code == 405 || response.code == 409) {
                         // 201 Created, 405 Method Not Allowed (already exists), 409 already exists
                     } else {
-                        Log.d(TAG, "MKCOL for $dirUrl returned ${response.code}")
+                        error("WebDAV MKCOL failed for $dirUrl: HTTP ${response.code}")
                     }
                 }
             }

@@ -173,17 +173,21 @@ object XoppNativeRenderer {
             ImageElement(img.left, img.top, img.right, img.bottom, bmp)
         }
 
-        return renderToBitmap(
-            context = context,
-            noteFile = noteFile,
-            pageWidth = parsed.pageWidth,
-            pageHeight = parsed.pageHeight,
-            background = parsed.background,
-            strokes = parsed.strokes,
-            texts = parsed.texts,
-            images = decodedImages,
-            targetWidth = targetWidth
-        )
+        return try {
+            renderToBitmap(
+                context = context,
+                noteFile = noteFile,
+                pageWidth = parsed.pageWidth,
+                pageHeight = parsed.pageHeight,
+                background = parsed.background,
+                strokes = parsed.strokes,
+                texts = parsed.texts,
+                images = decodedImages,
+                targetWidth = targetWidth
+            )
+        } finally {
+            decodedImages.forEach { it.bitmap?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() } }
+        }
     }
 
     private fun renderToBitmap(
@@ -348,10 +352,13 @@ object XoppNativeRenderer {
                         if (renderer.pageCount > 0) {
                             renderer.openPage(pageIndex).use { page ->
                                 val pdfBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                                pdfBitmap.eraseColor(Color.WHITE)
-                                page.render(pdfBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                canvas.drawBitmap(pdfBitmap, 0f, 0f, null)
-                                pdfBitmap.recycle()
+                                try {
+                                    pdfBitmap.eraseColor(Color.WHITE)
+                                    page.render(pdfBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    canvas.drawBitmap(pdfBitmap, 0f, 0f, null)
+                                } finally {
+                                    pdfBitmap.recycle()
+                                }
                             }
                         }
                     }

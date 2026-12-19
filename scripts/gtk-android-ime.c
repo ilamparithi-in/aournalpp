@@ -137,6 +137,18 @@ static int on_window_focus_out(GtkWidget *window_widget, gpointer event, gpointe
 static GtkWindow* hooked_windows[MAX_HOOKED];
 static int num_hooked = 0;
 
+static void on_window_destroyed(GtkWidget *window_widget, gpointer user_data) {
+    GtkWindow *target = (GtkWindow *)window_widget;
+    for (int i = 0; i < num_hooked; i++) {
+        if (hooked_windows[i] == target) {
+            hooked_windows[i] = hooked_windows[num_hooked - 1];
+            hooked_windows[num_hooked - 1] = NULL;
+            num_hooked--;
+            break;
+        }
+    }
+}
+
 static void hook_window(GtkWindow *window) {
     if (!window) return;
 
@@ -146,6 +158,7 @@ static void hook_window(GtkWindow *window) {
 
     if (num_hooked < MAX_HOOKED) {
         hooked_windows[num_hooked++] = window;
+        g_signal_connect_data((gpointer)window, "destroy", (GCallback)on_window_destroyed, NULL, NULL, 0);
         g_signal_connect_data((gpointer)window, "set-focus", (GCallback)on_window_set_focus, NULL, NULL, 0);
         g_signal_connect_data((gpointer)window, "map-event", (GCallback)on_window_map, NULL, NULL, 0);
         g_signal_connect_data((gpointer)window, "focus-in-event", (GCallback)on_window_focus_in, NULL, NULL, 0);

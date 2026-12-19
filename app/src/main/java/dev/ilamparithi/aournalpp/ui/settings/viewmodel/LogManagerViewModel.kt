@@ -48,7 +48,8 @@ class LogManagerViewModel @JvmOverloads constructor(
     application: Application,
     private val storage: CrashLogStorage = CrashLogStorage(application),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val    defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     private val logReader: (maxLines: Int) -> List<LogEntry> = { LogcatReader.readLogcat(it) },
     private val logClearer: () -> Unit = { LogcatReader.clearLogcat() }
 ) : AndroidViewModel(application) {
@@ -90,13 +91,15 @@ class LogManagerViewModel @JvmOverloads constructor(
             }
 
             val current = _uiState.value
-            val filtered = LogcatReader.filterLogsByLevels(
-                entries = markedLogs,
-                levels = current.selectedLogLevels,
-                query = current.searchQuery
-            )
+            val filtered = withContext(defaultDispatcher) {
+                LogcatReader.filterLogsByLevels(
+                    entries = markedLogs,
+                    levels = current.selectedLogLevels,
+                    query = current.searchQuery
+                )
+            }
 
-            withContext(Dispatchers.Main) {
+            withContext(mainDispatcher) {
                 _uiState.update { state ->
                     state.copy(
                         crashReports = crashes,
@@ -183,7 +186,7 @@ class LogManagerViewModel @JvmOverloads constructor(
         viewModelScope.launch(ioDispatcher) {
             logClearer()
             lastKnownLogTail = null
-            withContext(Dispatchers.Main) {
+            withContext(mainDispatcher) {
                 _uiState.update { current ->
                     current.copy(
                         liveLogs = emptyList(),
@@ -203,7 +206,7 @@ class LogManagerViewModel @JvmOverloads constructor(
         viewModelScope.launch(ioDispatcher) {
             storage.deleteCrashReport(reportId)
             val updated = storage.getAllCrashReports()
-            withContext(Dispatchers.Main) {
+            withContext(mainDispatcher) {
                 _uiState.update { current ->
                     current.copy(
                         crashReports = updated,
@@ -218,7 +221,7 @@ class LogManagerViewModel @JvmOverloads constructor(
     fun clearAllCrashReports() {
         viewModelScope.launch(ioDispatcher) {
             val count = storage.clearAllCrashReports()
-            withContext(Dispatchers.Main) {
+            withContext(mainDispatcher) {
                 _uiState.update { current ->
                     current.copy(
                         crashReports = emptyList(),

@@ -416,6 +416,26 @@ fun CloudScreen(
 
     fun refreshState() {
         exclusionFilter = vault.getExclusionFilter()
+        isWifiOnly = backupPrefs.isWifiOnlyEnabled
+        selectedConflictPolicy = backupPrefs.defaultConflictPolicy
+    }
+
+    LaunchedEffect(currentSubpage) {
+        if (currentSubpage == CloudSubpage.OVERVIEW) {
+            refreshState()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                refreshState()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     LaunchedEffect(isSyncRunningByManager) {

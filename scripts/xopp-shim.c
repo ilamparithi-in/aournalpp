@@ -113,7 +113,10 @@ static void ensure_ime_socket(void) {
     }
 }
 
+static pthread_mutex_t g_ime_sock_mutex = PTHREAD_MUTEX_INITIALIZER;
+
 static void send_ime_event(const char *event) {
+    pthread_mutex_lock(&g_ime_sock_mutex);
     ensure_ime_socket();
     if (ime_sock_fd >= 0) {
         size_t len = strlen(event);
@@ -123,6 +126,7 @@ static void send_ime_event(const char *event) {
             ime_sock_fd = -1;
         }
     }
+    pthread_mutex_unlock(&g_ime_sock_mutex);
 }
 
 typedef void (*real_gtk_im_context_focus_in_t)(void *);
@@ -522,6 +526,7 @@ char *bindtextdomain(const char *domainname, const char *dirname) {
         if (strcmp(g_domain_dirs[i].domain, domainname) == 0) {
             if (dirname) {
                 strncpy(g_domain_dirs[i].dir, dirname, sizeof(g_domain_dirs[i].dir) - 1);
+                g_domain_dirs[i].dir[sizeof(g_domain_dirs[i].dir) - 1] = '\0';
             }
             char *ret = g_domain_dirs[i].dir;
             pthread_mutex_unlock(&g_mo_mutex);
@@ -530,7 +535,9 @@ char *bindtextdomain(const char *domainname, const char *dirname) {
     }
     if (dirname && g_num_domain_dirs < 16) {
         strncpy(g_domain_dirs[g_num_domain_dirs].domain, domainname, sizeof(g_domain_dirs[g_num_domain_dirs].domain) - 1);
+        g_domain_dirs[g_num_domain_dirs].domain[sizeof(g_domain_dirs[g_num_domain_dirs].domain) - 1] = '\0';
         strncpy(g_domain_dirs[g_num_domain_dirs].dir, dirname, sizeof(g_domain_dirs[g_num_domain_dirs].dir) - 1);
+        g_domain_dirs[g_num_domain_dirs].dir[sizeof(g_domain_dirs[g_num_domain_dirs].dir) - 1] = '\0';
         char *ret = g_domain_dirs[g_num_domain_dirs].dir;
         g_num_domain_dirs++;
         pthread_mutex_unlock(&g_mo_mutex);
@@ -545,6 +552,7 @@ char *textdomain(const char *domainname) {
     if (domainname && *domainname) {
         pthread_mutex_lock(&g_mo_mutex);
         strncpy(g_current_domain, domainname, sizeof(g_current_domain) - 1);
+        g_current_domain[sizeof(g_current_domain) - 1] = '\0';
         pthread_mutex_unlock(&g_mo_mutex);
     }
     return g_current_domain;
@@ -562,6 +570,7 @@ char *setlocale(int category, const char *locale) {
     if (locale && *locale) {
         pthread_mutex_lock(&g_mo_mutex);
         strncpy(g_current_locale, locale, sizeof(g_current_locale) - 1);
+        g_current_locale[sizeof(g_current_locale) - 1] = '\0';
         pthread_mutex_unlock(&g_mo_mutex);
         if (!res || strcmp(res, "C") == 0 || strcmp(res, "POSIX") == 0) {
             return (char *)locale;

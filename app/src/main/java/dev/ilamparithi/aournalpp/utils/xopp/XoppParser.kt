@@ -200,23 +200,28 @@ object XoppParser {
                 }
                 XmlPullParser.TEXT -> {
                     if (inPage && inLayer) {
-                        when (currentTag) {
-                            "stroke" -> {
-                                val text = parser.text
-                                if (!text.isNullOrBlank() && strokes.size < 5000) {
-                                    textBuffer.append(text)
-                                }
+                        val maxBufferChars = when (currentTag) {
+                            "stroke" -> 512 * 1024
+                            "text" -> 64 * 1024
+                            "image", "teximage" -> 4 * 1024 * 1024
+                            else -> 0
+                        }
+                        if (maxBufferChars > 0 && textBuffer.length < maxBufferChars) {
+                            val shouldAppend = when (currentTag) {
+                                "stroke" -> strokes.size < 5000
+                                "text" -> true
+                                "image", "teximage" -> images.size < 5
+                                else -> false
                             }
-                            "text" -> {
+                            if (shouldAppend) {
                                 val text = parser.text
                                 if (!text.isNullOrBlank()) {
-                                    textBuffer.append(text)
-                                }
-                            }
-                            "image", "teximage" -> {
-                                val text = parser.text
-                                if (!text.isNullOrBlank() && images.size < 5) {
-                                    textBuffer.append(text)
+                                    val remaining = maxBufferChars - textBuffer.length
+                                    if (text.length <= remaining) {
+                                        textBuffer.append(text)
+                                    } else {
+                                        textBuffer.append(text, 0, remaining)
+                                    }
                                 }
                             }
                         }

@@ -264,6 +264,10 @@ class BackupEngine(
     suspend fun performSync(
         serviceConfig: ServiceConfig,
         concurrency: Int? = null,
+        restoreOnly: Boolean = false,
+        restoreNotes: Boolean = true,
+        restoreConfigs: Boolean = true,
+        conflictPolicyOverride: ConflictResolutionPolicy? = null,
         onProgress: ((current: Int, total: Int, currentFile: String) -> Unit)? = null
     ): SyncResult = withContext(Dispatchers.IO) {
         if (concurrency != null) {
@@ -322,21 +326,28 @@ class BackupEngine(
             val allPlans = mutableListOf<ReconciliationPlan>()
 
             // Domain A: Complete Backup (Notes & Config)
-            if (serviceConfig.isCompleteBackupEnabled) {
+            if (serviceConfig.isCompleteBackupEnabled && (restoreNotes || restoreConfigs)) {
+                fun matchesRestoreScope(relPath: String): Boolean {
+                    val isCfg = isConfigFile(relPath)
+                    return if (isCfg) restoreConfigs else restoreNotes
+                }
                 val baseCompleteMap = baseEntities
-                    .filter { it.scope == BackupScope.NOTES.id || it.scope == BackupScope.CONFIG.id }
+                    .filter { (it.scope == BackupScope.NOTES.id || it.scope == BackupScope.CONFIG.id) && matchesRestoreScope(it.relativePath) }
                     .associateBy { it.relativePath }
                 val scannedComplete = scanner.scanCompleteBackup(baseCompleteMap)
-                val localCompleteMap = scannedComplete.associate { scanned ->
-                    scanned.relativePath to LocalFileState(
-                        relativePath = scanned.relativePath,
-                        file = scanned.file,
-                        sizeBytes = scanned.sizeBytes,
-                        lastModifiedEpochMs = scanned.lastModified,
-                        sha256 = scanned.sha256
-                    )
-                }
+                val localCompleteMap = scannedComplete
+                    .filter { matchesRestoreScope(it.relativePath) }
+                    .associate { scanned ->
+                        scanned.relativePath to LocalFileState(
+                            relativePath = scanned.relativePath,
+                            file = scanned.file,
+                            sizeBytes = scanned.sizeBytes,
+                            lastModifiedEpochMs = scanned.lastModified,
+                            sha256 = scanned.sha256
+                        )
+                    }
                 val remoteCompleteMap = discoverRemoteNotesAndConfigs(provider, remoteRoot, serviceConfig, deviceId)
+                    .filterKeys { matchesRestoreScope(it) }
 
                 val planComplete = reconciler.reconcile(
                     serviceConfig = serviceConfig,
@@ -351,43 +362,45 @@ class BackupEngine(
                 allPlans.add(planComplete)
             }
 
-            // Domain B: Custom Mappings
-            for (mapping in serviceConfig.customMappings.filter { it.isEnabled }) {
-                val mappingScope = "custom_${mapping.id}"
-                val baseCustomMap = baseEntities
-                    .filter { it.scope == mappingScope }
-                    .associateBy { it.relativePath }
-                val scannedCustom = scanner.scanCustomMapping(mapping, baseCustomMap)
-                val localCustomMap = scannedCustom.associate { scanned ->
-                    scanned.relativePath to LocalFileState(
-                        relativePath = scanned.relativePath,
-                        file = scanned.file,
-                        sizeBytes = scanned.sizeBytes,
-                        lastModifiedEpochMs = scanned.lastModified,
-                        sha256 = scanned.sha256
-                    )
-                }
-                val remoteCustomMap = discoverRemoteCustomMappingFiles(provider, mapping)
-
-                val planCustom = reconciler.reconcile(
-                    serviceConfig = serviceConfig,
-                    scope = mappingScope,
-                    localFiles = localCustomMap,
-                    baseMetadata = baseCustomMap,
-                    remoteFiles = remoteCustomMap,
-                    resolveRemotePath = { relPath ->
-                        "${mapping.remoteFolderPath.trimEnd('/')}/$relPath"
+            // Domain B: Custom Mappings (skipped during restore-only flows)
+            if (!restoreOnly) {
+                for (mapping in serviceConfig.customMappings.filter { it.isEnabled }) {
+                    val mappingScope = "custom_${mapping.id}"
+                    val baseCustomMap = baseEntities
+                        .filter { it.scope == mappingScope }
+                        .associateBy { it.relativePath }
+                    val scannedCustom = scanner.scanCustomMapping(mapping, baseCustomMap)
+                    val localCustomMap = scannedCustom.associate { scanned ->
+                        scanned.relativePath to LocalFileState(
+                            relativePath = scanned.relativePath,
+                            file = scanned.file,
+                            sizeBytes = scanned.sizeBytes,
+                            lastModifiedEpochMs = scanned.lastModified,
+                            sha256 = scanned.sha256
+                        )
                     }
-                )
-                allPlans.add(planCustom)
+                    val remoteCustomMap = discoverRemoteCustomMappingFiles(provider, mapping)
+
+                    val planCustom = reconciler.reconcile(
+                        serviceConfig = serviceConfig,
+                        scope = mappingScope,
+                        localFiles = localCustomMap,
+                        baseMetadata = baseCustomMap,
+                        remoteFiles = remoteCustomMap,
+                        resolveRemotePath = { relPath ->
+                            "${mapping.remoteFolderPath.trimEnd('/')}/$relPath"
+                        }
+                    )
+                    allPlans.add(planCustom)
+                }
             }
 
-            val cleanDownloads = allPlans.flatMap { it.cleanDownloads }
-            val cleanUploads = allPlans.flatMap { it.cleanUploads }
-            val remoteDeletions = allPlans.flatMap { it.remoteDeletions }
-            val localDeletions = allPlans.flatMap { it.localDeletions }
+            val cleanDownloads = allPlans.flatMap { it.cleanDownloads }.toMutableList()
+            val cleanUploads = if (restoreOnly) emptyList() else allPlans.flatMap { it.cleanUploads }
+            val remoteDeletions = if (restoreOnly) emptyList() else allPlans.flatMap { it.remoteDeletions }
+            val localDeletions = if (restoreOnly) emptyList() else allPlans.flatMap { it.localDeletions }
             val rawConflicts = allPlans.flatMap { it.conflicts }
-            val tombstonesToPurge = allPlans.flatMap { it.tombstonesToPurge }
+            val tombstonesToPurge = if (restoreOnly) emptyList() else allPlans.flatMap { it.tombstonesToPurge }
             val alignedWithoutTransfer = allPlans.flatMap { it.alignedWithoutTransfer }.toMutableList()
 
             // Semantic configuration diffing (spec Section 4.3): Filter out false conflicts where semantic content is identical
@@ -446,6 +459,50 @@ class BackupEngine(
                             tempDiffFile.delete()
                         }
                     }
+                }
+                if (conflictPolicyOverride != null && conflictPolicyOverride != ConflictResolutionPolicy.ASK_USER) {
+                    val remoteVer = conflict.remoteVersions.firstOrNull { !it.isDeleted && it.remotePath != null }
+                    val localVer = conflict.localVersion
+                    val shouldDownloadRemote = when (conflictPolicyOverride) {
+                        ConflictResolutionPolicy.OVERWRITE_LOCAL -> remoteVer != null
+                        ConflictResolutionPolicy.KEEP_NEWER ->
+                            remoteVer != null && remoteVer.lastModifiedEpochMs > (localVer?.lastModifiedEpochMs ?: 0L)
+                        ConflictResolutionPolicy.SKIP_CONFLICTS -> false
+                        ConflictResolutionPolicy.ASK_USER -> false
+                    }
+                    if (shouldDownloadRemote && remoteVer?.remotePath != null) {
+                        val scope = if (conflict.relativePath.startsWith(".config")) BackupScope.CONFIG.id else BackupScope.NOTES.id
+                        val localFile = (conflict.localFilePath?.takeIf { it.isNotEmpty() } ?: localVer?.localFilePath)
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.let { File(it) }
+                        val localState = localFile?.takeIf { it.exists() }?.let {
+                            LocalFileState(
+                                relativePath = conflict.relativePath,
+                                file = it,
+                                sizeBytes = it.length(),
+                                lastModifiedEpochMs = it.lastModified(),
+                                sha256 = localVer?.contentHash?.takeIf { h -> h.length == 64 }
+                            )
+                        }
+                        cleanDownloads.add(
+                            ReconciliationPlanItem(
+                                relativePath = conflict.relativePath,
+                                scope = scope,
+                                classification = ReconciliationClassification.CLEAN_REMOTE_MOD,
+                                localState = localState,
+                                baseState = null,
+                                remoteState = RemoteFileMetadata(
+                                    remotePath = remoteVer.remotePath,
+                                    isDirectory = false,
+                                    sizeBytes = remoteVer.sizeBytes,
+                                    lastModifiedEpochMs = remoteVer.lastModifiedEpochMs,
+                                    contentHash = remoteVer.contentHash
+                                ),
+                                resolvedRemotePath = remoteVer.remotePath
+                            )
+                        )
+                    }
+                    continue
                 }
                 conflicts.add(conflict)
             }
@@ -764,6 +821,8 @@ class BackupEngine(
                 massDeletionHalted = cbEval.isTripped,
                 massDeletionPendingCount = if (cbEval.isTripped) totalCandidateDeletions else 0
             )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Sync failed for ${serviceConfig.name}", e)
             vault.saveService(
@@ -861,6 +920,8 @@ class BackupEngine(
                 ?: dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
                     .clearMassDeletionHold(hold.serviceId)
             Result.success(processed)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed executing mass deletion hold for ${hold.serviceName}", e)
             Result.failure(e)
@@ -1335,6 +1396,7 @@ class BackupEngine(
 
                     is ConflictResolutionAction.KeepAlongside,
                     is ConflictResolutionAction.KeepBoth -> {
+                        val errorsBefore = errors.size
                         val versions = if (action is ConflictResolutionAction.KeepAlongside) {
                             action.versionsToKeep
                         } else {
@@ -1378,12 +1440,14 @@ class BackupEngine(
                                 }
                             }
                         }
-                        conflictManager.removeConflict(res.conflictGroupId)
+                        if (errors.size == errorsBefore) {
+                            conflictManager.removeConflict(res.conflictGroupId)
+                        }
                     }
 
                     is ConflictResolutionAction.ResolveSelection -> {
                         // Designates primary and branches alongsides
-                        executeConflictResolutions(
+                        val subReport = executeConflictResolutions(
                             listOf(
                                 FileConflictResolution(
                                     conflictGroupId = res.conflictGroupId,
@@ -1401,13 +1465,19 @@ class BackupEngine(
                             onProgress,
                             onLog
                         )
+                        updated += subReport.filesUpdated
+                        savedAlongside += subReport.filesSavedAlongside
+                        skipped += subReport.filesSkipped
+                        errors.addAll(subReport.errors)
                     }
 
                     is ConflictResolutionAction.Skip -> {
                         skipped++
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
                 Log.e(TAG, "Error executing conflict resolution for ${res.relativePath}", e)
                 errors.add("Error on ${res.relativePath}: ${e.message}")
             }
@@ -1560,7 +1630,9 @@ class BackupEngine(
                 if (count > 0) {
                     changes[service.name] = count
                 }
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
                 Log.w(TAG, "Error checking remote changes for ${service.name}", e)
             } finally {
                 try {
@@ -1586,7 +1658,15 @@ class BackupEngine(
         onLog: ((String) -> Unit)? = null
     ): dev.ilamparithi.aournalpp.backup.model.RestoreResult = withContext(Dispatchers.IO) {
         onLog?.invoke("Starting restoration from ${serviceConfig.name}...")
-        val syncResult = performSync(serviceConfig, concurrency = concurrency, onProgress = onProgress)
+        val syncResult = performSync(
+            serviceConfig = serviceConfig,
+            concurrency = concurrency,
+            restoreOnly = true,
+            restoreNotes = restoreNotes,
+            restoreConfigs = restoreConfigs,
+            conflictPolicyOverride = conflictPolicy,
+            onProgress = onProgress
+        )
         onLog?.invoke("Restoration finished. Downloaded: ${syncResult.filesDownloaded}, skipped: ${syncResult.filesSkipped}")
         dev.ilamparithi.aournalpp.backup.model.RestoreResult(
             serviceId = serviceConfig.id,
@@ -1598,7 +1678,7 @@ class BackupEngine(
             totalBytesDownloaded = syncResult.totalBytesTransferred,
             durationMs = syncResult.durationMs,
             errors = syncResult.errors,
-            hasRestoredConfigs = restoreConfigs
+            hasRestoredConfigs = restoreConfigs && syncResult.filesDownloaded > 0
         )
     }
 
@@ -1639,7 +1719,9 @@ class BackupEngine(
                 } finally {
                     provider.disconnect()
                 }
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
                 Result.failure(e)
             }
         }
@@ -1911,6 +1993,8 @@ class BackupEngine(
                     tempInfo.delete()
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Non-fatal: Legacy config migration skipped", e)
         }

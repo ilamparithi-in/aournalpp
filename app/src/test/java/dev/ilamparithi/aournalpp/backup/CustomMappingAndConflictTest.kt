@@ -253,19 +253,7 @@ class CustomMappingAndConflictTest {
         )
         val allSets = listOf(set1, set2)
 
-        fun filterSets(query: String): List<MappingSet> {
-            if (query.isBlank()) return allSets
-            val q = query.trim().lowercase()
-            return allSets.filter { set ->
-                set.name.lowercase().contains(q) ||
-                set.description.lowercase().contains(q) ||
-                set.items.any { item ->
-                    item.name.lowercase().contains(q) ||
-                    item.localFolderPath.lowercase().contains(q) ||
-                    item.remoteFolderPath.lowercase().contains(q)
-                }
-            }
-        }
+        fun filterSets(query: String): List<MappingSet> = MappingSet.filter(allSets, query)
 
         // Search by set name
         val searchByName = filterSets("University")

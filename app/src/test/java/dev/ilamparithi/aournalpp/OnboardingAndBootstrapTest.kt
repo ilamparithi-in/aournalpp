@@ -394,26 +394,7 @@ class OnboardingAndBootstrapTest {
 
     @Test
     fun `test onboarding storage threshold calculation rules`() {
-        fun evaluateStorage(totalBytes: Long, availableBytes: Long, requiredBytes: Long): dev.ilamparithi.aournalpp.runtime.StorageCheckResult {
-            val isInsufficient = availableBytes < requiredBytes
-            val missingBytes = if (isInsufficient) requiredBytes - availableBytes else 0L
-
-            val projectedRemaining = availableBytes - requiredBytes
-            val tenPercentTotal = if (totalBytes > 0L) (totalBytes * 0.10).toLong() else 512L * 1024L * 1024L
-            val fiveTwelveMb = 512L * 1024L * 1024L
-            val lowStorageThreshold = minOf(tenPercentTotal, fiveTwelveMb)
-
-            val isLowStorageWarning = !isInsufficient && projectedRemaining < lowStorageThreshold
-
-            return dev.ilamparithi.aournalpp.runtime.StorageCheckResult(
-                requiredBytes = requiredBytes,
-                availableBytes = availableBytes,
-                totalBytes = totalBytes,
-                isInsufficient = isInsufficient,
-                isLowStorageWarning = isLowStorageWarning,
-                missingBytes = missingBytes
-            )
-        }
+        val evaluateStorage = dev.ilamparithi.aournalpp.runtime.BootstrapInstaller::evaluateStorageSpace
 
         val required = 500L * 1024L * 1024L // 500 MB
         val total64GB = 64L * 1024L * 1024L * 1024L // 64 GB

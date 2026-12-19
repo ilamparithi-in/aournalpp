@@ -187,6 +187,12 @@ fun WorkspaceStageTile(
                 }
 
                 SnapLayoutMode.GRID_FOUR -> {
+                    val ratios = workspaceState.dividerRatios
+                    val topSplit = (ratios["v_top"] ?: ratios["v1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
+                    val bottomSplit = (ratios["v_bottom"] ?: ratios["v1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
+                    val leftSplit = (ratios["h_left"] ?: ratios["h1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
+                    val rightSplit = (ratios["h_right"] ?: ratios["h1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
+                    val rowTopWeight = ((leftSplit + rightSplit) / 2f).coerceIn(0.2f, 0.8f)
                     val win0 = findWindowForSlot(0) ?: windows.getOrNull(0)
                     val win1 = findWindowForSlot(1) ?: windows.getOrNull(1)
                     val win2 = findWindowForSlot(2) ?: windows.getOrNull(2)
@@ -195,7 +201,7 @@ fun WorkspaceStageTile(
                     Column(modifier = Modifier.fillMaxSize()) {
                         Row(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(rowTopWeight)
                                 .fillMaxWidth()
                         ) {
                             StagePane(
@@ -205,7 +211,7 @@ fun WorkspaceStageTile(
                                 onWindowClick = onWindowClick,
                                 onShareClick = onShareClick,
                                 onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(1f).fillMaxHeight()
+                                modifier = Modifier.weight(topSplit).fillMaxHeight()
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             StagePane(
@@ -215,13 +221,13 @@ fun WorkspaceStageTile(
                                 onWindowClick = onWindowClick,
                                 onShareClick = onShareClick,
                                 onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(1f).fillMaxHeight()
+                                modifier = Modifier.weight(1f - topSplit).fillMaxHeight()
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1f - rowTopWeight)
                                 .fillMaxWidth()
                         ) {
                             StagePane(
@@ -231,7 +237,7 @@ fun WorkspaceStageTile(
                                 onWindowClick = onWindowClick,
                                 onShareClick = onShareClick,
                                 onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(1f).fillMaxHeight()
+                                modifier = Modifier.weight(bottomSplit).fillMaxHeight()
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             StagePane(
@@ -241,18 +247,18 @@ fun WorkspaceStageTile(
                                 onWindowClick = onWindowClick,
                                 onShareClick = onShareClick,
                                 onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(1f).fillMaxHeight()
+                                modifier = Modifier.weight(1f - bottomSplit).fillMaxHeight()
                             )
                         }
                     }
                 }
 
                 SnapLayoutMode.SPLIT_THREE -> {
+                    val ratios = workspaceState.dividerRatios
                     val primaryKey = if (isLandscape) "v1" else "h1"
-                    val ratio = (workspaceState.dividerRatios[primaryKey]
-                        ?: workspaceState.dividerRatios["v1"]
-                        ?: workspaceState.dividerRatios["h1"]
-                        ?: 0.5f).coerceIn(0.2f, 0.8f)
+                    val secondaryKey = if (isLandscape) "h1" else "v1"
+                    val ratio = (ratios[primaryKey] ?: ratios["v1"] ?: ratios["h1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
+                    val secondaryRatio = (ratios[secondaryKey] ?: ratios["h_right"] ?: ratios["h_left"] ?: ratios["v_bottom"] ?: ratios["v_top"] ?: 0.5f).coerceIn(0.2f, 0.8f)
                     val win0 = findWindowForSlot(0) ?: windows.getOrNull(0)
                     val win1 = findWindowForSlot(1) ?: windows.getOrNull(1)
                     val win2 = findWindowForSlot(2) ?: windows.getOrNull(2)
@@ -277,7 +283,7 @@ fun WorkspaceStageTile(
                                     onWindowClick = onWindowClick,
                                     onShareClick = onShareClick,
                                     onCloseClick = onCloseClick,
-                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                    modifier = Modifier.weight(secondaryRatio).fillMaxWidth()
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 StagePane(
@@ -287,7 +293,7 @@ fun WorkspaceStageTile(
                                     onWindowClick = onWindowClick,
                                     onShareClick = onShareClick,
                                     onCloseClick = onCloseClick,
-                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                    modifier = Modifier.weight(1f - secondaryRatio).fillMaxWidth()
                                 )
                             }
                         }
@@ -311,7 +317,7 @@ fun WorkspaceStageTile(
                                     onWindowClick = onWindowClick,
                                     onShareClick = onShareClick,
                                     onCloseClick = onCloseClick,
-                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                    modifier = Modifier.weight(secondaryRatio).fillMaxHeight()
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 StagePane(
@@ -321,7 +327,7 @@ fun WorkspaceStageTile(
                                     onWindowClick = onWindowClick,
                                     onShareClick = onShareClick,
                                     onCloseClick = onCloseClick,
-                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                    modifier = Modifier.weight(1f - secondaryRatio).fillMaxHeight()
                                 )
                             }
                         }

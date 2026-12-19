@@ -68,6 +68,9 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
     val openWindows: kotlinx.coroutines.flow.StateFlow<List<X11WindowInfo>> = _openWindows
 
     @Volatile
+    private var titleWatcherJob: kotlinx.coroutines.Job? = null
+
+    @Volatile
     private var pendingActivationWindowId: String? = null
     @Volatile
     private var pendingActivationTime: Long = 0L
@@ -393,7 +396,8 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
             return
         }
 
-        scope.launch {
+        titleWatcherJob?.cancel()
+        titleWatcherJob = scope.launch {
             while (isActive) {
                 var process: Process? = null
                 try {
@@ -746,7 +750,11 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
         }
     }
 
-    fun runBinary(command: List<String>): Pair<Int, String> {
+    fun runBinary(
+        command: List<String>,
+        timeoutMs: Long = 60_000L
+    ): Pair<Int, String> {
+        if (command.isEmpty()) return Pair(-1, "Empty command")
         val rawPath = command.first()
         val binFile = if (File(rawPath).isAbsolute) {
             val f = File(rawPath)
@@ -770,9 +778,31 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
                 .redirectErrorStream(true)
                 .apply { environment().putAll(env.getEnvMap()) }
                 .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            val exitCode = process.waitFor()
-            Pair(exitCode, output)
+            val outputBuilder = StringBuilder()
+            val readerThread = Thread {
+                try {
+                    process.inputStream.bufferedReader().use { reader ->
+                        val text = reader.readText()
+                        synchronized(outputBuilder) {
+                            outputBuilder.append(text)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+            val finished = process.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                readerThread.join(1_000L)
+                Log.w("ProcessSupervisor", "Binary timed out after ${timeoutMs}ms: $resolvedCommand")
+                return Pair(-1, "Command timed out after ${timeoutMs}ms")
+            }
+            readerThread.join(2_000L)
+            val output = synchronized(outputBuilder) { outputBuilder.toString() }
+            Pair(process.exitValue(), output)
         } catch (e: Exception) {
             Log.e("ProcessSupervisor", "Error running binary: $resolvedCommand", e)
             Pair(-1, e.message ?: "Execution failed")
@@ -781,6 +811,8 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
 
     fun terminateAll() {
         isTerminatingAll.set(true)
+        titleWatcherJob?.cancel()
+        titleWatcherJob = null
         val processesToKill = activeProcesses.toList()
         activeProcesses.clear()
         xournalProcesses.clear()

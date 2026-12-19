@@ -103,6 +103,9 @@ jobs:
           echo "$BETA_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/beta.keystore"
           echo "BETA_KEYSTORE_FILE=$RUNNER_TEMP/beta.keystore" >> "$GITHUB_ENV"
 
+      - name: Run Unit Tests & Lint
+        run: ./gradlew testArm64DebugUnitTest :runtime-manager:testDebugUnitTest lintArm64Debug :runtime-manager:lintDebug --stacktrace
+
       - name: Assemble Signed Beta APKs (Arm64 & X86_64)
         env:
           BETA_KEYSTORE_PASSWORD: ${{ secrets.BETA_KEYSTORE_PASSWORD }}
@@ -114,8 +117,8 @@ jobs:
       - name: Stage Beta Release Artifacts
         run: |
           mkdir -p release-dist
-          cp app/build/outputs/apk/arm64/beta/*.apk release-dist/ || true
-          cp app/build/outputs/apk/x86_64/beta/*.apk release-dist/ || true
+          cp app/build/outputs/apk/arm64/beta/*.apk release-dist/
+          cp app/build/outputs/apk/x86_64/beta/*.apk release-dist/
           cd release-dist
           sha256sum *.apk > checksums.txt
           ls -la

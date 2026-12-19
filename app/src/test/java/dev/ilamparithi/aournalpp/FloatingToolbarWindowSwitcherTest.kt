@@ -126,35 +126,7 @@ class FloatingToolbarWindowSwitcherTest {
         // Debounced resize logic:
         // Must ONLY be activated when the user taps on the Alt+Tab switcher button in the toolbar.
         // Opening another window via gallery, document open, or external event must NOT debounce resize.
-        class TitleResizeTracker {
-            var isAltTabDebouncing = false
-            var heldWidth = 0f
-            var currentTargetWidth = 100f
-
-            fun onAltTabSwitcherTapped(newTitleWidth: Float) {
-                isAltTabDebouncing = true
-                heldWidth = maxOf(heldWidth, currentTargetWidth)
-                if (newTitleWidth > heldWidth) {
-                    heldWidth = newTitleWidth
-                }
-                currentTargetWidth = heldWidth
-            }
-
-            fun onOtherWindowOpened(newTitleWidth: Float) {
-                // Non-Alt+Tab opens must NOT debounce resize
-                isAltTabDebouncing = false
-                heldWidth = 0f
-                currentTargetWidth = newTitleWidth
-            }
-
-            fun onDebounceExpired(naturalWidth: Float) {
-                isAltTabDebouncing = false
-                heldWidth = 0f
-                currentTargetWidth = naturalWidth
-            }
-        }
-
-        val tracker = TitleResizeTracker()
+        val tracker = FloatingToolbarUtils.TitleResizeTracker()
         // 1. Initial state
         tracker.onOtherWindowOpened(120f)
         assertEquals(120f, tracker.currentTargetWidth)

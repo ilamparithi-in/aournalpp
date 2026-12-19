@@ -251,6 +251,33 @@ class SmbStorageProvider(
         }
     }
 
+    override suspend fun renameOrMove(srcPath: String, destPath: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val diskShare = getOrConnectShare()
+            val smbSrc = normalizePath(srcPath)
+            val smbDest = normalizePath(destPath)
+            val parentDir = smbDest.substringBeforeLast('\\', "")
+            if (parentDir.isNotEmpty() && !diskShare.folderExists(parentDir)) {
+                createDirectory(destPath.substringBeforeLast('/', "")).getOrThrow()
+            }
+            val openFlags = setOf(
+                com.hierynomus.mssmb2.SMB2ShareAccess.FILE_SHARE_READ,
+                com.hierynomus.mssmb2.SMB2ShareAccess.FILE_SHARE_WRITE,
+                com.hierynomus.mssmb2.SMB2ShareAccess.FILE_SHARE_DELETE
+            )
+            diskShare.openFile(
+                smbSrc,
+                setOf(com.hierynomus.msdtyp.AccessMask.DELETE, com.hierynomus.msdtyp.AccessMask.GENERIC_WRITE),
+                null,
+                openFlags,
+                com.hierynomus.mssmb2.SMB2CreateDisposition.FILE_OPEN,
+                null
+            ).use { file ->
+                file.rename(smbDest, true)
+            }
+        }
+    }
+
     override suspend fun disconnect() = withContext(Dispatchers.IO) {
         disconnectInternal()
     }

@@ -160,18 +160,9 @@ class FloatingToolbarPreferencesTest {
             X11Preferences.KEY_TOOLBAR_POSITION_PRESET to "top_right"
         )
 
-        fun determineType(value: Any): String = when (value) {
-            is Boolean -> "boolean"
-            is Int -> "int"
-            is Float -> "float"
-            is Long -> "long"
-            is String -> "string"
-            else -> "unknown"
-        }
-
-        assertEquals("boolean", determineType(simulatedMap[X11Preferences.KEY_TOOLBAR_PIN_BUTTON_MODE]!!))
-        assertEquals("int", determineType(simulatedMap[X11Preferences.KEY_TOOLBAR_AUTO_COLLAPSE_TIMEOUT_MS]!!))
-        assertEquals("float", determineType(simulatedMap[X11Preferences.KEY_TOOLBAR_POS_X_RATIO]!!))
-        assertEquals("string", determineType(simulatedMap[X11Preferences.KEY_TOOLBAR_POSITION_PRESET]!!))
+        assertEquals("boolean", X11Preferences.determinePreferenceValueType(simulatedMap[X11Preferences.KEY_TOOLBAR_PIN_BUTTON_MODE]))
+        assertEquals("int", X11Preferences.determinePreferenceValueType(simulatedMap[X11Preferences.KEY_TOOLBAR_AUTO_COLLAPSE_TIMEOUT_MS]))
+        assertEquals("float", X11Preferences.determinePreferenceValueType(simulatedMap[X11Preferences.KEY_TOOLBAR_POS_X_RATIO]))
+        assertEquals("string", X11Preferences.determinePreferenceValueType(simulatedMap[X11Preferences.KEY_TOOLBAR_POSITION_PRESET]))
     }
 }

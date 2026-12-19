@@ -128,7 +128,9 @@ class BackupWorker(
             if (AppForegroundTracker.isAppInForeground) {
                 try {
                     setForeground(getForegroundInfo())
-                } catch (e: Exception) {
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
                     Log.w(TAG, "Unable to promote BackupWorker to foreground; continuing normally", e)
                 }
             }
@@ -161,6 +163,8 @@ class BackupWorker(
                         }
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error executing background backup", e)
                 val isTransient = NetworkUtils.isTransientNetworkException(e) ||

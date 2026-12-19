@@ -141,6 +141,31 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
             return installedVersion < currentAppVersion
         }
 
+        fun evaluateStorageSpace(
+            totalBytes: Long,
+            availableBytes: Long,
+            requiredBytes: Long
+        ): StorageCheckResult {
+            val isInsufficient = availableBytes < requiredBytes
+            val missingBytes = if (isInsufficient) requiredBytes - availableBytes else 0L
+
+            val projectedRemaining = availableBytes - requiredBytes
+            val fiveTwelveMb = 512L * 1024L * 1024L
+            val tenPercentTotal = if (totalBytes > 0L) (totalBytes * 0.10).toLong() else fiveTwelveMb
+            val lowStorageThreshold = minOf(tenPercentTotal, fiveTwelveMb)
+
+            val isLowStorageWarning = !isInsufficient && projectedRemaining < lowStorageThreshold
+
+            return StorageCheckResult(
+                requiredBytes = requiredBytes,
+                availableBytes = availableBytes,
+                totalBytes = totalBytes,
+                isInsufficient = isInsufficient,
+                isLowStorageWarning = isLowStorageWarning,
+                missingBytes = missingBytes
+            )
+        }
+
         fun isUpgradeAvailable(hasValidInstallation: Boolean, needsBootstrap: Boolean): Boolean {
             return hasValidInstallation && needsBootstrap
         }
@@ -317,23 +342,10 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
         val availableBytes = getAvailableStorageBytes()
         val totalBytes = getTotalStorageBytes()
 
-        val isInsufficient = availableBytes < requiredBytes
-        val missingBytes = if (isInsufficient) requiredBytes - availableBytes else 0L
-
-        val projectedRemaining = availableBytes - requiredBytes
-        val tenPercentTotal = if (totalBytes > 0L) (totalBytes * 0.10).toLong() else 512L * 1024L * 1024L
-        val fiveTwelveMb = 512L * 1024L * 1024L
-        val lowStorageThreshold = minOf(tenPercentTotal, fiveTwelveMb)
-
-        val isLowStorageWarning = !isInsufficient && projectedRemaining < lowStorageThreshold
-
-        return StorageCheckResult(
-            requiredBytes = requiredBytes,
-            availableBytes = availableBytes,
+        return evaluateStorageSpace(
             totalBytes = totalBytes,
-            isInsufficient = isInsufficient,
-            isLowStorageWarning = isLowStorageWarning,
-            missingBytes = missingBytes
+            availableBytes = availableBytes,
+            requiredBytes = requiredBytes
         )
     }
 
@@ -460,7 +472,9 @@ class BootstrapInstaller(private val context: Context, private val env: LinuxEnv
                                     destFile.mkdirs()
                                 } else if (entry.isSymbolicLink) {
                                     destFile.parentFile?.mkdirs()
-                                    if (destFile.exists()) {
+                                    try {
+                                        java.nio.file.Files.deleteIfExists(destFile.toPath())
+                                    } catch (_: Exception) {
                                         destFile.delete()
                                     }
                                     val rawTarget = entry.linkName

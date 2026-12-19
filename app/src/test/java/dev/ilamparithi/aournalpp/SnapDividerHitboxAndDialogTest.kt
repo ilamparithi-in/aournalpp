@@ -109,16 +109,7 @@ class SnapDividerHitboxAndDialogTest {
         val assignments = manager.buildSnapAssignments(2000, 1200, windows)
         assertEquals(2, assignments.size)
 
-        fun findSwitchTarget(touchX: Float, touchY: Float): String? {
-            val hit = assignments.find { a ->
-                touchX >= a.x.toFloat() && touchX < (a.x + a.width).toFloat() &&
-                    touchY >= a.y.toFloat() && touchY < (a.y + a.height).toFloat()
-            }
-            val currentActiveId = windows.find { it.isActive }?.id
-            return if (hit != null && hit.windowId != currentActiveId) hit.windowId else null
-        }
-
-        assertNull(findSwitchTarget(250f, 600f))
-        assertEquals("win2", findSwitchTarget(1500f, 600f))
+        assertNull(manager.findSwitchTarget(assignments, windows, 250f, 600f))
+        assertEquals("win2", manager.findSwitchTarget(assignments, windows, 1500f, 600f))
     }
 }

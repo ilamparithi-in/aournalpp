@@ -1164,9 +1164,41 @@ int main(int argc, char **argv) {
     if (ret > 0) {
       int stdin_eof = 0;
       if (pfds[1].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
+        static int ipc_discarding_long_line = 0;
         while (1) {
+          if (ipc_discarding_long_line) {
+            char discard[512];
+            ssize_t dn = read(STDIN_FILENO, discard, sizeof(discard));
+            if (dn > 0) {
+              char *nl = memchr(discard, '\n', (size_t)dn);
+              if (nl) {
+                ipc_discarding_long_line = 0;
+                size_t rem = (size_t)dn - (size_t)(nl - discard + 1);
+                if (rem > 0 && rem < sizeof(ipc_accum)) {
+                  memcpy(ipc_accum, nl + 1, rem);
+                  ipc_accum_len = rem;
+                  ipc_accum[ipc_accum_len] = '\0';
+                  process_ipc_stream(dpy, root);
+                } else {
+                  ipc_accum_len = 0;
+                }
+              }
+              continue;
+            } else if (dn < 0) {
+              if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                break;
+              }
+              stdin_eof = 1;
+              break;
+            } else {
+              stdin_eof = 1;
+              break;
+            }
+          }
           if (ipc_accum_len >= sizeof(ipc_accum) - 1) {
             ipc_accum_len = 0;
+            ipc_discarding_long_line = 1;
+            continue;
           }
           ssize_t n = read(STDIN_FILENO, ipc_accum + ipc_accum_len,
                            sizeof(ipc_accum) - 1 - ipc_accum_len);

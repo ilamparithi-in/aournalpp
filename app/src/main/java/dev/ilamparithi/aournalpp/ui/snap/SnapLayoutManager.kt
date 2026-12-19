@@ -453,4 +453,18 @@ class SnapLayoutManager(context: Context? = null) {
             updatedAssignments = slotAssignments.toMap()
         )
     }
+
+    fun findSwitchTarget(
+        assignments: List<ProcessSupervisor.WindowSnapAssignment>,
+        windows: List<ProcessSupervisor.X11WindowInfo>,
+        touchX: Float,
+        touchY: Float
+    ): String? {
+        val hit = assignments.find { a ->
+            touchX >= a.x.toFloat() && touchX < (a.x + a.width).toFloat() &&
+                touchY >= a.y.toFloat() && touchY < (a.y + a.height).toFloat()
+        }
+        val currentActiveId = windows.find { it.isActive }?.id
+        return if (hit != null && hit.windowId != currentActiveId) hit.windowId else null
+    }
 }

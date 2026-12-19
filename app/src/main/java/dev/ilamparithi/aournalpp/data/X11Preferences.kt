@@ -154,34 +154,32 @@ object X11Preferences {
         }
     }
 
+    fun determinePreferenceValueType(value: Any?): String = when (value) {
+        is Boolean -> "boolean"
+        is Int -> "int"
+        is Float -> "float"
+        is Long -> "long"
+        is String -> "string"
+        else -> "unknown"
+    }
+
     fun notifyChanged(context: Context, key: String) {
         try {
             val prefs = getPrefs(context)
             val value = prefs.all[key]
+            val valueType = determinePreferenceValueType(value)
             val intent = Intent(ACTION_PREFERENCES_CHANGED).apply {
                 putExtra("key", key)
                 putExtra("fromBroadcast", true)
+                if (valueType != "unknown") {
+                    putExtra("value_type", valueType)
+                }
                 when (value) {
-                    is Boolean -> {
-                        putExtra("value_type", "boolean")
-                        putExtra("value_boolean", value)
-                    }
-                    is Int -> {
-                        putExtra("value_type", "int")
-                        putExtra("value_int", value)
-                    }
-                    is Float -> {
-                        putExtra("value_type", "float")
-                        putExtra("value_float", value)
-                    }
-                    is Long -> {
-                        putExtra("value_type", "long")
-                        putExtra("value_long", value)
-                    }
-                    is String -> {
-                        putExtra("value_type", "string")
-                        putExtra("value_string", value)
-                    }
+                    is Boolean -> putExtra("value_boolean", value)
+                    is Int -> putExtra("value_int", value)
+                    is Float -> putExtra("value_float", value)
+                    is Long -> putExtra("value_long", value)
+                    is String -> putExtra("value_string", value)
                 }
                 setPackage(context.packageName)
             }

@@ -243,7 +243,28 @@ class FtpStorageProvider(
                 val targetPath = resolveRemotePath(remotePath)
                 val deleted = client.deleteFile(targetPath)
                 if (!deleted) {
-                    client.removeDirectory(targetPath)
+                    val dirRemoved = client.removeDirectory(targetPath)
+                    if (!dirRemoved) {
+                        error("FTP delete failed for $targetPath (reply: ${client.replyString?.trim()})")
+                    }
+                }
+                Unit
+            }
+        }
+    }
+
+    override suspend fun renameOrMove(srcPath: String, destPath: String): Result<Unit> = withContext(Dispatchers.IO) {
+        transferMutex.withLock {
+            runCatching {
+                val client = getOrConnectFtp()
+                val targetSrc = resolveRemotePath(srcPath)
+                val targetDest = resolveRemotePath(destPath)
+                val destParent = File(targetDest).parent?.replace('\\', '/')
+                if (!destParent.isNullOrEmpty() && destParent != "/") {
+                    createDirectory(destParent.removePrefix(config.remoteBasePath.trim().trimEnd('/'))).getOrThrow()
+                }
+                if (!client.rename(targetSrc, targetDest)) {
+                    error("FTP rename failed from $targetSrc to $targetDest (reply: ${client.replyString?.trim()})")
                 }
                 Unit
             }

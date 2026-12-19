@@ -9,9 +9,9 @@ interface NoteIndexDao {
 
     @Query("""
         SELECT * FROM indexed_notes
-        WHERE (folderPath = :folderPath OR folderPath LIKE :folderPathPrefix || '%')
+        WHERE (folderPath = :folderPath OR folderPath LIKE :folderPathPrefix || '%' ESCAPE '\')
           AND extension IN (:allowedExtensions)
-          AND (title LIKE '%' || :query || '%' OR tags LIKE '%' || :query || '%')
+          AND (title LIKE '%' || :query || '%' ESCAPE '\' OR tags LIKE '%' || :query || '%' ESCAPE '\')
         ORDER BY lastModifiedMs DESC
     """)
     suspend fun searchNotesLike(
@@ -27,7 +27,7 @@ interface NoteIndexDao {
     @Query("DELETE FROM indexed_notes WHERE path = :path")
     suspend fun deleteByPath(path: String)
 
-    @Query("DELETE FROM indexed_notes WHERE folderPath = :folderPath OR folderPath LIKE :folderPathPrefix || '%'")
+    @Query("DELETE FROM indexed_notes WHERE folderPath = :folderPath OR folderPath LIKE :folderPathPrefix || '%' ESCAPE '\\'")
     suspend fun deleteByFolderPath(folderPath: String, folderPathPrefix: String)
 
     @Query("SELECT path, lastModifiedMs FROM indexed_notes WHERE folderPath = :folderPath")
@@ -35,7 +35,7 @@ interface NoteIndexDao {
 
     @Query("""
         SELECT path, lastModifiedMs FROM indexed_notes
-        WHERE folderPath = :folderPath OR folderPath LIKE :folderPathPrefix || '%'
+        WHERE folderPath = :folderPath OR folderPath LIKE :folderPathPrefix || '%' ESCAPE '\'
     """)
     suspend fun getSubtreeTimestamps(folderPath: String, folderPathPrefix: String): List<PathTimestampTuple>
 
