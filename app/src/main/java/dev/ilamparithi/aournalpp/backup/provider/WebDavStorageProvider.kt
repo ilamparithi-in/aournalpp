@@ -43,7 +43,7 @@ class WebDavStorageProvider(
         }
 
         fun isLocalOrPrivateHost(host: String): Boolean {
-            val h = host.lowercase().trim()
+            val h = host.lowercase().trim().removePrefix("[").removeSuffix("]").trimEnd('.')
             if (h == "localhost" || h == "127.0.0.1" || h == "10.0.2.2" || h == "::1") return true
             if (h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa")) return true
 
@@ -435,7 +435,9 @@ class WebDavStorageProvider(
             val parser = Xml.newPullParser()
             try {
                 parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w(TAG, "XML parser rejected process-docdecl feature toggle", e)
+            }
             parser.setInput(inputStream, "UTF-8")
 
             var eventType = parser.eventType
@@ -453,6 +455,9 @@ class WebDavStorageProvider(
             val reqRelative = extractRelativePath(requestUrl, baseUrl)
 
             while (eventType != XmlPullParser.END_DOCUMENT) {
+                if (eventType == XmlPullParser.DOCDECL) {
+                    throw SecurityException("DOCTYPE declarations are forbidden in WebDAV responses")
+                }
                 val tag = parser.name?.lowercase() ?: ""
                 when (eventType) {
                     XmlPullParser.START_TAG -> {
@@ -501,6 +506,8 @@ class WebDavStorageProvider(
                 }
                 eventType = parser.next()
             }
+        } catch (e: SecurityException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse WebDAV multi-status XML", e)
         }

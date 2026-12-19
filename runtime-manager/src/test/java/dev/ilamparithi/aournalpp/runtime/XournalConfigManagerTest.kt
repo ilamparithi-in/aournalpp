@@ -149,4 +149,21 @@ class XournalConfigManagerTest {
         assertTrue(result.isSuccess)
         assertEquals("<settings><property name=\"test\" value=\"1\"/></settings>", result.getOrNull())
     }
+
+    @Test
+    fun `test resolveSafeZipEntry preserves subdirectories and blocks traversal`() {
+        val root = tempFolder.newFolder("config")
+        val env = mockk<LinuxEnvironment>(relaxed = true)
+        val manager = XournalConfigManager(env)
+
+        val nestedPalette = manager.resolveSafeZipEntry(root, "palettes/pastel.gpl")
+        assertEquals(File(root, "palettes/pastel.gpl").canonicalFile, nestedPalette)
+
+        val pluginLua = manager.resolveSafeZipEntry(root, "plugins/export/init.lua")
+        assertEquals(File(root, "plugins/export/init.lua").canonicalFile, pluginLua)
+
+        assertNull(manager.resolveSafeZipEntry(root, "../settings.xml"))
+        assertNull(manager.resolveSafeZipEntry(root, "palettes/.hidden.gpl"))
+        assertNull(manager.resolveSafeZipEntry(root, "notes/ignored.txt"))
+    }
 }

@@ -88,7 +88,7 @@ class CanvasSessionManager @JvmOverloads constructor(
                     }
 
                     Log.i(TAG, "Starting Xlorie server on :0 via CmdEntryPoint...")
-                    val entryPoint = CmdEntryPoint(context, arrayOf(":0", "-listen", "tcp", "-ac"))
+                    val entryPoint = CmdEntryPoint(context, arrayOf(":0", "-nolisten", "tcp", "-ac"))
                     cmdEntryPoint = entryPoint
 
                     lorieView.setSurfaceListener(object : LorieView.SurfaceListener {

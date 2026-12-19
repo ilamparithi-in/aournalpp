@@ -175,6 +175,29 @@ class XournalConfigManager(private val env: LinuxEnvironment) {
         detectedType
     }
 
+    internal fun resolveSafeZipEntry(baseDir: File, entryName: String): File? {
+        val normalized = entryName.replace('\\', '/').trimStart('/')
+        if (normalized.isEmpty()) return null
+        val segments = normalized.split('/')
+        if (segments.any { it.isEmpty() || it == "." || it == ".." || it.startsWith(".") }) {
+            return null
+        }
+        val fileName = segments.last()
+        val isAllowedExt = fileName.endsWith(".xml") ||
+            fileName.endsWith(".ini") ||
+            fileName.endsWith(".gpl") ||
+            fileName.endsWith(".lua")
+        if (!isAllowedExt) return null
+
+        val canonicalBase = baseDir.canonicalFile
+        val candidate = File(canonicalBase, segments.joinToString(File.separator)).canonicalFile
+        val basePrefix = canonicalBase.path.trimEnd(File.separatorChar) + File.separatorChar
+        if (!candidate.path.startsWith(basePrefix)) {
+            throw SecurityException("ZIP entry escapes config directory: $entryName")
+        }
+        return candidate
+    }
+
     fun importFullBackupZip(context: Context, sourceUri: Uri): Result<Int> = runCatching {
         env.xournalConfigDir.mkdirs()
         var extractedFiles = 0
@@ -184,9 +207,9 @@ class XournalConfigManager(private val env: LinuxEnvironment) {
                 var entry = zipIn.nextEntry
                 while (entry != null) {
                     if (!entry.isDirectory) {
-                        val cleanName = File(entry.name).name
-                        if (!cleanName.startsWith(".") && (cleanName.endsWith(".xml") || cleanName.endsWith(".ini") || cleanName.endsWith(".gpl") || cleanName.endsWith(".lua"))) {
-                            val destFile = File(env.xournalConfigDir, cleanName)
+                        val destFile = resolveSafeZipEntry(env.xournalConfigDir, entry.name)
+                        if (destFile != null) {
+                            destFile.parentFile?.mkdirs()
                             FileOutputStream(destFile).use { out ->
                                 zipIn.copyTo(out)
                             }
@@ -200,7 +223,7 @@ class XournalConfigManager(private val env: LinuxEnvironment) {
         } ?: error("Failed to open input stream for ZIP restore")
 
         if (extractedFiles == 0) {
-            error("No valid Xournal++ configuration files (.xml, .ini, .gpl) found in ZIP archive")
+            error("No valid Xournal++ configuration files (.xml, .ini, .gpl, .lua) found in ZIP archive")
         }
 
         env.ensureXournalppSettings()

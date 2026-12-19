@@ -948,7 +948,7 @@ class CanvasActivity : ComponentActivity() {
 
     internal fun launchCameraCapture() {
         try {
-            val cameraDir = File(LinuxEnvironment(this).getNotesDirectory(), ".temp/Camera").apply {
+            val cameraDir = File(cacheDir, "camera_captures").apply {
                 if (!exists()) mkdirs()
             }
             val tempFile = File(cameraDir, "capture_${System.currentTimeMillis()}.jpg")

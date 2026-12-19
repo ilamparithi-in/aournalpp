@@ -76,6 +76,7 @@ class CredentialsVault private constructor(context: Context) {
             obj.put("remoteBasePath", s.remoteBasePath)
             obj.put("isFtpsImplicit", s.isFtpsImplicit)
             obj.put("isFtpsExplicit", s.isFtpsExplicit)
+            obj.put("trustSelfSignedCerts", s.trustSelfSignedCerts)
             obj.put("allowParallelConnections", s.allowParallelConnections)
             obj.put("isCompleteBackupEnabled", s.isCompleteBackupEnabled)
             obj.put("isEnabled", s.isEnabled)
@@ -141,6 +142,7 @@ class CredentialsVault private constructor(context: Context) {
                 remoteBasePath = obj.optString("remoteBasePath", ""),
                 isFtpsImplicit = obj.optBoolean("isFtpsImplicit", false),
                 isFtpsExplicit = obj.optBoolean("isFtpsExplicit", true),
+                trustSelfSignedCerts = obj.optBoolean("trustSelfSignedCerts", false),
                 allowParallelConnections = obj.optBoolean("allowParallelConnections", false),
                 isCompleteBackupEnabled = obj.optBoolean("isCompleteBackupEnabled", true),
                 isEnabled = obj.optBoolean("isEnabled", true),

@@ -249,6 +249,11 @@
     <string name="action_clear_all">Clear All</string>
     <string name="cloud_parallel_connections_title">Allow Parallel Connections</string>
     <string name="cloud_parallel_connections_desc">Opens one connection per sync worker for faster FTP/SFTP transfers. Disable if your server limits concurrent logins.</string>
+    <string name="cloud_trust_self_signed_title">Trust Self-Signed Certificates</string>
+    <string name="cloud_trust_self_signed_desc">Bypass TLS certificate and hostname checks for this service only. Useful for self-signed HTTPS servers on a private LAN.</string>
+    <string name="cloud_trust_self_signed_warning">Security warning: Blindly trusting certificates disables TLS identity verification and exposes your credentials and notes to man-in-the-middle (MITM) attacks. Enable only for servers you control on a trusted network.</string>
+    <string name="cloud_cleartext_http_warning">Cleartext HTTP transmits credentials and notes without encryption across the local network. Use only on a trusted LAN, or switch to HTTPS.</string>
+    <string name="cloud_cleartext_http_blocked_warning">Cleartext HTTP is blocked for public hosts. Switch this URL to HTTPS (HTTP is allowed only for loopback and private LAN addresses).</string>
 
     <string name="notification_worker_title">Worker %1$d: %2$s</string>
     <string name="notification_transfer_uploading">Uploading</string>

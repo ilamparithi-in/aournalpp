@@ -29,6 +29,137 @@ class TrashRepository(
     companion object {
         const val TRASH_DIR_NAME = ".Trash"
         const val TRASH_MANIFEST_FILE = ".trash_manifest.json"
+        private val manifestLock = Any()
+
+        /**
+         * Canonical bounds check ensuring [subPath] stays strictly inside [baseDir] (ADR 0019 SEC-03).
+         */
+        fun resolveSafeChild(baseDir: File, subPath: String): File {
+            val cleaned = subPath.trim().replace('\\', '/').trim('/')
+            if (cleaned.isEmpty()) {
+                throw SecurityException("Empty subpath provided")
+            }
+            val canonicalBase = baseDir.canonicalFile
+            val candidate = File(canonicalBase, cleaned).canonicalFile
+            val basePrefix = canonicalBase.path.trimEnd(File.separatorChar) + File.separatorChar
+            if (!candidate.path.startsWith(basePrefix)) {
+                throw SecurityException("Path traversal detected: $subPath escapes ${canonicalBase.path}")
+            }
+            return candidate
+        }
+
+        /**
+         * Resolves a restore destination strictly within [notesDir], rejecting tampered manifest paths.
+         */
+        fun resolveSafeRestoreDestination(
+            notesDir: File,
+            originalPath: String?,
+            fallbackName: String
+        ): File {
+            val canonicalNotes = notesDir.canonicalFile
+            val basePrefix = canonicalNotes.path.trimEnd(File.separatorChar) + File.separatorChar
+            if (!originalPath.isNullOrBlank()) {
+                val candidate = File(originalPath).canonicalFile
+                if (!candidate.path.startsWith(basePrefix)) {
+                    throw SecurityException("Restore target escapes notes directory: $originalPath")
+                }
+                return candidate
+            }
+            return resolveSafeChild(canonicalNotes, fallbackName)
+        }
+
+        /**
+         * Allocates a unique trash entry name inside [trashDir] so batch moves with matching
+         * basenames never overwrite one another.
+         */
+        fun uniqueTrashName(trashDir: File, originalName: String, baseTimestamp: Long): String {
+            val safeName = File(originalName).name.ifBlank { "item" }
+            var candidate = "${baseTimestamp}_$safeName"
+            var counter = 1
+            while (File(trashDir, candidate).exists()) {
+                candidate = "${baseTimestamp}_${counter}_$safeName"
+                counter++
+            }
+            return candidate
+        }
+
+        /**
+         * Moves [source] to [destination] without risking permanent data loss:
+         * tries atomic rename first, then falls back to copy-verify-delete across filesystems.
+         * Never deletes [source] unless [destination] exists with matching byte length.
+         */
+        fun moveFilePreservingData(source: File, destination: File): Boolean {
+            if (!source.exists()) return false
+            if (destination.exists()) return false
+            destination.parentFile?.mkdirs()
+
+            if (source.renameTo(destination)) {
+                return true
+            }
+
+            if (source.isDirectory) {
+                return false
+            }
+
+            val expectedBytes = source.length()
+            val expectedMtime = source.lastModified()
+            return try {
+                source.inputStream().use { input ->
+                    destination.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                if (destination.exists() && destination.length() == expectedBytes) {
+                    if (expectedMtime > 0L) {
+                        try { destination.setLastModified(expectedMtime) } catch (_: Exception) {}
+                    }
+                    source.delete()
+                    true
+                } else {
+                    destination.delete()
+                    false
+                }
+            } catch (_: Exception) {
+                if (destination.exists()) {
+                    destination.delete()
+                }
+                false
+            }
+        }
+
+        /**
+         * Moves a single file into `<notesDir>/.Trash` and records it in `.trash_manifest.json`.
+         * Used by cloud sync deletion paths so trashed items are visible and restorable in Trash UI.
+         */
+        fun moveFileToTrashSafe(notesDir: File, source: File): Result<File> = runCatching {
+            if (!source.exists()) {
+                error("Source file does not exist: ${source.absolutePath}")
+            }
+            val trashDir = File(notesDir, TRASH_DIR_NAME).apply {
+                if (!exists()) mkdirs()
+            }
+            val manifestFile = File(trashDir, TRASH_MANIFEST_FILE)
+            val originalMtime = source.lastModified()
+            synchronized(manifestLock) {
+                val manifest = if (manifestFile.exists()) {
+                    try { JSONObject(manifestFile.readText()) } catch (_: Exception) { JSONObject() }
+                } else {
+                    JSONObject()
+                }
+                val trashName = uniqueTrashName(trashDir, source.name, System.currentTimeMillis())
+                val dest = resolveSafeChild(trashDir, trashName)
+                if (!moveFilePreservingData(source, dest)) {
+                    error("Failed to move file safely to Trash: ${source.name}")
+                }
+                val metaObj = JSONObject().apply {
+                    put("path", source.absolutePath)
+                    put("lastModified", originalMtime)
+                }
+                manifest.put(trashName, metaObj)
+                manifestFile.writeText(manifest.toString(2))
+                dest
+            }
+        }
     }
 
     fun getTrashDirectory(): File = File(notesDirectoryProvider(), TRASH_DIR_NAME).apply {
@@ -72,11 +203,11 @@ class TrashRepository(
             for ((file) in notes) {
                 if (!file.exists()) continue
                 val originalMtime = file.lastModified()
-                val trashFileName = "${timestamp}_${file.name}"
-                val targetTrashFile = File(trashDir, trashFileName)
+                val trashFileName = uniqueTrashName(trashDir, file.name, timestamp)
+                val targetTrashFile = resolveSafeChild(trashDir, trashFileName)
                 val srcAssociated = findAssociatedFiles(file)
 
-                if (file.renameTo(targetTrashFile)) {
+                if (moveFilePreservingData(file, targetTrashFile)) {
                     val metaObj = JSONObject().apply {
                         put("path", file.absolutePath)
                         put("lastModified", originalMtime)
@@ -90,9 +221,9 @@ class TrashRepository(
                     for (assoc in srcAssociated) {
                         if (assoc.exists()) {
                             val assocMtime = assoc.lastModified()
-                            val autoTrashName = "${timestamp}_${assoc.name}"
-                            val autoTrashFile = File(trashDir, autoTrashName)
-                            if (assoc.renameTo(autoTrashFile)) {
+                            val autoTrashName = uniqueTrashName(trashDir, assoc.name, timestamp)
+                            val autoTrashFile = resolveSafeChild(trashDir, autoTrashName)
+                            if (moveFilePreservingData(assoc, autoTrashFile)) {
                                 val assocObj = JSONObject().apply {
                                     put("path", assoc.absolutePath)
                                     put("lastModified", assocMtime)
@@ -118,8 +249,8 @@ class TrashRepository(
 
             val timestamp = System.currentTimeMillis()
             val folderMtime = folder.lastModified()
-            val trashFolderName = "${timestamp}_${folder.name}"
-            val targetTrashFolder = File(trashDir, trashFolderName)
+            val trashFolderName = uniqueTrashName(trashDir, folder.name, timestamp)
+            val targetTrashFolder = resolveSafeChild(trashDir, trashFolderName)
 
             if (folder.renameTo(targetTrashFolder)) {
                 val folderObj = JSONObject().apply {
@@ -144,17 +275,17 @@ class TrashRepository(
 
             var count = 0
             for (name in trashFileNames) {
-                val trashFile = File(trashDir, name)
+                val trashFile = resolveSafeChild(trashDir, name)
                 if (!trashFile.exists()) continue
                 val (originalPath, savedMtime) = extractManifestEntry(manifest, name)
-                val destFile = if (!originalPath.isNullOrBlank()) {
-                    File(originalPath)
-                } else {
-                    File(notesDirectoryProvider(), name.substringAfter("_"))
-                }
+                val destFile = resolveSafeRestoreDestination(
+                    notesDirectoryProvider(),
+                    originalPath,
+                    name.substringAfter("_")
+                )
                 val mtimeToRestore = savedMtime ?: trashFile.lastModified()
                 destFile.parentFile?.mkdirs()
-                if (trashFile.renameTo(destFile)) {
+                if (moveFilePreservingData(trashFile, destFile)) {
                     if (mtimeToRestore > 0L) {
                         try { destFile.setLastModified(mtimeToRestore) } catch (_: Exception) {}
                     }
@@ -174,14 +305,14 @@ class TrashRepository(
             val manifest = readManifest(manifestFile)
 
             val (originalPath, savedMtime) = extractManifestEntry(manifest, trashFolderName)
-            val targetTrashFolder = File(trashDir, trashFolderName)
+            val targetTrashFolder = resolveSafeChild(trashDir, trashFolderName)
             if (!targetTrashFolder.exists()) error("Trash folder does not exist")
 
-            val destDir = if (!originalPath.isNullOrBlank()) {
-                File(originalPath)
-            } else {
-                File(notesDirectoryProvider(), trashFolderName.substringAfter("_"))
-            }
+            val destDir = resolveSafeRestoreDestination(
+                notesDirectoryProvider(),
+                originalPath,
+                trashFolderName.substringAfter("_")
+            )
             val mtimeToRestore = savedMtime ?: targetTrashFolder.lastModified()
 
             destDir.parentFile?.mkdirs()
@@ -222,15 +353,16 @@ class TrashRepository(
             val manifest = readManifest(manifestFile)
 
             val (originalPath, savedMtime) = extractManifestEntry(manifest, note.file.name)
-            val destFile = if (!originalPath.isNullOrBlank()) {
-                File(originalPath)
-            } else {
-                File(notesDirectoryProvider(), note.title)
-            }
-            val mtimeToRestore = savedMtime ?: note.file.lastModified()
+            val safeTrashFile = resolveSafeChild(trashDir, note.file.name)
+            val destFile = resolveSafeRestoreDestination(
+                notesDirectoryProvider(),
+                originalPath,
+                note.title
+            )
+            val mtimeToRestore = savedMtime ?: safeTrashFile.lastModified()
 
             destFile.parentFile?.mkdirs()
-            if (note.file.renameTo(destFile)) {
+            if (moveFilePreservingData(safeTrashFile, destFile)) {
                 if (mtimeToRestore > 0L) {
                     try { destFile.setLastModified(mtimeToRestore) } catch (_: Exception) {}
                 }
@@ -253,15 +385,16 @@ class TrashRepository(
             var count = 0
             for ((file, title) in notes) {
                 val (originalPath, savedMtime) = extractManifestEntry(manifest, file.name)
-                val destFile = if (!originalPath.isNullOrBlank()) {
-                    File(originalPath)
-                } else {
-                    File(notesDirectoryProvider(), title)
-                }
-                val mtimeToRestore = savedMtime ?: file.lastModified()
+                val safeTrashFile = resolveSafeChild(trashDir, file.name)
+                val destFile = resolveSafeRestoreDestination(
+                    notesDirectoryProvider(),
+                    originalPath,
+                    title
+                )
+                val mtimeToRestore = savedMtime ?: safeTrashFile.lastModified()
 
                 destFile.parentFile?.mkdirs()
-                if (file.renameTo(destFile)) {
+                if (moveFilePreservingData(safeTrashFile, destFile)) {
                     if (mtimeToRestore > 0L) {
                         try { destFile.setLastModified(mtimeToRestore) } catch (_: Exception) {}
                     }
@@ -283,8 +416,9 @@ class TrashRepository(
 
             var count = 0
             for ((file) in notes) {
-                if (file.deleteRecursively()) {
-                    manifest.remove(file.name)
+                val safeTrashFile = resolveSafeChild(trashDir, file.name)
+                if (safeTrashFile.deleteRecursively()) {
+                    manifest.remove(safeTrashFile.name)
                     count++
                 }
             }

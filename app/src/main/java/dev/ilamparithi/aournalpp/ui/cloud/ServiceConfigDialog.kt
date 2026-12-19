@@ -71,6 +71,8 @@ import androidx.compose.ui.window.DialogProperties
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
 import dev.ilamparithi.aournalpp.backup.model.StorageProviderType
 import dev.ilamparithi.aournalpp.backup.provider.StorageProviderFactory
+import dev.ilamparithi.aournalpp.backup.provider.WebDavStorageProvider
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import dev.ilamparithi.aournalpp.backup.security.GoogleOAuthManager
 import dev.ilamparithi.aournalpp.backup.security.NextcloudQrParser
 import kotlinx.coroutines.CancellationException
@@ -104,6 +106,7 @@ fun ServiceConfigDialog(
     var remoteBasePath by remember(serviceKey) { mutableStateOf(initialService?.remoteBasePath ?: "") }
     var isFtpsExplicit by remember(serviceKey) { mutableStateOf(initialService?.isFtpsExplicit ?: true) }
     var isFtpsImplicit by remember(serviceKey) { mutableStateOf(initialService?.isFtpsImplicit ?: false) }
+    var trustSelfSignedCerts by remember(serviceKey) { mutableStateOf(initialService?.trustSelfSignedCerts ?: false) }
     var allowParallelConnections by remember(serviceKey) { mutableStateOf(initialService?.allowParallelConnections ?: false) }
     var isCompleteBackupEnabled by remember(serviceKey) { mutableStateOf(initialService?.isCompleteBackupEnabled ?: true) }
     var isEnabled by remember(serviceKey) { mutableStateOf(initialService?.isEnabled ?: true) }
@@ -172,6 +175,7 @@ fun ServiceConfigDialog(
             remoteBasePath = remoteBasePath.trim(),
             isFtpsImplicit = isFtpsImplicit,
             isFtpsExplicit = isFtpsExplicit,
+            trustSelfSignedCerts = trustSelfSignedCerts,
             allowParallelConnections = allowParallelConnections,
             isCompleteBackupEnabled = isCompleteBackupEnabled,
             isEnabled = isEnabled,
@@ -922,6 +926,98 @@ fun ServiceConfigDialog(
                             checked = allowParallelConnections,
                             onCheckedChange = { allowParallelConnections = it }
                         )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                if (selectedType == StorageProviderType.NEXTCLOUD ||
+                    selectedType == StorageProviderType.WEBDAV ||
+                    (selectedType == StorageProviderType.FTP && (isFtpsExplicit || isFtpsImplicit))
+                ) {
+                    val trimmedUrl = serverUrl.trim()
+                    val isCleartextHttpUrl =
+                        (selectedType == StorageProviderType.NEXTCLOUD || selectedType == StorageProviderType.WEBDAV) &&
+                            trimmedUrl.startsWith("http://", ignoreCase = true)
+                    if (isCleartextHttpUrl) {
+                        val parsedHost = trimmedUrl.toHttpUrlOrNull()?.host.orEmpty()
+                        val isPrivateHost = parsedHost.isNotEmpty() && WebDavStorageProvider.isLocalOrPrivateHost(parsedHost)
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = "Security Warning",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (isPrivateHost) R.string.cloud_cleartext_http_warning
+                                        else R.string.cloud_cleartext_http_blocked_warning
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.cloud_trust_self_signed_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = stringResource(R.string.cloud_trust_self_signed_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = trustSelfSignedCerts,
+                            onCheckedChange = { trustSelfSignedCerts = it }
+                        )
+                    }
+                    if (trustSelfSignedCerts) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = stringResource(R.string.cloud_trust_self_signed_title),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.cloud_trust_self_signed_warning),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                 }

@@ -7,6 +7,7 @@ import android.util.Base64
 import android.util.Log
 import androidx.browser.customtabs.CustomTabsIntent
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
+import dev.ilamparithi.aournalpp.backup.provider.StorageProviderFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,7 +47,9 @@ object GoogleOAuthManager {
     private const val SCOPES =
         "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email"
 
-    private val httpClient = OkHttpClient.Builder()
+    internal val httpClient = OkHttpClient.Builder()
+        .addInterceptor(StorageProviderFactory.LanOnlyCleartextInterceptor)
+        .addNetworkInterceptor(StorageProviderFactory.LanOnlyCleartextInterceptor)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()

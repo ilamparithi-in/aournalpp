@@ -305,6 +305,7 @@ data class ServiceConfig(
     val remoteBasePath: String = "",
     val isFtpsImplicit: Boolean = false,
     val isFtpsExplicit: Boolean = true,
+    val trustSelfSignedCerts: Boolean = false,
     val allowParallelConnections: Boolean = false,
     val isCompleteBackupEnabled: Boolean = true,
     val isEnabled: Boolean = true,

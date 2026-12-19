@@ -30,7 +30,8 @@ class CrossProcessLock private constructor(
          * Returns null immediately if already held by another process or coroutine.
          */
         fun tryAcquire(lockFile: File): CrossProcessLock? {
-            val path = lockFile.absolutePath
+            val canonicalFile = lockFile.canonicalFile
+            val path = canonicalFile.absolutePath
             val mutex = inMemoryMutexes.getOrPut(path) { Mutex() }
             if (!mutex.tryLock()) {
                 Log.d(TAG, "CrossProcessLock busy (in-process): $path")
@@ -67,13 +68,14 @@ class CrossProcessLock private constructor(
          * Checks if the lock is currently held (either in-process or by another process).
          */
         fun isLocked(lockFile: File): Boolean {
-            val path = lockFile.absolutePath
+            val canonicalFile = lockFile.canonicalFile
+            val path = canonicalFile.absolutePath
             val mutex = inMemoryMutexes[path]
             if (mutex != null && mutex.isLocked) return true
-            if (!lockFile.exists()) return false
+            if (!canonicalFile.exists()) return false
 
             return try {
-                RandomAccessFile(lockFile, "rw").use { raf ->
+                RandomAccessFile(canonicalFile, "rw").use { raf ->
                     raf.channel.use { channel ->
                         val lock = channel.tryLock()
                         if (lock == null) {

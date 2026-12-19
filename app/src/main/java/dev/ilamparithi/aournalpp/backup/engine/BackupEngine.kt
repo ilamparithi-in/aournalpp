@@ -116,6 +116,27 @@ class BackupEngine(
             }
         }
 
+        /**
+         * Validates that a conflict target path lies strictly within [notesDir] or one of the
+         * configured [customMappingDirs], preventing SEC-03 path traversal.
+         */
+        fun validateConflictTargetPath(
+            notesDir: File,
+            customMappingDirs: List<File>,
+            candidatePath: String
+        ): File {
+            val candidate = File(candidatePath).canonicalFile
+            val allowedBases = listOf(notesDir.canonicalFile) + customMappingDirs.map { it.canonicalFile }
+            val allowed = allowedBases.any { base ->
+                val prefix = base.path.trimEnd(File.separatorChar) + File.separatorChar
+                candidate.path.startsWith(prefix)
+            }
+            if (!allowed) {
+                throw SecurityException("Conflict target path escapes allowed storage roots: $candidatePath")
+            }
+            return candidate
+        }
+
         internal fun hasRemoteFileChanged(
             base: SyncMetadataEntity?,
             remote: RemoteFileMetadata
@@ -643,18 +664,13 @@ class BackupEngine(
                     val targetFile = resolveDestinationForItem(environment, item, serviceConfig.customMappings)
                     when (serviceConfig.localDeletionPolicy) {
                         LocalDeletionPolicy.MOVE_TO_LOCAL_TRASH -> {
-                            val trashFolder = File(
-                                environment.getNotesDirectory(),
-                                ".trash/${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())}"
-                            )
-                            trashFolder.mkdirs()
-                            val dest = File(trashFolder, targetFile.name)
-                            if (targetFile.renameTo(dest)) {
+                            val trashRes = dev.ilamparithi.aournalpp.data.TrashRepository
+                                .moveFileToTrashSafe(environment.getNotesDirectory(), targetFile)
+                            if (trashRes.isSuccess) {
                                 syncDao.delete(serviceConfig.id, item.scope, item.relativePath)
                                 filesDeletedLocally++
-                            } else if (targetFile.delete()) {
-                                syncDao.delete(serviceConfig.id, item.scope, item.relativePath)
-                                filesDeletedLocally++
+                            } else {
+                                errors.add("Trash local ${item.relativePath}: ${trashRes.exceptionOrNull()?.message}")
                             }
                         }
 
@@ -821,15 +837,16 @@ class BackupEngine(
                     )
                     val targetFile = resolveDestinationForItem(environment, planItem, serviceConfig.customMappings)
                     if (quarantineToTrash) {
-                        val trashFolder = File(
-                            environment.getNotesDirectory(),
-                            ".trash/${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())}"
-                        )
-                        trashFolder.mkdirs()
-                        val dest = File(trashFolder, targetFile.name)
-                        if (!targetFile.exists() || targetFile.renameTo(dest) || targetFile.delete()) {
+                        if (!targetFile.exists()) {
                             syncDao.delete(serviceConfig.id, cand.scope, cand.relativePath)
                             processed++
+                        } else {
+                            val trashRes = dev.ilamparithi.aournalpp.data.TrashRepository
+                                .moveFileToTrashSafe(environment.getNotesDirectory(), targetFile)
+                            if (trashRes.isSuccess) {
+                                syncDao.delete(serviceConfig.id, cand.scope, cand.relativePath)
+                                processed++
+                            }
                         }
                     } else {
                         if (!targetFile.exists() || targetFile.delete()) {
@@ -878,9 +895,17 @@ class BackupEngine(
         val items = mutableListOf<TransferItem>()
         for (res in resolutions) {
             val group = conflictManager.getConflicts().firstOrNull { it.id == res.conflictGroupId }
-            val targetLocalFile = res.targetLocalPath?.takeIf { it.isNotEmpty() }?.let { File(it) }
-                ?: group?.localFilePath?.takeIf { it.isNotEmpty() }?.let { File(it) }
-                ?: resolveLocalDestination(environment, res.relativePath)
+            val rawTargetPath = res.targetLocalPath?.takeIf { it.isNotEmpty() }
+                ?: group?.localFilePath?.takeIf { it.isNotEmpty() }
+            val targetLocalFile = if (rawTargetPath != null) {
+                validateConflictTargetPath(
+                    notesDir = environment.getNotesDirectory(),
+                    customMappingDirs = vault.getAllServices().flatMap { s -> s.customMappings.map { File(it.localFolderPath) } },
+                    candidatePath = rawTargetPath
+                )
+            } else {
+                resolveLocalDestination(environment, res.relativePath)
+            }
             val scope = group?.scope
                 ?: group?.remoteVersions?.firstOrNull()?.let { (it.source as? FileVersionSource.REMOTE)?.mappingId }
                     ?.let { "custom_$it" }
@@ -983,8 +1008,8 @@ class BackupEngine(
                             val parentDir = targetLocalFile.parentFile ?: resolveLocalDestination(
                                 environment,
                                 res.relativePath
-                            ).parentFile
-                            val destFile = File(parentDir, newFileName)
+                            ).parentFile ?: environment.getNotesDirectory()
+                            val destFile = resolveSafeChild(parentDir, newFileName)
                             val alongsideRelPath = if (res.relativePath.contains('/')) {
                                 res.relativePath.substringBeforeLast('/') + "/" + newFileName
                             } else newFileName
@@ -1052,9 +1077,17 @@ class BackupEngine(
             onProgress?.invoke(idx + 1, resolutions.size, res.relativePath)
             onLog?.invoke("Resolving conflict for ${res.relativePath}...")
             val group = conflictManager.getConflicts().firstOrNull { it.id == res.conflictGroupId }
-            val targetLocalFile = res.targetLocalPath?.takeIf { it.isNotEmpty() }?.let { File(it) }
-                ?: group?.localFilePath?.takeIf { it.isNotEmpty() }?.let { File(it) }
-                ?: resolveLocalDestination(environment, res.relativePath)
+            val rawTargetPath = res.targetLocalPath?.takeIf { it.isNotEmpty() }
+                ?: group?.localFilePath?.takeIf { it.isNotEmpty() }
+            val targetLocalFile = if (rawTargetPath != null) {
+                validateConflictTargetPath(
+                    notesDir = environment.getNotesDirectory(),
+                    customMappingDirs = vault.getAllServices().flatMap { s -> s.customMappings.map { File(it.localFolderPath) } },
+                    candidatePath = rawTargetPath
+                )
+            } else {
+                resolveLocalDestination(environment, res.relativePath)
+            }
             val scope = group?.scope
                 ?: group?.remoteVersions?.firstOrNull()?.let { (it.source as? FileVersionSource.REMOTE)?.mappingId }
                     ?.let { "custom_$it" }
@@ -1322,8 +1355,8 @@ class BackupEngine(
                                     val parentDir = targetLocalFile.parentFile ?: resolveLocalDestination(
                                         environment,
                                         res.relativePath
-                                    ).parentFile
-                                    val branchDest = File(parentDir, newFileName)
+                                    ).parentFile ?: environment.getNotesDirectory()
+                                    val branchDest = resolveSafeChild(parentDir, newFileName)
                                     branchDest.parentFile?.mkdirs()
 
                                     val dl = provider.downloadFile(rv.remotePath, branchDest) { transferred, total ->
@@ -1455,15 +1488,15 @@ class BackupEngine(
                 TransferDirection.TRASH_LOCAL -> {
                     val file = File(item.localFilePath)
                     val envLocal = env ?: LinuxEnvironment(context)
-                    val trashFolder = File(envLocal.getNotesDirectory(), ".trash")
-                    trashFolder.mkdirs()
-                    val dest = File(trashFolder, file.name)
-                    if (file.renameTo(dest) || file.delete()) {
+                    val trashRes = dev.ilamparithi.aournalpp.data.TrashRepository
+                        .moveFileToTrashSafe(envLocal.getNotesDirectory(), file)
+                    if (trashRes.isSuccess) {
                         FileTransferQueueManager.markCompleted(item.id)
                         Result.success(Unit)
                     } else {
-                        FileTransferQueueManager.markFailed(item.id, "Local trash failed")
-                        Result.failure(Exception("Local trash failed"))
+                        val msg = trashRes.exceptionOrNull()?.message ?: "Local trash failed"
+                        FileTransferQueueManager.markFailed(item.id, msg)
+                        Result.failure(Exception(msg))
                     }
                 }
             }

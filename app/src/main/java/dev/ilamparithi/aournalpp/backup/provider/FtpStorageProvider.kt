@@ -44,10 +44,16 @@ class FtpStorageProvider(
         val host = config.host.ifBlank { config.serverUrl.removePrefix("ftp://").removePrefix("ftps://").substringBefore(':').substringBefore('/') }.trim()
         val port = if (config.port > 0) config.port else 21
 
-        val client: FTPClient = if (config.isFtpsImplicit) {
-            FTPSClient(true).apply { setEndpointCheckingEnabled(true) }
-        } else if (config.isFtpsExplicit) {
-            FTPSClient(false).apply { setEndpointCheckingEnabled(true) }
+        val client: FTPClient = if (config.isFtpsImplicit || config.isFtpsExplicit) {
+            FTPSClient(config.isFtpsImplicit).apply {
+                if (config.trustSelfSignedCerts) {
+                    Log.w(TAG, "Security Warning: Accepting self-signed FTPS certificate for host '$host' by explicit service setting.")
+                    trustManager = StorageProviderFactory.createTrustAllManager()
+                    setEndpointCheckingEnabled(false)
+                } else {
+                    setEndpointCheckingEnabled(true)
+                }
+            }
         } else {
             Log.w(TAG, "Security Warning: Cleartext FTP is configured for host '$host'. Credentials and notes will be sent across the network without encryption.")
             FTPClient()

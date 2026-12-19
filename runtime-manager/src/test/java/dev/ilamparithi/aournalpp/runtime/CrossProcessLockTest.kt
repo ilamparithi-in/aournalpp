@@ -64,4 +64,19 @@ class CrossProcessLockTest {
         assertNotNull("Lock acquisition should succeed after release", thirdLock)
         thirdLock?.close()
     }
+
+    @Test
+    fun `test isLocked respects canonical path aliases without dropping held lock`() {
+        val sub = tempFolder.newFolder("sub")
+        val lockFile = File(tempFolder.root, "alias.lock")
+        val aliasFile = File(sub, "../alias.lock")
+
+        val lock = CrossProcessLock.tryAcquire(lockFile)
+        assertNotNull(lock)
+        assertTrue(CrossProcessLock.isLocked(aliasFile))
+        assertNull(CrossProcessLock.tryAcquire(aliasFile))
+
+        lock?.close()
+        assertFalse(CrossProcessLock.isLocked(aliasFile))
+    }
 }

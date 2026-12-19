@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- By default, disallow all cleartext HTTP traffic across the app -->
-    <base-config cleartextTrafficPermitted="false">
+    <!--
+      Android XML <domain> rules do not support CIDR masks for RFC 1918 LAN IPs
+      (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16). Release cleartext is permitted here
+      solely so raw LAN IPs work; public-host cleartext HTTP is blocked at the OkHttp
+      layer (including per-hop redirects) by StorageProviderFactory.LanOnlyCleartextInterceptor.
+      Trust remains restricted to system CAs by default.
+    -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
-            <!-- System CA store -->
             <certificates src="system" />
-            <!-- User-installed CA store to support self-hosted internal servers with custom CAs -->
-            <certificates src="user" />
         </trust-anchors>
     </base-config>
 
-    <!-- Permit cleartext HTTP only on loopback / local dev emulator endpoints -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">localhost</domain>
-        <domain includeSubdomains="true">127.0.0.1</domain>
-        <domain includeSubdomains="true">10.0.2.2</domain>
-    </domain-config>
+    <!-- Trust user-installed CAs in debug builds only for local proxy inspection -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
 </network-security-config>

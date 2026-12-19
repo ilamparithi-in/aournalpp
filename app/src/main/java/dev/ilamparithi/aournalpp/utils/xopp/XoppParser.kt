@@ -85,7 +85,9 @@ object XoppParser {
         try {
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
             parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("XoppParser", "XML parser rejected hardening feature toggle", e)
+        }
         parser.setInput(stream, "UTF-8")
 
         var pageWidth = 595.28f
@@ -116,6 +118,9 @@ object XoppParser {
 
         var eventType = parser.eventType
         while (eventType != XmlPullParser.END_DOCUMENT) {
+            if (eventType == XmlPullParser.DOCDECL) {
+                throw SecurityException("DOCTYPE declarations are forbidden in Xournal++ documents")
+            }
             when (eventType) {
                 XmlPullParser.START_TAG -> {
                     currentTag = parser.name
