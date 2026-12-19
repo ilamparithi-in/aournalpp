@@ -1,6 +1,7 @@
 package dev.ilamparithi.aournalpp.data
 
 import dev.ilamparithi.aournalpp.backup.engine.BackupEngine
+import dev.ilamparithi.aournalpp.model.NoteDocument
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -100,5 +101,43 @@ class TrashRepositorySafetyTest {
             blocked = true
         }
         assertTrue(blocked)
+    }
+
+    @Test
+    fun `findTrashedNoteForRestore matches manifest originalPath when titles collide`() = kotlinx.coroutines.runBlocking {
+        val notesDir = tempFolder.newFolder("notes")
+        val mathDir = File(notesDir, "Math").apply { mkdirs() }
+        val physicsDir = File(notesDir, "Physics").apply { mkdirs() }
+        val mathNote = File(mathDir, "Lecture1.xopp").apply { writeText("math") }
+        val physicsNote = File(physicsDir, "Lecture1.xopp").apply { writeText("physics") }
+
+        val trashedMath = TrashRepository.moveFileToTrashSafe(notesDir, mathNote).getOrThrow()
+        val trashedPhysics = TrashRepository.moveFileToTrashSafe(notesDir, physicsNote).getOrThrow()
+
+        val repo = TrashRepository(
+            notesDirectoryProvider = { notesDir },
+            isOpenableFile = { true },
+            onInvalidateCaches = {}
+        )
+
+        val mathDoc = NoteDocument(
+            file = mathNote,
+            title = "Lecture1",
+            path = mathNote.absolutePath,
+            lastModifiedMs = 0L,
+            sizeBytes = 0L,
+            folder = "Math"
+        )
+        val physicsDoc = NoteDocument(
+            file = physicsNote,
+            title = "Lecture1",
+            path = physicsNote.absolutePath,
+            lastModifiedMs = 0L,
+            sizeBytes = 0L,
+            folder = "Physics"
+        )
+
+        assertEquals(trashedMath.canonicalPath, repo.findTrashedNoteForRestore(mathDoc)?.file?.canonicalPath)
+        assertEquals(trashedPhysics.canonicalPath, repo.findTrashedNoteForRestore(physicsDoc)?.file?.canonicalPath)
     }
 }

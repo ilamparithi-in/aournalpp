@@ -15,6 +15,8 @@ import dev.ilamparithi.aournalpp.utils.ThumbnailManager
 import android.content.SharedPreferences
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,6 +99,8 @@ class DocumentHubViewModel @JvmOverloads constructor(
 
     private val _showEmergencyDialog = MutableStateFlow(false)
     val showEmergencyDialog: StateFlow<Boolean> = _showEmergencyDialog.asStateFlow()
+
+    private var loadContentJob: Job? = null
 
     private val _showAutoloadOverrideDialog = MutableStateFlow(false)
     val showAutoloadOverrideDialog: StateFlow<Boolean> = _showAutoloadOverrideDialog.asStateFlow()
@@ -245,15 +249,23 @@ class DocumentHubViewModel @JvmOverloads constructor(
         }
     }
 
-    fun loadContent() {
-        viewModelScope.launch { loadContentNow() }
+    fun loadContent(delayMs: Long = 0L) {
+        loadContentJob?.cancel()
+        loadContentJob = viewModelScope.launch {
+            if (delayMs > 0L) delay(delayMs)
+            loadContentNow()
+        }
     }
 
     fun refresh() {
-        viewModelScope.launch {
+        loadContentJob?.cancel()
+        loadContentJob = viewModelScope.launch {
             _isRefreshing.value = true
-            loadContentNow()
-            _isRefreshing.value = false
+            try {
+                loadContentNow()
+            } finally {
+                _isRefreshing.value = false
+            }
         }
     }
 }

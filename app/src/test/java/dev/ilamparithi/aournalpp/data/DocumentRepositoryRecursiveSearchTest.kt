@@ -149,4 +149,20 @@ class DocumentRepositoryRecursiveSearchTest {
         assertEquals(1, notes.size)
         assertEquals("ActiveDoc", notes[0].title)
     }
+
+    @Test
+    fun `recursive search uses SQL LIKE directly and skips unchanged upserts`() = runBlocking {
+        File(notesDir, "OteStart.xopp").writeText("prefix")
+        File(notesDir, "Keynote.xopp").writeText("midword")
+
+        val (_, notes) = repository.scanDirectory(notesDir, query = "ote", showHidden = false)
+
+        assertEquals(setOf("OteStart", "Keynote"), notes.map { it.title }.toSet())
+        assertEquals(0, fakeDao.ftsCallCount)
+        assertTrue(fakeDao.likeCallCount > 0)
+
+        val upsertsAfterFirst = fakeDao.upsertCallCount
+        repository.scanDirectory(notesDir, query = "ote", showHidden = false)
+        assertEquals(upsertsAfterFirst, fakeDao.upsertCallCount)
+    }
 }

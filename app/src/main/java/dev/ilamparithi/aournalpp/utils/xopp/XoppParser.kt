@@ -173,6 +173,7 @@ object XoppParser {
                                 currentColor = parseXoppColor(colorStr, 0xFF000000.toInt())
                                 val widthStr = parser.getAttributeValue(null, "width")
                                 currentWidth = parseStrokeWidth(widthStr)
+                                textBuffer.setLength(0)
                             }
                         }
                         "text" -> {
@@ -203,17 +204,7 @@ object XoppParser {
                             "stroke" -> {
                                 val text = parser.text
                                 if (!text.isNullOrBlank() && strokes.size < 5000) {
-                                    val parsedPoints = parseCoordinates(text)
-                                    if (parsedPoints.isNotEmpty()) {
-                                        strokes.add(
-                                            XoppStrokeElement(
-                                                tool = currentTool,
-                                                color = currentColor,
-                                                width = currentWidth,
-                                                points = parsedPoints
-                                            )
-                                        )
-                                    }
+                                    textBuffer.append(text)
                                 }
                             }
                             "text" -> {
@@ -254,6 +245,23 @@ object XoppParser {
                             currentTag = null
                         }
                         "stroke" -> {
+                            if (inPage && inLayer && strokes.size < 5000) {
+                                val str = textBuffer.toString()
+                                if (str.isNotBlank()) {
+                                    val parsedPoints = parseCoordinates(str)
+                                    if (parsedPoints.isNotEmpty()) {
+                                        strokes.add(
+                                            XoppStrokeElement(
+                                                tool = currentTool,
+                                                color = currentColor,
+                                                width = currentWidth,
+                                                points = parsedPoints
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            textBuffer.setLength(0)
                             currentTag = null
                         }
                         "layer" -> {

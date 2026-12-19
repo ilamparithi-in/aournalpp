@@ -230,7 +230,14 @@ object XoppNativeRenderer {
             canvas.drawText(text, x * scale, y * scale, textPaint)
         }
 
-        // 4. Render Vector Strokes
+        // 4. Render Vector Strokes (isolate into an offscreen layer when eraser strokes are
+        // present so PorterDuff.Mode.CLEAR never punches holes through the background or PDF)
+        val hasEraserStrokes = strokes.any { it.tool.equals("eraser", ignoreCase = true) }
+        val strokeLayerSaveCount = if (hasEraserStrokes) {
+            canvas.saveLayer(0f, 0f, targetWidth.toFloat(), targetHeight.toFloat(), null)
+        } else {
+            -1
+        }
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
@@ -274,6 +281,10 @@ object XoppNativeRenderer {
                 }
                 canvas.drawPath(path, strokePaint)
             }
+        }
+
+        if (strokeLayerSaveCount >= 0) {
+            canvas.restoreToCount(strokeLayerSaveCount)
         }
 
         return bitmap

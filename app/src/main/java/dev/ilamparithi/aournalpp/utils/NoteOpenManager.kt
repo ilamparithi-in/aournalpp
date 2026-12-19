@@ -235,7 +235,7 @@ object NoteOpenManager {
 
         val intent = Intent(context, CanvasActivity::class.java).apply {
             putExtra(CanvasActivity.EXTRA_NOTE_PATH, targetFile.absolutePath)
-            val thumbFile = ThumbnailManager.getCachedThumbnailFile(targetFile)
+            val thumbFile = ThumbnailManager.getCachedThumbnailFile(targetFile, targetFile.lastModified())
             if (thumbFile != null && thumbFile.exists()) {
                 putExtra(CanvasActivity.EXTRA_ENTRY_SNAPSHOT_PATH, thumbFile.absolutePath)
             }

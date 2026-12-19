@@ -461,21 +461,32 @@ class DocumentRepository internal constructor(
             }
         }
 
-        // Asynchronously update Room FTS index for targetDir
+        // Asynchronously update Room FTS index for targetDir (only added/modified files)
         if (mainFiles.isNotEmpty()) {
             repoScope.launch {
                 try {
-                    val entities = mainFiles.map { f ->
-                        IndexedNoteEntity(
-                            path = f.canonicalPath,
-                            title = f.nameWithoutExtension,
-                            folderPath = targetDir.canonicalPath,
-                            extension = f.extension.lowercase(),
-                            lastModifiedMs = f.lastModified(),
-                            sizeBytes = f.length()
-                        )
+                    val folderCanonical = targetDir.canonicalPath
+                    val existingByPath = noteIndexDao.getFolderTimestamps(folderCanonical)
+                        .associate { it.path to it.lastModifiedMs }
+                    val entities = mainFiles.mapNotNull { f ->
+                        val canonical = f.canonicalPath
+                        val mtime = f.lastModified()
+                        if (existingByPath[canonical] == mtime) {
+                            null
+                        } else {
+                            IndexedNoteEntity(
+                                path = canonical,
+                                title = f.nameWithoutExtension,
+                                folderPath = folderCanonical,
+                                extension = f.extension.lowercase(),
+                                lastModifiedMs = mtime,
+                                sizeBytes = f.length()
+                            )
+                        }
                     }
-                    noteIndexDao.upsertNotes(entities)
+                    if (entities.isNotEmpty()) {
+                        noteIndexDao.upsertNotes(entities)
+                    }
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                 }
@@ -676,28 +687,35 @@ class DocumentRepository internal constructor(
                 }
             }
 
-        // Asynchronously upsert discovered notes to Room SQLite FTS index
+        // Upsert only new or modified notes to Room SQLite index
         if (discoveredEntities.isNotEmpty()) {
             try {
-                noteIndexDao.upsertNotes(discoveredEntities)
+                val existingByPath = mutableMapOf<String, Long>()
+                for (dirPath in discoveredEntities.mapTo(HashSet()) { it.folderPath }) {
+                    for (tuple in noteIndexDao.getFolderTimestamps(dirPath)) {
+                        existingByPath[tuple.path] = tuple.lastModifiedMs
+                    }
+                }
+                val changedEntities = discoveredEntities.filter {
+                    existingByPath[it.path] != it.lastModifiedMs
+                }
+                if (changedEntities.isNotEmpty()) {
+                    noteIndexDao.upsertNotes(changedEntities)
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
             }
         }
 
-        // 2. Query Room FTS index with fallback to LIKE search
-        val ftsResults = try {
-            val ftsQuery = "*${trimmedQuery.replace("\"", "\"\"")}*"
-            val res = noteIndexDao.searchNotesFts(folderPath, folderPathPrefix, ftsQuery, enabledExtensions)
-            res.ifEmpty {
-                noteIndexDao.searchNotesLike(folderPath, folderPathPrefix, trimmedQuery, enabledExtensions)
-            }
+        // 2. Query Room index with SQL LIKE for accurate mid-word substring matching
+        val searchResults = try {
+            noteIndexDao.searchNotesLike(folderPath, folderPathPrefix, trimmedQuery, enabledExtensions)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            noteIndexDao.searchNotesLike(folderPath, folderPathPrefix, trimmedQuery, enabledExtensions)
+            emptyList()
         }
 
-        val candidateEntities = ftsResults.ifEmpty {
+        val candidateEntities = searchResults.ifEmpty {
             discoveredEntities.filter { entity ->
                 enabledExtensions.contains(entity.extension.lowercase()) &&
                 (entity.title.contains(trimmedQuery, ignoreCase = true) || entity.tags.contains(trimmedQuery, ignoreCase = true))
@@ -1161,6 +1179,9 @@ class DocumentRepository internal constructor(
 
     suspend fun scanTrash(): List<NoteDocument> =
         trashRepository.scanTrash()
+
+    suspend fun findTrashedNoteForRestore(note: NoteDocument): NoteDocument? =
+        trashRepository.findTrashedNoteForRestore(note)
 
     suspend fun restoreFromTrash(note: NoteDocument): Result<File> =
         trashRepository.restoreFromTrash(note)

@@ -8,6 +8,12 @@ import java.util.concurrent.ConcurrentHashMap
 class FakeNoteIndexDao : NoteIndexDao {
 
     private val storage = ConcurrentHashMap<String, IndexedNoteEntity>()
+    var upsertCallCount: Int = 0
+        private set
+    var ftsCallCount: Int = 0
+        private set
+    var likeCallCount: Int = 0
+        private set
 
     override suspend fun searchNotesFts(
         folderPath: String,
@@ -15,7 +21,8 @@ class FakeNoteIndexDao : NoteIndexDao {
         ftsQuery: String,
         allowedExtensions: Set<String>
     ): List<IndexedNoteEntity> {
-        val cleanQuery = ftsQuery.removeSuffix("*").replace("\"", "").trim()
+        ftsCallCount++
+        val cleanQuery = ftsQuery.removePrefix("*").removeSuffix("*").replace("\"", "").trim()
         return searchNotesLike(folderPath, folderPathPrefix, cleanQuery, allowedExtensions)
     }
 
@@ -25,6 +32,7 @@ class FakeNoteIndexDao : NoteIndexDao {
         query: String,
         allowedExtensions: Set<String>
     ): List<IndexedNoteEntity> {
+        likeCallCount++
         val q = query.lowercase()
         return storage.values
             .filter { entity ->
@@ -37,6 +45,7 @@ class FakeNoteIndexDao : NoteIndexDao {
     }
 
     override suspend fun upsertNotes(notes: List<IndexedNoteEntity>) {
+        upsertCallCount++
         notes.forEach { storage[it.path] = it }
     }
 

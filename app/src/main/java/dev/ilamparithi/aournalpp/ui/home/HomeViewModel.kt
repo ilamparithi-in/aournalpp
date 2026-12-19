@@ -376,7 +376,7 @@ class HomeViewModel @JvmOverloads constructor(
 
     fun restoreFromTrash(note: NoteDocument) {
         viewModelScope.launch {
-            val trashed = repository.scanTrash().find { it.title == note.title }
+            val trashed = repository.findTrashedNoteForRestore(note)
             if (trashed != null) {
                 repository.restoreFromTrash(trashed)
                 loadHomeData(force = true)

@@ -123,7 +123,11 @@ fun WorkspaceStageTile(
 
             when (mode) {
                 SnapLayoutMode.SPLIT_TWO -> {
-                    val ratio = (workspaceState.dividerRatios["d1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
+                    val primaryKey = if (isLandscape) "v1" else "h1"
+                    val ratio = (workspaceState.dividerRatios[primaryKey]
+                        ?: workspaceState.dividerRatios["v1"]
+                        ?: workspaceState.dividerRatios["h1"]
+                        ?: 0.5f).coerceIn(0.2f, 0.8f)
                     val win0 = findWindowForSlot(0) ?: windows.firstOrNull()
                     val win1 = findWindowForSlot(1) ?: windows.getOrNull(1)
 
@@ -244,7 +248,11 @@ fun WorkspaceStageTile(
                 }
 
                 SnapLayoutMode.SPLIT_THREE -> {
-                    val ratio = (workspaceState.dividerRatios["d1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
+                    val primaryKey = if (isLandscape) "v1" else "h1"
+                    val ratio = (workspaceState.dividerRatios[primaryKey]
+                        ?: workspaceState.dividerRatios["v1"]
+                        ?: workspaceState.dividerRatios["h1"]
+                        ?: 0.5f).coerceIn(0.2f, 0.8f)
                     val win0 = findWindowForSlot(0) ?: windows.getOrNull(0)
                     val win1 = findWindowForSlot(1) ?: windows.getOrNull(1)
                     val win2 = findWindowForSlot(2) ?: windows.getOrNull(2)

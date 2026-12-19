@@ -430,10 +430,7 @@ fun DocumentHubScreen(
                 hasPermission = hasStoragePermission(context)
                 if (hasPermission) {
                     showPermissionDialog = false
-                    scope.launch {
-                        delay(250.milliseconds)
-                        viewModel.loadContentNow()
-                    }
+                    viewModel.loadContent(delayMs = 250L)
                 }
             }
         }
@@ -453,7 +450,7 @@ fun DocumentHubScreen(
             // before scanning disk and updating folders/notes state.
             delay(250.milliseconds)
         }
-        viewModel.loadContentNow()
+        viewModel.loadContent()
     }
 
     val isRootDirectory = currentDirectory.canonicalPath == repository.getRootNotesDirectory().canonicalPath

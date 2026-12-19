@@ -346,6 +346,17 @@ class TrashRepository(
             }.sortedByDescending { it.lastModifiedMs }
     }
 
+    suspend fun findTrashedNoteForRestore(note: NoteDocument): NoteDocument? = withContext(Dispatchers.IO) {
+        val trashed = scanTrash()
+        if (trashed.isEmpty()) return@withContext null
+        val manifest = readManifest(File(getTrashDirectory(), TRASH_MANIFEST_FILE))
+        val targetCanonical = runCatching { File(note.path).canonicalPath }.getOrDefault(note.path)
+        trashed.firstOrNull { item ->
+            val (origPath, _) = extractManifestEntry(manifest, item.file.name)
+            origPath != null && runCatching { File(origPath).canonicalPath }.getOrDefault(origPath) == targetCanonical
+        } ?: trashed.firstOrNull { it.title == note.title }
+    }
+
     suspend fun restoreFromTrash(note: NoteDocument): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val trashDir = getTrashDirectory()
