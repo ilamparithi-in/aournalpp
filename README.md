@@ -14,10 +14,10 @@
     <img src=".github/assets/logo.png" alt="Logo" width="96" height="96">
   </a>
 
-<h3 align="center">Aournal++</h3>
+  <h1 align="center">Aournal++</h1>
 
   <p align="center">
-    A modern Android companion and wrapper for Xournal++, powered by embedded Termux-X11, low-latency stylus hardware routing, and Material You design.
+    Android host and companion UI for <a href="https://xournalpp.github.io/">Xournal++</a>, embedding Termux-X11 and a self-contained Linux userland.
     <br />
     <a href="https://github.com/ilamparithi-in/aournalpp/issues/new?labels=bug&template=bug_report.md">Report Bug</a>
     &middot;
@@ -32,39 +32,38 @@
     <li>
       <a href="#about-the-project">About The Project</a>
       <ul>
-        <li><a href="#built-with">Built With</a></li>
+        <li><a href="#built-with">Built with</a></li>
       </ul>
     </li>
     <li><a href="#features">Features</a></li>
     <li>
-      <a href="#getting-started--building">Getting Started & Building</a>
+      <a href="#building">Building</a>
       <ul>
         <li><a href="#prerequisites">Prerequisites</a></li>
-        <li><a href="#cloning-the-repo">Cloning the Repo</a></li>
-        <li><a href="#building-the-apk">Building the APK</a></li>
+        <li><a href="#clone">Clone</a></li>
+        <li><a href="#compile">Compile</a></li>
       </ul>
     </li>
-    <li><a href="#repository-structure">Repository Structure</a></li>
-    <li><a href="#important-legal-disclaimer">Important Legal Disclaimer</a></li>
+    <li><a href="#licensing">Licensing</a></li>
     <li><a href="#discuss">Discuss</a></li>
     <li><a href="#donate">Donate</a></li>
   </ol>
 </details>
 
 <!-- ABOUT THE PROJECT -->
-## About The Project
+## About the Project
 
 ![Aournal++ Document Hub](.github/assets/hub_screen.png)
 
-If you have ever used [Xournal++](https://xournalpp.github.io/) on the desktop, you already know why it is beloved: limitless PDF annotation, smooth vector inking, LaTeX math typesetting, layers, and no proprietary lock-in. But taking handwritten notes on an Android tablet has always been a frustrating compromise. You are either pushed into subscription-based closed ecosystems or stuck with clunky workarounds that suffer from desktop environment overhead.
+Aournal++ runs upstream [Xournal++](https://xournalpp.github.io/) directly on Android tablets without root, chroot scripts, or an external Termux installation.
 
-I wanted the real thing: upstream Xournal++ running natively on Android, and an interface that actually feels like a modern Android app.
+The APK bundles a compiled Termux-X11 display server (`libXlorie.so`) and a compressed Linux rootfs (`bootstrap.tar.xz`) unpacked into private app storage at runtime. A Kotlin / Jetpack Compose companion handles document indexing, stylus/display configuration, autosave recovery, and cloud synchronization.
 
-Introducing **Aournal++**!
+To keep rendering and UI concerns isolated, the app splits into two Android processes:
+- `:main` - Document Hub, file browser, Room index database, settings, and background sync workers.
+- `:canvas` - Dedicated X11 surface hosting `libXlorie.so`, Openbox, and Xournal++.
 
-Aournal++ bundles a fully self-contained Termux-X11 display server and Linux environment inside the APK. No root, no chroot scripts, and no separate Termux installation required. Surrounding the canvas is a native Material 3 Expressive companion app offering a modern Document Hub, one-tap resume, multi-provider cloud sync, emergency and auto-save handling, and more!
-
-### Built With
+### Built with
 
 [![Kotlin][Kotlin.js]][Kotlin-url]
 [![Jetpack Compose][Compose.js]][Compose-url]
@@ -79,76 +78,65 @@ Aournal++ bundles a fully self-contained Termux-X11 display server and Linux env
 <!-- FEATURES -->
 ## Features
 
-### 🎨 Modern Material 3 Document Hub
-Step into a fluid, gesture-friendly hub that presents your notes the way you want to see them:
-- **Collage & Grid Views**: Interactive visual previews of your recent documents, complete with file type badges and modification history.
-- **Instant Session Resume**: Jump right back into your last opened notebook with a single tap.
-- **Smart Document Actions**: Create blank notes from custom naming patterns, import PDFs directly, or browse folder hierarchies seamlessly.
+### Document Hub
+- **Recent Notes**: Collage and grid layouts with `.xopp`, `.xoj`, and `.pdf` type filters, thumbnail previews, and modification timestamps.
+- **Session Resume**: One-tap resume card for the last opened document.
+- **Note Creation & Import**: Create blank `.xopp` notebooks from naming patterns or import PDFs directly into the sandboxed notes directory.
 
 ---
 
-### ✍️ True Desktop-Class Xournal++ Canvas
-
-- Full support for multi-layer drawings, PDF annotations, shape recognition, and custom toolbars.
-- Custom canvas backdrops, GTK theme selection (Adwaita Light / Dark), and configurable UI scaling.
-- Use your finger as a stylus to draw on the canvas (this is not possible with Termux-X11!)
+### Xournal++ Canvas
+- Configurable GTK themes (Adwaita Light / Dark), canvas backdrops, and interface scaling.
+- Finger-as-stylus input routing for drawing without an active pen.
 
 ![Xournal++ Active Canvas](.github/assets/canvas_screen.png)
 
 ---
 
-### 🖊️ Stylus & Hardware Pen Routing
-Note-taking lives or dies by stylus latency and ergonomics.
-- **Hardware Pen Gestures & Button Actions**: Dedicated mappings for pens like the Lenovo Precision Pen (barrel button single-click, double-click, triple-click, and hold to erase, switch tools, or undo).
-- **Finger as Stylus Toggle**: Quickly switch between drawing with your fingers or using them purely for pan/zoom navigation, with automatic pen detection.
+### Stylus & Input Routing
+- Carried over all Termux:X11 preferences.
+- **Finger-as-Stylus**: Toolbar toggle to switch finger input between drawing and pan/zoom navigation, with automatic disable on physical stylus hover.
 
 ![Stylus & Input Settings](.github/assets/stylus_screen.png)
 
 ---
 
-### 📁 Visual Folder Management & Note Organization
-Keep semesters of lectures, meeting notes, and research papers organized without hassle:
-- **Color-Coded Folders**: Assign custom colors and icons to notebook directories for visual recognition.
-- **Metadata Tagging**: Custom note badges, format indicators (`.xopp`, `.pdf`), and folder hierarchy navigation.
-- **Quick File Operations**: Rename, move, export to PDF, and share notes directly from the hub.
+### Files & Folder Organization
+- **Folder Customization**: Assign custom icons and colors to notebook directories.
+- **Search & Filtering**: Full-text search across notes and folders with format filter chips (`.xopp`, `.xoj`, `.pdf`).
+- **File Actions**: Rename, move, export to PDF, trash/restore, and share documents.
 
 ![Files & Folders Hub](.github/assets/files_screen.png)
 
 ---
 
-### ☁️ Automated Multi-Provider Cloud Sync
-Your notes should stay backed up and available across all your machines:
-- **Supported Providers**: Sync with Nextcloud, Google Drive, generic WebDAV, FTP, or local storage directories.
-- **Smart Conflict Policies**: Keep newer files automatically based on file modification timestamps.
-- **Background & Scheduled Sync**: Periodic background syncing (every 15 min, 30 min, hourly, etc.) or immediate one-tap sync.
+### Cloud Backup & Sync
+- **Providers**: Nextcloud, Google Drive, generic WebDAV, FTP, SMB, and local directory targets.
+- **Mapping Sets**: Reusable folder-to-remote sync mapping templates shared across configured services.
+- **Transfer Queue**: Live queue view tracking in-progress, queued, and completed uploads/downloads.
+- **Scheduling & Conflict Handling**: Periodic background sync or manual triggers, resolving conflicts using file modification timestamps.
 
 ![Cloud Sync & Backup Engine](.github/assets/cloud_screen.png)
 
 ---
 
-### 🛠️ In-Depth Display & Inset Customization
-Fine-tune how Xournal++ fills your tablet display:
-- Interactive **Screen Safe Area Insets Editor** to adjust margins around camera cutouts, system navigation bars, and rounded display corners.
-- Granular DPI and resolution scaling for crisp toolbar icons on high-density screens.
-- Floating toolbar overlay with customizable buttons, auto-collapse, and position pinning.
+### Display & Keyboard Calibration
+- **Safe Area Insets**: Per-edge margin calibration (`L`/`T`/`R`/`B`) to prevent clipping around camera cutouts, rounded corners, and system bars.
 
-![Preferences & Display Settings](.github/assets/settings_screen.png)
+![Safe Area Calibration on Lenovo Idea Tab Pro](.github/assets/settings_screen.png)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-<!-- GETTING STARTED -->
-## Getting Started & Building
-
-You can build Aournal++ from source or install debug builds directly onto your Android device.
+<!-- BUILDING -->
+## Building
 
 ### Prerequisites
 
-Make sure your development machine has the following tools installed:
-- **JDK 17** (e.g. OpenJDK 17)
+- **JDK 17** (e.g., OpenJDK 17)
 - **Android SDK** (Compile SDK `36`, Target SDK `36`, Min SDK `26`)
-- **Android NDK** (`r27d`)
+- **Android NDK** (`r27d` / `27.3.13750724`)
 - **CMake** (`3.22.1+`)
-- **Host Tools**: Python 3, `bison`, `patch`, and `build-essential` (needed for compiling X11 stubs and parsers)
+- **Host Tools**: `python3`, `bison`, `patch`, `make`, and `gcc` / `build-essential`
 
 On Debian/Ubuntu:
 ```bash
@@ -156,34 +144,31 @@ sudo apt update
 sudo apt install -y openjdk-17-jdk python3 bison patch cmake build-essential
 ```
 
-### Cloning the Repo
+### Clone
 
-> [!IMPORTANT]
-> Aournal++ relies on `termux-x11` and native submodules (`pixman`, `libxkbfile`, `libepoxy`, etc.). **Always clone with `--recurse-submodules`**:
+Aournal++ tracks `termux-x11` and native dependencies (`pixman`, `libxkbfile`, `libepoxy`, etc.) as recursive Git submodules. Always clone recursively:
 
 ```bash
-# Clone repository with all submodules
 git clone --recurse-submodules https://github.com/ilamparithi-in/aournalpp.git
 cd aournalpp
 ```
 
-If you already cloned without `--recurse-submodules`, initialize them with:
+If already cloned without submodules:
 ```bash
 git submodule update --init --recursive
 ```
 
-### Building the APK
+### Compile
 
-Compile the debug APK for ARM64 devices (typical for Android tablets and phones):
+Build and install the ARM64 debug APK (standard for Android tablets and phones):
 ```bash
-# Assemble ARM64 debug APK
 ./gradlew assembleArm64Debug
 
-# Or install directly to a connected device via ADB
+# Install directly to a connected device over ADB
 ./gradlew :app:installArm64Debug
 ```
 
-For x86_64 tablets or emulator testing:
+Build for x86_64 emulators or tablets:
 ```bash
 ./gradlew assembleX86_64Debug
 ```
@@ -193,27 +178,22 @@ For x86_64 tablets or emulator testing:
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-
 <!-- LICENSING -->
 ## Licensing
 
-**Aournal++ is an independent, community-driven open-source Android companion and wrapper for Xournal++.**
-
-Aournal++ is distributed under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE). Submodules and third-party components retain their respective open-source licenses.
+Aournal++ is an independent open-source project and is not affiliated with upstream Xournal++. It is licensed under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE). Submodules and bundled third-party components retain their respective licenses.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- CONTACT & COMMUNITY -->
 ## Discuss
 
-Have questions, suggestions, or ideas? Join the discussion:
-
 - [GitHub Discussions](https://github.com/ilamparithi-in/aournalpp/discussions)
 - [Issue Tracker](https://github.com/ilamparithi-in/aournalpp/issues)
 
 ## Donate
 
-Like my work? Consider buying me a Biriyani! 🍛 [Donate](https://pseudosmp.github.io/donate)
+Like my work? Consider buying me a Biriyani! [Donate](https://pseudosmp.github.io/donate)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
