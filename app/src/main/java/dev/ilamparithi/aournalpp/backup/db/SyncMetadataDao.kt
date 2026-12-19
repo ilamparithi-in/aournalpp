@@ -50,6 +50,12 @@ interface SyncMetadataDao {
     @Query("DELETE FROM sync_metadata WHERE (isDeletedLocally = 1 AND isDeletedRemotely = 1) OR (tombstoneEpochMs > 0 AND tombstoneEpochMs < :cutoffTimestamp)")
     suspend fun purgeExpiredTombstones(cutoffTimestamp: Long)
 
+    @Query(
+        "UPDATE OR REPLACE sync_metadata SET scope = 'config' " +
+            "WHERE scope = 'notes' AND (relativePath LIKE '.config/%' OR relativePath = '.aoppfolder' OR relativePath LIKE '%/.aoppfolder')"
+    )
+    suspend fun migrateConfigScopes()
+
     @Query("DELETE FROM sync_metadata")
     suspend fun clearAll()
 }

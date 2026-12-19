@@ -76,6 +76,7 @@ class CredentialsVault private constructor(context: Context) {
             obj.put("remoteBasePath", s.remoteBasePath)
             obj.put("isFtpsImplicit", s.isFtpsImplicit)
             obj.put("isFtpsExplicit", s.isFtpsExplicit)
+            obj.put("allowParallelConnections", s.allowParallelConnections)
             obj.put("isCompleteBackupEnabled", s.isCompleteBackupEnabled)
             obj.put("isEnabled", s.isEnabled)
             obj.put("hostKeyFingerprint", s.hostKeyFingerprint)
@@ -140,6 +141,7 @@ class CredentialsVault private constructor(context: Context) {
                 remoteBasePath = obj.optString("remoteBasePath", ""),
                 isFtpsImplicit = obj.optBoolean("isFtpsImplicit", false),
                 isFtpsExplicit = obj.optBoolean("isFtpsExplicit", true),
+                allowParallelConnections = obj.optBoolean("allowParallelConnections", false),
                 isCompleteBackupEnabled = obj.optBoolean("isCompleteBackupEnabled", true),
                 isEnabled = obj.optBoolean("isEnabled", true),
                 hostKeyFingerprint = obj.optString("hostKeyFingerprint", ""),
@@ -298,6 +300,24 @@ class CredentialsVault private constructor(context: Context) {
             if (current.hostKeyFingerprint != fingerprint) {
                 saveService(current.copy(hostKeyFingerprint = fingerprint))
             }
+        }
+    }
+
+    @Synchronized
+    fun updateOAuthTokens(
+        serviceId: String,
+        accessToken: String,
+        refreshToken: String,
+        expiryEpochMs: Long
+    ) {
+        getService(serviceId)?.let { current ->
+            saveService(
+                current.copy(
+                    authToken = accessToken,
+                    refreshToken = refreshToken.ifBlank { current.refreshToken },
+                    tokenExpiryEpochMs = expiryEpochMs
+                )
+            )
         }
     }
 

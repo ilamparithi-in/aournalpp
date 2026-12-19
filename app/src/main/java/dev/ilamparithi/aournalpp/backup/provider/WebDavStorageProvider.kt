@@ -194,7 +194,7 @@ class WebDavStorageProvider(
         localFile: File,
         remotePath: String,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<String?> = withContext(Dispatchers.IO) {
         runCatching {
             val parentDir = File(remotePath).parent?.replace('\\', '/')
             if (!parentDir.isNullOrEmpty()) {
@@ -233,6 +233,7 @@ class WebDavStorageProvider(
                 if (!response.isSuccessful && response.code != 200 && response.code != 201 && response.code != 204) {
                     error("Upload failed with HTTP ${response.code}: ${response.message}")
                 }
+                CloudPathUtils.normalizeEtag(response.header("ETag"))
             }
         }
     }
@@ -259,36 +260,34 @@ class WebDavStorageProvider(
                 val totalBytes = body.contentLength()
                 val tempFile = File(destinationFile.parentFile, "${destinationFile.name}.download.tmp")
 
-                body.byteStream().use { input ->
-                    tempFile.outputStream().use { output ->
-                        val buffer = ByteArray(16384)
-                        var bytesRead: Int
-                        var downloaded = 0L
-                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                            output.write(buffer, 0, bytesRead)
-                            downloaded += bytesRead
-                            onProgress(downloaded, if (totalBytes > 0) totalBytes else downloaded)
+                try {
+                    body.byteStream().use { input ->
+                        tempFile.outputStream().use { output ->
+                            val buffer = ByteArray(16384)
+                            var bytesRead: Int
+                            var downloaded = 0L
+                            while (input.read(buffer).also { bytesRead = it } != -1) {
+                                output.write(buffer, 0, bytesRead)
+                                downloaded += bytesRead
+                                onProgress(downloaded, if (totalBytes > 0) totalBytes else downloaded)
+                            }
                         }
                     }
-                }
 
-                if (destinationFile.exists()) {
-                    destinationFile.delete()
-                }
-                tempFile.renameTo(destinationFile)
-
-                // Preserve remote timestamp if Last-Modified header is present
-                val lastModHeader = response.header("Last-Modified")
-                if (!lastModHeader.isNullOrBlank()) {
-                    try {
-                        val dateFormat = HTTP_DATE_FORMAT.get() ?: SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).apply {
-                            timeZone = TimeZone.getTimeZone("GMT")
-                        }
-                        val parsedTime = dateFormat.parse(lastModHeader.trim())?.time ?: 0L
-                        if (parsedTime > 0L) {
-                            destinationFile.setLastModified(parsedTime)
-                        }
-                    } catch (_: Exception) {}
+                    // Preserve remote timestamp if Last-Modified header is present
+                    val lastModHeader = response.header("Last-Modified")
+                    var parsedTime = 0L
+                    if (!lastModHeader.isNullOrBlank()) {
+                        try {
+                            val dateFormat = HTTP_DATE_FORMAT.get() ?: SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).apply {
+                                timeZone = TimeZone.getTimeZone("GMT")
+                            }
+                            parsedTime = dateFormat.parse(lastModHeader.trim())?.time ?: 0L
+                        } catch (_: Exception) {}
+                    }
+                    CloudPathUtils.replaceDownloadedFileSafely(tempFile, destinationFile, parsedTime)
+                } finally {
+                    if (tempFile.exists()) tempFile.delete()
                 }
                 Unit
             }
@@ -475,7 +474,7 @@ class WebDavStorageProvider(
                                 } catch (e: Exception) { 0L }
                             }
                             "collection" -> if (inResponse) isDirectory = true
-                            "getetag" -> if (inResponse) etag = parser.nextText().trim().removeSurrounding("\"")
+                            "getetag" -> if (inResponse) etag = CloudPathUtils.normalizeEtag(parser.nextText())
                         }
                     }
                     XmlPullParser.END_TAG -> {

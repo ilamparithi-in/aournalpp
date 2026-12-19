@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import dev.ilamparithi.aournalpp.R
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -102,6 +104,7 @@ fun ServiceConfigDialog(
     var remoteBasePath by remember(serviceKey) { mutableStateOf(initialService?.remoteBasePath ?: "") }
     var isFtpsExplicit by remember(serviceKey) { mutableStateOf(initialService?.isFtpsExplicit ?: true) }
     var isFtpsImplicit by remember(serviceKey) { mutableStateOf(initialService?.isFtpsImplicit ?: false) }
+    var allowParallelConnections by remember(serviceKey) { mutableStateOf(initialService?.allowParallelConnections ?: false) }
     var isCompleteBackupEnabled by remember(serviceKey) { mutableStateOf(initialService?.isCompleteBackupEnabled ?: true) }
     var isEnabled by remember(serviceKey) { mutableStateOf(initialService?.isEnabled ?: true) }
 
@@ -169,6 +172,7 @@ fun ServiceConfigDialog(
             remoteBasePath = remoteBasePath.trim(),
             isFtpsImplicit = isFtpsImplicit,
             isFtpsExplicit = isFtpsExplicit,
+            allowParallelConnections = allowParallelConnections,
             isCompleteBackupEnabled = isCompleteBackupEnabled,
             isEnabled = isEnabled,
             lastSyncedAtEpochMs = initialService?.lastSyncedAtEpochMs ?: 0L,
@@ -894,6 +898,33 @@ fun ServiceConfigDialog(
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
+
+                if (selectedType == StorageProviderType.FTP || selectedType == StorageProviderType.SFTP) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.cloud_parallel_connections_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = stringResource(R.string.cloud_parallel_connections_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = allowParallelConnections,
+                            onCheckedChange = { allowParallelConnections = it }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
                 // Complete Backup Toggle
                 Row(

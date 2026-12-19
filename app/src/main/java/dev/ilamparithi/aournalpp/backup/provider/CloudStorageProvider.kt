@@ -30,13 +30,14 @@ interface CloudStorageProvider {
      * Uploads a local file to the specified remote destination path with progress reporting.
      * @param localFile Source file on the local filesystem.
      * @param remotePath Target destination path on the remote storage.
-     * @param onProgress Callback invoked periodically with progress fraction (0.0 to 1.0) and transferred byte count.
+     * @param onProgress Callback invoked periodically with transferred byte count and total bytes.
+     * @return Server-provided remote content hash / ETag when available, or `null` otherwise.
      */
     suspend fun uploadFile(
         localFile: File,
         remotePath: String,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
-    ): Result<Unit>
+    ): Result<String?>
 
     /**
      * Downloads a file from remote storage to a local destination with progress reporting.

@@ -20,6 +20,7 @@ import dev.ilamparithi.aournalpp.backup.model.ReconciliationClassification
 import dev.ilamparithi.aournalpp.backup.model.RemoteDeletionPolicy
 import dev.ilamparithi.aournalpp.backup.model.RemoteFileMetadata
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
+import dev.ilamparithi.aournalpp.backup.model.StorageProviderType
 import dev.ilamparithi.aournalpp.backup.model.SyncResult
 import dev.ilamparithi.aournalpp.backup.model.TransferDirection
 import dev.ilamparithi.aournalpp.backup.model.TransferItem
@@ -112,6 +113,24 @@ class BackupEngine(
                 }
 
                 else -> resolveSafeChild(notesDir, relativePath)
+            }
+        }
+
+        internal fun hasRemoteFileChanged(
+            base: SyncMetadataEntity?,
+            remote: RemoteFileMetadata
+        ): Boolean {
+            if (base == null) return true
+            val baseHash = base.remoteHash?.takeIf { it.isNotBlank() }
+            val remoteHash = remote.contentHash?.takeIf { it.isNotBlank() }
+            if (baseHash != null && remoteHash != null) {
+                return baseHash != remoteHash
+            }
+            if (base.sizeBytes != remote.sizeBytes) return true
+            return if (base.remoteLastModified > 0L && remote.lastModifiedEpochMs > 0L) {
+                kotlin.math.abs(base.remoteLastModified - remote.lastModifiedEpochMs) > 2000L
+            } else {
+                false
             }
         }
 
@@ -242,11 +261,31 @@ class BackupEngine(
         }
 
         val provider = getStorageProvider(serviceConfig)
+        val useWorkerPool = serviceConfig.allowParallelConnections &&
+            (serviceConfig.providerType == StorageProviderType.FTP || serviceConfig.providerType == StorageProviderType.SFTP)
+        val idleWorkerProviders = java.util.concurrent.ConcurrentLinkedQueue<CloudStorageProvider>()
+        val allWorkerProviders = Collections.synchronizedList(mutableListOf<CloudStorageProvider>())
+
+        suspend fun <R> withTransferProvider(block: suspend (CloudStorageProvider) -> R): R {
+            if (!useWorkerPool) return block(provider)
+            val pooled = idleWorkerProviders.poll() ?: getStorageProvider(serviceConfig).also {
+                allWorkerProviders.add(it)
+            }
+            return try {
+                block(pooled)
+            } finally {
+                idleWorkerProviders.offer(pooled)
+            }
+        }
+
         FileTransferQueueManager.setSyncActive(true)
 
         try {
             // Verify reachability
             provider.testConnection().getOrThrow()
+
+            // Re-scope legacy .config/ and .aoppfolder rows from 'notes' to 'config'
+            syncDao.migrateConfigScopes()
 
             val remoteRoot = getCompleteBackupRemoteRoot(serviceConfig)
             val deviceId = DeviceIdentity.getDeviceId(context)
@@ -451,8 +490,10 @@ class BackupEngine(
                 FileTransferQueueManager.enqueue(transferItem)
                 FileTransferQueueManager.markStarted(transferId)
 
-                val dlResult = provider.downloadFile(item.resolvedRemotePath, destFile) { transferred, total ->
-                    FileTransferQueueManager.updateProgress(transferId, transferred, total)
+                val dlResult = withTransferProvider { workerProvider ->
+                    workerProvider.downloadFile(item.resolvedRemotePath, destFile) { transferred, total ->
+                        FileTransferQueueManager.updateProgress(transferId, transferred, total)
+                    }
                 }
 
                 if (dlResult.isSuccess) {
@@ -511,8 +552,10 @@ class BackupEngine(
                 FileTransferQueueManager.enqueue(transferItem)
                 FileTransferQueueManager.markStarted(transferId)
 
-                val ulResult = provider.uploadFile(localState.file, item.resolvedRemotePath) { transferred, total ->
-                    FileTransferQueueManager.updateProgress(transferId, transferred, total)
+                val ulResult = withTransferProvider { workerProvider ->
+                    workerProvider.uploadFile(localState.file, item.resolvedRemotePath) { transferred, total ->
+                        FileTransferQueueManager.updateProgress(transferId, transferred, total)
+                    }
                 }
 
                 if (ulResult.isSuccess) {
@@ -524,7 +567,7 @@ class BackupEngine(
                             relativePath = item.relativePath,
                             scope = item.scope,
                             localSha256 = localState.sha256,
-                            remoteHash = localState.sha256,
+                            remoteHash = ulResult.getOrNull(),
                             localLastModified = localState.lastModifiedEpochMs,
                             remoteLastModified = expectedRemoteMtime,
                             sizeBytes = localState.sizeBytes,
@@ -661,7 +704,7 @@ class BackupEngine(
                             relativePath = item.relativePath,
                             scope = item.scope,
                             localSha256 = local.sha256,
-                            remoteHash = remote.contentHash ?: local.sha256,
+                            remoteHash = remote.contentHash,
                             localLastModified = local.lastModifiedEpochMs,
                             remoteLastModified = remote.lastModifiedEpochMs,
                             sizeBytes = local.sizeBytes,
@@ -721,6 +764,12 @@ class BackupEngine(
             )
         } finally {
             FileTransferQueueManager.setSyncActive(false)
+            allWorkerProviders.forEach { pooled ->
+                try {
+                    pooled.disconnect()
+                } catch (_: Exception) {
+                }
+            }
             provider.disconnect()
             lock.release()
         }
@@ -1119,7 +1168,7 @@ class BackupEngine(
                                                             relativePath = res.relativePath,
                                                             scope = otherScope,
                                                             localSha256 = localSha,
-                                                            remoteHash = localSha,
+                                                            remoteHash = ul.getOrNull(),
                                                             localLastModified = targetLocalFile.lastModified(),
                                                             remoteLastModified = mtimeSeconds * 1000L,
                                                             sizeBytes = targetLocalFile.length(),
@@ -1220,7 +1269,7 @@ class BackupEngine(
                                                 relativePath = res.relativePath,
                                                 scope = rvScope,
                                                 localSha256 = localSha,
-                                                remoteHash = localSha,
+                                                remoteHash = ul.getOrNull(),
                                                 localLastModified = localLastModified,
                                                 remoteLastModified = expectedRemoteMtime,
                                                 sizeBytes = localSize,
@@ -1356,7 +1405,7 @@ class BackupEngine(
                             item.id,
                             res.exceptionOrNull()?.message ?: "Retry failed"
                         )
-                    }
+                    }.map { }
                 }
 
                 TransferDirection.DOWNLOAD -> {
@@ -1369,7 +1418,7 @@ class BackupEngine(
                             item.id,
                             res.exceptionOrNull()?.message ?: "Retry failed"
                         )
-                    }
+                    }.map { }
                 }
 
                 TransferDirection.DELETE_REMOTE -> {
@@ -1379,7 +1428,7 @@ class BackupEngine(
                             item.id,
                             res.exceptionOrNull()?.message ?: "Retry failed"
                         )
-                    }
+                    }.map { }
                 }
 
                 TransferDirection.TRASH_REMOTE -> {
@@ -1389,7 +1438,7 @@ class BackupEngine(
                             item.id,
                             res.exceptionOrNull()?.message ?: "Retry failed"
                         )
-                    }
+                    }.map { }
                 }
 
                 TransferDirection.DELETE_LOCAL -> {
@@ -1448,21 +1497,24 @@ class BackupEngine(
         val services = vault.getAllServices().filter { it.isEnabled }
         val deviceId = DeviceIdentity.getDeviceId(context)
         for (service in services) {
+            val provider = getStorageProvider(service)
             try {
-                val provider = getStorageProvider(service)
                 val remoteRoot = getCompleteBackupRemoteRoot(service)
                 val remoteListing = discoverRemoteFiles(provider, remoteRoot, service, deviceId)
                 val base = syncDao.getAllForService(service.id).associateBy { it.relativePath }
                 val count = remoteListing.count { (rel, meta) ->
-                    val b = base[rel]
-                    b == null || b.remoteHash != meta.contentHash
+                    hasRemoteFileChanged(base[rel], meta)
                 }
                 if (count > 0) {
                     changes[service.name] = count
                 }
-                provider.disconnect()
             } catch (e: Exception) {
                 Log.w(TAG, "Error checking remote changes for ${service.name}", e)
+            } finally {
+                try {
+                    provider.disconnect()
+                } catch (_: Exception) {
+                }
             }
         }
         changes
@@ -1618,7 +1670,9 @@ class BackupEngine(
     internal fun getStorageProvider(config: ServiceConfig): CloudStorageProvider {
         return StorageProviderFactory.createProvider(
             config = config,
-            onTokenRefreshed = { _, _, _ -> },
+            onTokenRefreshed = { accessToken, refreshToken, expiryEpochMs ->
+                vault.updateOAuthTokens(config.id, accessToken, refreshToken.orEmpty(), expiryEpochMs)
+            },
             onHostKeyTrusted = { fingerprint -> vault.saveHostKeyFingerprint(config.id, fingerprint) }
         )
     }

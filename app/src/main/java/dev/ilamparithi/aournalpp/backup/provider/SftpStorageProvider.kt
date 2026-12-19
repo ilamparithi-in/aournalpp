@@ -5,6 +5,8 @@ import dev.ilamparithi.aournalpp.backup.model.RemoteFileMetadata
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
 import dev.ilamparithi.aournalpp.backup.model.StorageProviderType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.common.StreamCopier
@@ -28,6 +30,7 @@ class SftpStorageProvider(
     }
 
     override val providerType: StorageProviderType = StorageProviderType.SFTP
+    private val transferMutex = Mutex()
 
     private var sshClient: SSHClient? = null
     private var sftpClient: SFTPClient? = null
@@ -180,37 +183,39 @@ class SftpStorageProvider(
         localFile: File,
         remotePath: String,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val sftp = getOrConnectSftp()
-            val targetPath = resolveRemotePath(remotePath)
-            val parentDir = File(targetPath).parent?.replace('\\', '/')
-            if (!parentDir.isNullOrEmpty()) {
-                sftp.mkdirs(parentDir)
-            }
+    ): Result<String?> = withContext(Dispatchers.IO) {
+        transferMutex.withLock {
+            runCatching {
+                val sftp = getOrConnectSftp()
+                val targetPath = resolveRemotePath(remotePath)
+                val parentDir = File(targetPath).parent?.replace('\\', '/')
+                if (!parentDir.isNullOrEmpty()) {
+                    sftp.mkdirs(parentDir)
+                }
 
-            val totalBytes = localFile.length()
-            val listener = object : TransferListener {
-                override fun directory(name: String?): TransferListener = this
-                override fun file(name: String?, size: Long): StreamCopier.Listener {
-                    return StreamCopier.Listener { transferred ->
-                        onProgress(transferred, totalBytes)
+                val totalBytes = localFile.length()
+                val listener = object : TransferListener {
+                    override fun directory(name: String?): TransferListener = this
+                    override fun file(name: String?, size: Long): StreamCopier.Listener {
+                        return StreamCopier.Listener { transferred ->
+                            onProgress(transferred, totalBytes)
+                        }
                     }
                 }
-            }
 
-            sftp.fileTransfer.transferListener = listener
-            sftp.put(FileSystemFile(localFile), targetPath)
-            try {
-                val mtimeSec = (localFile.lastModified() / 1000L).coerceAtLeast(0L)
-                val attrs = net.schmizz.sshj.sftp.FileAttributes.Builder()
-                    .withAtimeMtime(mtimeSec, mtimeSec)
-                    .build()
-                sftp.setattr(targetPath, attrs)
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to preserve mtime on SFTP upload for $targetPath", e)
+                sftp.fileTransfer.transferListener = listener
+                sftp.put(FileSystemFile(localFile), targetPath)
+                try {
+                    val mtimeSec = (localFile.lastModified() / 1000L).coerceAtLeast(0L)
+                    val attrs = net.schmizz.sshj.sftp.FileAttributes.Builder()
+                        .withAtimeMtime(mtimeSec, mtimeSec)
+                        .build()
+                    sftp.setattr(targetPath, attrs)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to preserve mtime on SFTP upload for $targetPath", e)
+                }
+                null
             }
-            Unit
         }
     }
 
@@ -219,34 +224,36 @@ class SftpStorageProvider(
         destinationFile: File,
         onProgress: (bytesDownloaded: Long, totalBytes: Long) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val sftp = getOrConnectSftp()
-            val targetPath = resolveRemotePath(remotePath)
-            val stat = sftp.stat(targetPath)
-            val totalBytes = stat.size
+        transferMutex.withLock {
+            runCatching {
+                val sftp = getOrConnectSftp()
+                val targetPath = resolveRemotePath(remotePath)
+                val stat = sftp.stat(targetPath)
+                val totalBytes = stat.size
 
-            destinationFile.parentFile?.mkdirs()
-            val tempFile = File(destinationFile.parentFile, "${destinationFile.name}.download.tmp")
+                destinationFile.parentFile?.mkdirs()
+                val tempFile = File(destinationFile.parentFile, "${destinationFile.name}.download.tmp")
 
-            val listener = object : TransferListener {
-                override fun directory(name: String?): TransferListener = this
-                override fun file(name: String?, size: Long): StreamCopier.Listener {
-                    return StreamCopier.Listener { transferred ->
-                        onProgress(transferred, totalBytes)
+                try {
+                    val listener = object : TransferListener {
+                        override fun directory(name: String?): TransferListener = this
+                        override fun file(name: String?, size: Long): StreamCopier.Listener {
+                            return StreamCopier.Listener { transferred ->
+                                onProgress(transferred, totalBytes)
+                            }
+                        }
                     }
+
+                    sftp.fileTransfer.transferListener = listener
+                    sftp.get(targetPath, FileSystemFile(tempFile))
+
+                    val mtimeEpoch = stat.mtime * 1000L
+                    CloudPathUtils.replaceDownloadedFileSafely(tempFile, destinationFile, mtimeEpoch)
+                } finally {
+                    if (tempFile.exists()) tempFile.delete()
                 }
+                Unit
             }
-
-            sftp.fileTransfer.transferListener = listener
-            sftp.get(targetPath, FileSystemFile(tempFile))
-
-            if (destinationFile.exists()) destinationFile.delete()
-            tempFile.renameTo(destinationFile)
-            val mtimeEpoch = stat.mtime * 1000L
-            if (mtimeEpoch > 0L) {
-                destinationFile.setLastModified(mtimeEpoch)
-            }
-            Unit
         }
     }
 

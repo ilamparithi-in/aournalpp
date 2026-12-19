@@ -136,7 +136,7 @@ class ModDeleteConflictResolutionTest {
         )
         conflictManager.addConflicts(listOf(group))
 
-        coEvery { provider.uploadFile(localFile, expectedRemotePath, any()) } returns Result.success(Unit)
+        coEvery { provider.uploadFile(localFile, expectedRemotePath, any()) } returns Result.success("etag-123")
 
         val report = engine.executeConflictResolutions(
             listOf(

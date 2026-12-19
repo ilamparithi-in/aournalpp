@@ -180,55 +180,68 @@ class GoogleDriveProvider(
         runCatching {
             val folderId = resolveFolderId(remoteDirectory, createIfMissing = false) ?: return@runCatching emptyList()
             val query = "'$folderId' in parents and trashed = false"
-            val url = "$DRIVE_API_BASE/files?q=${java.net.URLEncoder.encode(query, "UTF-8")}&fields=files(id,name,mimeType,size,modifiedTime,md5Checksum)&pageSize=1000"
+            val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
+            val list = mutableListOf<RemoteFileMetadata>()
+            val cleanDir = remoteDirectory.trim('/').replace('\\', '/')
+            var pageToken: String? = null
 
-            val response = executeWithAuth { token ->
-                Request.Builder()
-                    .url(url)
-                    .header("Authorization", "Bearer $token")
-                    .get()
-                    .build()
-            }
-            response.use { resp ->
-                if (!resp.isSuccessful) {
-                    error("Failed to list files: HTTP ${resp.code} ${resp.message}")
+            do {
+                val tokenParam = if (!pageToken.isNullOrBlank()) {
+                    "&pageToken=${java.net.URLEncoder.encode(pageToken, "UTF-8")}"
+                } else {
+                    ""
                 }
-                val body = resp.body?.string() ?: "{}"
-                val json = JSONObject(body)
-                val filesArray = json.optJSONArray("files") ?: return@runCatching emptyList()
+                val url = "$DRIVE_API_BASE/files?q=$encodedQuery&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum)&pageSize=1000$tokenParam"
 
-                val list = mutableListOf<RemoteFileMetadata>()
-                val cleanDir = remoteDirectory.trim('/').replace('\\', '/')
-
-                for (i in 0 until filesArray.length()) {
-                    val fileObj = filesArray.getJSONObject(i)
-                    val id = fileObj.getString("id")
-                    val name = fileObj.getString("name")
-                    val mimeType = fileObj.optString("mimeType", "")
-                    val isDir = mimeType == FOLDER_MIME_TYPE
-                    val size = fileObj.optLong("size", 0L)
-                    val modifiedStr = fileObj.optString("modifiedTime", "")
-                    val md5 = fileObj.optString("md5Checksum", "").ifEmpty { null }
-
-                    val modEpoch = parseIsoTime(modifiedStr)
-
-                    val itemPath = if (cleanDir.isEmpty()) name else "$cleanDir/$name"
-                    if (isDir) {
-                        folderIdCache[itemPath] = id
+                val response = executeWithAuth { token ->
+                    Request.Builder()
+                        .url(url)
+                        .header("Authorization", "Bearer $token")
+                        .get()
+                        .build()
+                }
+                response.use { resp ->
+                    if (!resp.isSuccessful) {
+                        error("Failed to list files: HTTP ${resp.code} ${resp.message}")
                     }
+                    val body = resp.body?.string() ?: "{}"
+                    val json = JSONObject(body)
+                    val filesArray = json.optJSONArray("files")
 
-                    list.add(
-                        RemoteFileMetadata(
-                            remotePath = itemPath,
-                            isDirectory = isDir,
-                            sizeBytes = size,
-                            lastModifiedEpochMs = modEpoch,
-                            contentHash = md5
-                        )
-                    )
+                    if (filesArray != null) {
+                        for (i in 0 until filesArray.length()) {
+                            val fileObj = filesArray.getJSONObject(i)
+                            val id = fileObj.getString("id")
+                            val name = fileObj.getString("name")
+                            val mimeType = fileObj.optString("mimeType", "")
+                            val isDir = mimeType == FOLDER_MIME_TYPE
+                            val size = fileObj.optLong("size", 0L)
+                            val modifiedStr = fileObj.optString("modifiedTime", "")
+                            val md5 = fileObj.optString("md5Checksum", "").ifEmpty { null }
+
+                            val modEpoch = parseIsoTime(modifiedStr)
+
+                            val itemPath = if (cleanDir.isEmpty()) name else "$cleanDir/$name"
+                            if (isDir) {
+                                folderIdCache[itemPath] = id
+                            }
+
+                            list.add(
+                                RemoteFileMetadata(
+                                    remotePath = itemPath,
+                                    isDirectory = isDir,
+                                    sizeBytes = size,
+                                    lastModifiedEpochMs = modEpoch,
+                                    contentHash = md5
+                                )
+                            )
+                        }
+                    }
+                    pageToken = json.optString("nextPageToken", "").ifBlank { null }
                 }
-                list
-            }
+            } while (pageToken != null)
+
+            list
         }
     }
 
@@ -243,7 +256,7 @@ class GoogleDriveProvider(
         localFile: File,
         remotePath: String,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<String?> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanPath = remotePath.trim('/').replace('\\', '/')
             val fileName = File(cleanPath).name
@@ -278,18 +291,18 @@ class GoogleDriveProvider(
             }
 
             val mtimeIso = ISO_DATE_FORMAT.get()?.format(java.util.Date(localFile.lastModified()))
-            if (existingFileId != null) {
-                // Update content & preserve modification time via multipart update
+            val multipartRelatedType = "multipart/related".toMediaTypeOrNull()!!
+            val response = if (existingFileId != null) {
                 val metadataJson = JSONObject().apply {
                     if (mtimeIso != null) put("modifiedTime", mtimeIso)
                 }.toString()
 
-                val uploadUrl = "$DRIVE_UPLOAD_BASE/files/$existingFileId?uploadType=multipart"
-                val response = executeWithAuth { token ->
+                val uploadUrl = "$DRIVE_UPLOAD_BASE/files/$existingFileId?uploadType=multipart&fields=id,md5Checksum"
+                executeWithAuth { token ->
                     val multipartBody = MultipartBody.Builder()
-                        .setType(MultipartBody.FORM)
-                        .addFormDataPart("metadata", null, metadataJson.toRequestBody("application/json; charset=UTF-8".toMediaTypeOrNull()))
-                        .addFormDataPart("file", fileName, createProgressBody())
+                        .setType(multipartRelatedType)
+                        .addPart(metadataJson.toRequestBody("application/json; charset=UTF-8".toMediaTypeOrNull()))
+                        .addPart(createProgressBody())
                         .build()
                     Request.Builder()
                         .url(uploadUrl)
@@ -297,25 +310,19 @@ class GoogleDriveProvider(
                         .patch(multipartBody)
                         .build()
                 }
-                response.use { resp ->
-                    if (!resp.isSuccessful) {
-                        error("Google Drive update failed: HTTP ${resp.code} ${resp.message}")
-                    }
-                }
             } else {
-                // Multipart Create with modifiedTime
                 val metadataJson = JSONObject().apply {
                     put("name", fileName)
                     put("parents", org.json.JSONArray().put(parentFolderId))
                     if (mtimeIso != null) put("modifiedTime", mtimeIso)
                 }.toString()
 
-                val uploadUrl = "$DRIVE_UPLOAD_BASE/files?uploadType=multipart"
-                val response = executeWithAuth { token ->
+                val uploadUrl = "$DRIVE_UPLOAD_BASE/files?uploadType=multipart&fields=id,md5Checksum"
+                executeWithAuth { token ->
                     val multipartBody = MultipartBody.Builder()
-                        .setType(MultipartBody.FORM)
-                        .addFormDataPart("metadata", null, metadataJson.toRequestBody("application/json; charset=UTF-8".toMediaTypeOrNull()))
-                        .addFormDataPart("file", fileName, createProgressBody())
+                        .setType(multipartRelatedType)
+                        .addPart(metadataJson.toRequestBody("application/json; charset=UTF-8".toMediaTypeOrNull()))
+                        .addPart(createProgressBody())
                         .build()
                     Request.Builder()
                         .url(uploadUrl)
@@ -323,10 +330,20 @@ class GoogleDriveProvider(
                         .post(multipartBody)
                         .build()
                 }
-                response.use { resp ->
-                    if (!resp.isSuccessful && resp.code != 200 && resp.code != 201) {
-                        error("Google Drive upload failed: HTTP ${resp.code} ${resp.message}")
+            }
+            response.use { resp ->
+                if (!resp.isSuccessful && resp.code != 200 && resp.code != 201) {
+                    error("Google Drive upload failed: HTTP ${resp.code} ${resp.message}")
+                }
+                val body = resp.body?.string() ?: ""
+                if (body.isNotBlank()) {
+                    try {
+                        JSONObject(body).optString("md5Checksum", "").ifBlank { null }
+                    } catch (_: Exception) {
+                        null
                     }
+                } else {
+                    null
                 }
             }
         }
@@ -367,23 +384,22 @@ class GoogleDriveProvider(
                 val totalBytes = body.contentLength()
                 val tempFile = File(destinationFile.parentFile, "${destinationFile.name}.download.tmp")
 
-                body.byteStream().use { input ->
-                    tempFile.outputStream().use { output ->
-                        val buffer = ByteArray(16384)
-                        var bytesRead: Int
-                        var downloaded = 0L
-                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                            output.write(buffer, 0, bytesRead)
-                            downloaded += bytesRead
-                            onProgress(downloaded, if (totalBytes > 0) totalBytes else downloaded)
+                try {
+                    body.byteStream().use { input ->
+                        tempFile.outputStream().use { output ->
+                            val buffer = ByteArray(16384)
+                            var bytesRead: Int
+                            var downloaded = 0L
+                            while (input.read(buffer).also { bytesRead = it } != -1) {
+                                output.write(buffer, 0, bytesRead)
+                                downloaded += bytesRead
+                                onProgress(downloaded, if (totalBytes > 0) totalBytes else downloaded)
+                            }
                         }
                     }
-                }
-
-                if (destinationFile.exists()) destinationFile.delete()
-                tempFile.renameTo(destinationFile)
-                if (fileInfo.lastModifiedMs > 0L) {
-                    destinationFile.setLastModified(fileInfo.lastModifiedMs)
+                    CloudPathUtils.replaceDownloadedFileSafely(tempFile, destinationFile, fileInfo.lastModifiedMs)
+                } finally {
+                    if (tempFile.exists()) tempFile.delete()
                 }
                 Unit
             }

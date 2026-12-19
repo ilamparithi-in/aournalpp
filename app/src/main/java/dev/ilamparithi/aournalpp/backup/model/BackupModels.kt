@@ -62,6 +62,23 @@ enum class BackupScope(val id: String, val displayName: String) {
         fun fromId(id: String): BackupScope? {
             return entries.firstOrNull { it.id.equals(id, ignoreCase = true) }
         }
+
+        /**
+         * Returns true for paths stored under the `config` scope (`.config/` files and
+         * per-folder `.aoppfolder` metadata files, which still live in their own folders).
+         */
+        fun isConfigScopePath(relativePath: String): Boolean {
+            val normalized = relativePath.trim().replace('\\', '/')
+            return normalized.startsWith(".config/") ||
+                normalized == ".config" ||
+                normalized == ".aoppfolder" ||
+                normalized.endsWith("/.aoppfolder")
+        }
+
+        fun resolveForPath(relativePath: String, defaultScope: String = NOTES.id): String {
+            if (defaultScope.startsWith("custom_")) return defaultScope
+            return if (isConfigScopePath(relativePath)) CONFIG.id else NOTES.id
+        }
     }
 }
 
@@ -288,6 +305,7 @@ data class ServiceConfig(
     val remoteBasePath: String = "",
     val isFtpsImplicit: Boolean = false,
     val isFtpsExplicit: Boolean = true,
+    val allowParallelConnections: Boolean = false,
     val isCompleteBackupEnabled: Boolean = true,
     val isEnabled: Boolean = true,
     val hostKeyFingerprint: String = "",

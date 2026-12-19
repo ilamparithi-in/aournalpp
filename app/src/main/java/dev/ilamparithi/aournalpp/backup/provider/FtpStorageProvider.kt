@@ -5,6 +5,8 @@ import dev.ilamparithi.aournalpp.backup.model.RemoteFileMetadata
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
 import dev.ilamparithi.aournalpp.backup.model.StorageProviderType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
@@ -28,6 +30,7 @@ class FtpStorageProvider(
     override val providerType: StorageProviderType = StorageProviderType.FTP
 
     private var ftpClient: FTPClient? = null
+    private val transferMutex = Mutex()
 
     @Synchronized
     private fun getOrConnectFtp(): FTPClient {
@@ -42,9 +45,9 @@ class FtpStorageProvider(
         val port = if (config.port > 0) config.port else 21
 
         val client: FTPClient = if (config.isFtpsImplicit) {
-            FTPSClient(true)
+            FTPSClient(true).apply { setEndpointCheckingEnabled(true) }
         } else if (config.isFtpsExplicit) {
-            FTPSClient(false)
+            FTPSClient(false).apply { setEndpointCheckingEnabled(true) }
         } else {
             Log.w(TAG, "Security Warning: Cleartext FTP is configured for host '$host'. Credentials and notes will be sent across the network without encryption.")
             FTPClient()
@@ -96,56 +99,66 @@ class FtpStorageProvider(
     }
 
     override suspend fun testConnection(): Result<Boolean> = withContext(Dispatchers.IO) {
-        runCatching {
-            val client = getOrConnectFtp()
-            client.sendNoOp()
+        transferMutex.withLock {
+            runCatching {
+                val client = getOrConnectFtp()
+                client.sendNoOp()
+            }
         }
     }
 
     override suspend fun listFiles(remoteDirectory: String): Result<List<RemoteFileMetadata>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val client = getOrConnectFtp()
-            val targetPath = resolveRemotePath(remoteDirectory)
-            val files = client.listFiles(targetPath) ?: emptyArray()
+        transferMutex.withLock {
+            runCatching {
+                val client = getOrConnectFtp()
+                val targetPath = resolveRemotePath(remoteDirectory)
+                val files = client.listFiles(targetPath) ?: emptyArray()
 
-            val list = mutableListOf<RemoteFileMetadata>()
-            val cleanRelDir = remoteDirectory.trim('/').replace('\\', '/')
+                val list = mutableListOf<RemoteFileMetadata>()
+                val cleanRelDir = remoteDirectory.trim('/').replace('\\', '/')
 
-            for (file in files) {
-                val name = file.name
-                if (name == "." || name == "..") continue
+                for (file in files) {
+                    val name = file.name
+                    if (name == "." || name == "..") continue
 
-                val isDir = file.isDirectory
-                val size = file.size
-                val mtimeEpoch = file.timestamp?.timeInMillis ?: 0L
-                val itemRelPath = if (cleanRelDir.isEmpty()) name else "$cleanRelDir/$name"
+                    val isDir = file.isDirectory
+                    val size = file.size
+                    val mtimeEpoch = file.timestamp?.timeInMillis ?: 0L
+                    val itemRelPath = if (cleanRelDir.isEmpty()) name else "$cleanRelDir/$name"
 
-                list.add(
-                    RemoteFileMetadata(
-                        remotePath = itemRelPath,
-                        isDirectory = isDir,
-                        sizeBytes = size,
-                        lastModifiedEpochMs = mtimeEpoch,
-                        contentHash = null
+                    list.add(
+                        RemoteFileMetadata(
+                            remotePath = itemRelPath,
+                            isDirectory = isDir,
+                            sizeBytes = size,
+                            lastModifiedEpochMs = mtimeEpoch,
+                            contentHash = null
+                        )
                     )
-                )
+                }
+                list
             }
-            list
+        }
+    }
+
+    private fun ensureDirectoryInternal(client: FTPClient, remoteDirectory: String) {
+        val targetPath = resolveRemotePath(remoteDirectory)
+        if (targetPath.isEmpty()) return
+
+        val parts = targetPath.split('/')
+        var currentPath = ""
+        for (part in parts) {
+            if (part.isEmpty()) continue
+            currentPath = if (currentPath.isEmpty()) part else "$currentPath/$part"
+            client.makeDirectory(currentPath)
         }
     }
 
     override suspend fun createDirectory(remoteDirectory: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val client = getOrConnectFtp()
-            val targetPath = resolveRemotePath(remoteDirectory)
-            if (targetPath.isEmpty()) return@runCatching
-
-            val parts = targetPath.split('/')
-            var currentPath = ""
-            for (part in parts) {
-                if (part.isEmpty()) continue
-                currentPath = if (currentPath.isEmpty()) part else "$currentPath/$part"
-                client.makeDirectory(currentPath)
+        transferMutex.withLock {
+            runCatching {
+                val client = getOrConnectFtp()
+                ensureDirectoryInternal(client, remoteDirectory)
             }
         }
     }
@@ -154,25 +167,28 @@ class FtpStorageProvider(
         localFile: File,
         remotePath: String,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val client = getOrConnectFtp()
-            val targetPath = resolveRemotePath(remotePath)
-            val parentDir = File(targetPath).parent?.replace('\\', '/')
-            if (!parentDir.isNullOrEmpty()) {
-                createDirectory(parentDir).getOrThrow()
-            }
-
-            val totalBytes = localFile.length()
-            val countingInput = CountingInputStream(localFile.inputStream()) { transferred ->
-                onProgress(transferred, totalBytes)
-            }
-
-            countingInput.use { input ->
-                val success = client.storeFile(targetPath, input)
-                if (!success) {
-                    error("FTP upload failed for $targetPath: ${client.replyString}")
+    ): Result<String?> = withContext(Dispatchers.IO) {
+        transferMutex.withLock {
+            runCatching {
+                val client = getOrConnectFtp()
+                val targetPath = resolveRemotePath(remotePath)
+                val parentDir = File(targetPath).parent?.replace('\\', '/')
+                if (!parentDir.isNullOrEmpty()) {
+                    ensureDirectoryInternal(client, parentDir)
                 }
+
+                val totalBytes = localFile.length()
+                val countingInput = CountingInputStream(localFile.inputStream()) { transferred ->
+                    onProgress(transferred, totalBytes)
+                }
+
+                countingInput.use { input ->
+                    val success = client.storeFile(targetPath, input)
+                    if (!success) {
+                        error("FTP upload failed for $targetPath: ${client.replyString}")
+                    }
+                }
+                null
             }
         }
     }
@@ -182,45 +198,49 @@ class FtpStorageProvider(
         destinationFile: File,
         onProgress: (bytesDownloaded: Long, totalBytes: Long) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val client = getOrConnectFtp()
-            val targetPath = resolveRemotePath(remotePath)
-            val ftpFile = client.mlistFile(targetPath)
-            val totalBytes = ftpFile?.size ?: -1L
+        transferMutex.withLock {
+            runCatching {
+                val client = getOrConnectFtp()
+                val targetPath = resolveRemotePath(remotePath)
+                val ftpFile = client.mlistFile(targetPath)
+                val totalBytes = ftpFile?.size ?: -1L
 
-            destinationFile.parentFile?.mkdirs()
-            val tempFile = File(destinationFile.parentFile, "${destinationFile.name}.download.tmp")
+                destinationFile.parentFile?.mkdirs()
+                val tempFile = File(destinationFile.parentFile, "${destinationFile.name}.download.tmp")
 
-            val countingOutput = CountingOutputStream(tempFile.outputStream()) { downloaded ->
-                onProgress(downloaded, if (totalBytes > 0) totalBytes else downloaded)
-            }
+                try {
+                    val countingOutput = CountingOutputStream(tempFile.outputStream()) { downloaded ->
+                        onProgress(downloaded, if (totalBytes > 0) totalBytes else downloaded)
+                    }
 
-            countingOutput.use { out ->
-                val success = client.retrieveFile(targetPath, out)
-                if (!success) {
-                    error("FTP download failed for $targetPath: ${client.replyString}")
+                    countingOutput.use { out ->
+                        val success = client.retrieveFile(targetPath, out)
+                        if (!success) {
+                            error("FTP download failed for $targetPath: ${client.replyString}")
+                        }
+                    }
+
+                    val mtime = ftpFile?.timestamp?.timeInMillis ?: 0L
+                    CloudPathUtils.replaceDownloadedFileSafely(tempFile, destinationFile, mtime)
+                } finally {
+                    if (tempFile.exists()) tempFile.delete()
                 }
+                Unit
             }
-
-            if (destinationFile.exists()) destinationFile.delete()
-            tempFile.renameTo(destinationFile)
-            val mtime = ftpFile?.timestamp?.timeInMillis
-            if (mtime != null && mtime > 0L) {
-                destinationFile.setLastModified(mtime)
-            }
-            Unit
         }
     }
 
     override suspend fun deleteFile(remotePath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val client = getOrConnectFtp()
-            val targetPath = resolveRemotePath(remotePath)
-            val deleted = client.deleteFile(targetPath)
-            if (!deleted) {
-                client.removeDirectory(targetPath)
+        transferMutex.withLock {
+            runCatching {
+                val client = getOrConnectFtp()
+                val targetPath = resolveRemotePath(remotePath)
+                val deleted = client.deleteFile(targetPath)
+                if (!deleted) {
+                    client.removeDirectory(targetPath)
+                }
+                Unit
             }
-            Unit
         }
     }
 

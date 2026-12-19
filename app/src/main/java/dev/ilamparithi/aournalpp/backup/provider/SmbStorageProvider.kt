@@ -119,7 +119,7 @@ class SmbStorageProvider(
 
                 val isDir = (fileInfo.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
                 val size = fileInfo.endOfFile
-                val mtimeEpoch = fileInfo.changeTime.toEpochMillis()
+                val mtimeEpoch = fileInfo.lastWriteTime.toEpochMillis()
                 val itemRelPath = if (cleanRelDir.isEmpty()) name else "$cleanRelDir/$name"
 
                 list.add(
@@ -158,7 +158,7 @@ class SmbStorageProvider(
         localFile: File,
         remotePath: String,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<String?> = withContext(Dispatchers.IO) {
         runCatching {
             val diskShare = getOrConnectShare()
             val smbPath = normalizePath(remotePath)
@@ -189,6 +189,7 @@ class SmbStorageProvider(
                     }
                 }
             }
+            null
         }
     }
 
@@ -203,37 +204,36 @@ class SmbStorageProvider(
             destinationFile.parentFile?.mkdirs()
             val tempFile = File(destinationFile.parentFile, "${destinationFile.name}.download.tmp")
 
-            var remoteLastModified = 0L
-            diskShare.openFile(
-                smbPath,
-                EnumSet.of(AccessMask.GENERIC_READ),
-                EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
-                EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ),
-                SMB2CreateDisposition.FILE_OPEN,
-                null
-            ).use { smbFile ->
-                val totalBytes = smbFile.fileInformation.standardInformation.endOfFile
-                try {
-                    remoteLastModified = smbFile.fileInformation.basicInformation.lastWriteTime.toEpochMillis()
-                } catch (_: Exception) {}
-                smbFile.inputStream.use { input ->
-                    tempFile.outputStream().use { out ->
-                        val buffer = ByteArray(16384)
-                        var bytesRead: Int
-                        var downloaded = 0L
-                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                            out.write(buffer, 0, bytesRead)
-                            downloaded += bytesRead
-                            onProgress(downloaded, totalBytes)
+            try {
+                var remoteLastModified = 0L
+                diskShare.openFile(
+                    smbPath,
+                    EnumSet.of(AccessMask.GENERIC_READ),
+                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                    EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ),
+                    SMB2CreateDisposition.FILE_OPEN,
+                    null
+                ).use { smbFile ->
+                    val totalBytes = smbFile.fileInformation.standardInformation.endOfFile
+                    try {
+                        remoteLastModified = smbFile.fileInformation.basicInformation.lastWriteTime.toEpochMillis()
+                    } catch (_: Exception) {}
+                    smbFile.inputStream.use { input ->
+                        tempFile.outputStream().use { out ->
+                            val buffer = ByteArray(16384)
+                            var bytesRead: Int
+                            var downloaded = 0L
+                            while (input.read(buffer).also { bytesRead = it } != -1) {
+                                out.write(buffer, 0, bytesRead)
+                                downloaded += bytesRead
+                                onProgress(downloaded, totalBytes)
+                            }
                         }
                     }
                 }
-            }
-
-            if (destinationFile.exists()) destinationFile.delete()
-            tempFile.renameTo(destinationFile)
-            if (remoteLastModified > 0L) {
-                destinationFile.setLastModified(remoteLastModified)
+                CloudPathUtils.replaceDownloadedFileSafely(tempFile, destinationFile, remoteLastModified)
+            } finally {
+                if (tempFile.exists()) tempFile.delete()
             }
             Unit
         }

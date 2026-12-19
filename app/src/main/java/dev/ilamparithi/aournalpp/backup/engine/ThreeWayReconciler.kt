@@ -1,6 +1,7 @@
 package dev.ilamparithi.aournalpp.backup.engine
 
 import dev.ilamparithi.aournalpp.backup.db.SyncMetadataEntity
+import dev.ilamparithi.aournalpp.backup.model.BackupScope
 import dev.ilamparithi.aournalpp.backup.model.FileConflictGroup
 import dev.ilamparithi.aournalpp.backup.model.FileVersionItem
 import dev.ilamparithi.aournalpp.backup.model.FileVersionSource
@@ -102,7 +103,7 @@ class ThreeWayReconciler(
             }
             val item = ReconciliationPlanItem(
                 relativePath = relPath,
-                scope = scope,
+                scope = BackupScope.resolveForPath(relPath, scope),
                 classification = classification,
                 localState = local,
                 baseState = base,
@@ -395,7 +396,7 @@ class ThreeWayReconciler(
             localFilePath = localFilePathResolved,
             remoteFilePath = remote?.remotePath ?: resolvedRemotePath.takeIf { it.isNotBlank() },
             classification = classification,
-            scope = scope,
+            scope = BackupScope.resolveForPath(relativePath, scope),
             description = when (classification) {
                 ReconciliationClassification.DELETE_MOD_CONFLICT -> "Deleted locally, but modified on ${serviceConfig.name}"
                 ReconciliationClassification.MOD_DELETE_CONFLICT -> "Modified locally, but deleted on ${serviceConfig.name}"

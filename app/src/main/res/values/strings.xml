@@ -247,6 +247,8 @@
     <string name="notification_action_review">Review</string>
     <string name="action_clear_failed">Clear Failed</string>
     <string name="action_clear_all">Clear All</string>
+    <string name="cloud_parallel_connections_title">Allow Parallel Connections</string>
+    <string name="cloud_parallel_connections_desc">Opens one connection per sync worker for faster FTP/SFTP transfers. Disable if your server limits concurrent logins.</string>
 
     <string name="notification_worker_title">Worker %1$d: %2$s</string>
     <string name="notification_transfer_uploading">Uploading</string>
