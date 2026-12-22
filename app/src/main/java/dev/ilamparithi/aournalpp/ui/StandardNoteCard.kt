@@ -87,7 +87,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import dev.ilamparithi.aournalpp.utils.AccessibilityUtils
 import dev.ilamparithi.aournalpp.utils.minTouchTarget
-import dev.ilamparithi.aournalpp.ui.common.AppTooltipBox
 
 /**
  * Standardized Note Card Composable.
@@ -275,24 +274,22 @@ fun StandardNoteCard(
             if (hasActions && !isSelectionMode && !isTrashMode) {
                 Box {
                     val moreOptionsLabel = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_details)
-                    AppTooltipBox(tooltipText = moreOptionsLabel) {
-                        IconButton(
-                            onClick = onOpenMenu,
-                            modifier = Modifier.size(28.dp).minTouchTarget()
+                    IconButton(
+                        onClick = onOpenMenu,
+                        modifier = Modifier.size(28.dp).minTouchTarget()
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.45f),
+                            modifier = Modifier.size(28.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.45f),
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = moreOptionsLabel,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = moreOptionsLabel,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                     }

@@ -1,5 +1,6 @@
 package dev.ilamparithi.aournalpp.model
 
+import androidx.compose.runtime.Immutable
 import dev.ilamparithi.aournalpp.utils.FormatUtils
 import java.io.File
 import kotlin.math.abs
@@ -7,6 +8,7 @@ import kotlin.math.abs
 /**
  * Encapsulates metadata and comparative metrics for an autosave file associated with a note.
  */
+@Immutable
 data class AutosaveInfo(
     val autosaveFile: File,
     val mainFile: File,
@@ -18,17 +20,21 @@ data class AutosaveInfo(
     val isAutosaveNewer: Boolean
         get() = autosaveLastModifiedMs > mainLastModifiedMs
 
-    val mainModifiedFormatted: String
-        get() = formatDate(mainLastModifiedMs)
+    val mainModifiedFormatted: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        formatDate(mainLastModifiedMs)
+    }
 
-    val autosaveModifiedFormatted: String
-        get() = formatDate(autosaveLastModifiedMs)
+    val autosaveModifiedFormatted: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        formatDate(autosaveLastModifiedMs)
+    }
 
-    val mainSizeFormatted: String
-        get() = formatSize(mainSizeBytes)
+    val mainSizeFormatted: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        formatSize(mainSizeBytes)
+    }
 
-    val autosaveSizeFormatted: String
-        get() = formatSize(autosaveSizeBytes)
+    val autosaveSizeFormatted: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        formatSize(autosaveSizeBytes)
+    }
 
     val timeDiffFormatted: String
         get() {

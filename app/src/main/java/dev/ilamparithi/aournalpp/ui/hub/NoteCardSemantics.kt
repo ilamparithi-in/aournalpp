@@ -1,6 +1,7 @@
 package dev.ilamparithi.aournalpp.ui.hub
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -28,27 +29,23 @@ fun rememberNoteThumbnail(
     preferEmbeddedOnly: Boolean = false
 ): State<ImageBitmap?> {
     val context = LocalContext.current
-    return produceState<ImageBitmap?>(
-        initialValue = if (preferEmbeddedOnly) {
-            thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
-                ?: thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
-        } else {
-            thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
-                ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
-        },
-        key1 = note.path,
-        key2 = note.lastModifiedMs,
-        key3 = preferEmbeddedOnly
-    ) {
-        val cached = if (preferEmbeddedOnly) {
+    val initialCached = remember(note.path, note.lastModifiedMs, preferEmbeddedOnly, thumbnailManager) {
+        if (preferEmbeddedOnly) {
             thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
                 ?: thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
         } else {
             thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
                 ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
         }
-        if (cached != null) {
-            value = cached
+    }
+    return produceState<ImageBitmap?>(
+        initialValue = initialCached,
+        key1 = note.path,
+        key2 = note.lastModifiedMs,
+        key3 = preferEmbeddedOnly
+    ) {
+        if (initialCached != null) {
+            value = initialCached
             return@produceState
         }
         if (note.fileType == NoteFileType.XOPP || note.fileType == NoteFileType.XOJ) {
@@ -72,6 +69,103 @@ fun rememberNoteThumbnail(
     }
 }
 
+@Immutable
+data class NoteActionLabels(
+    val open: String,
+    val openAs: String,
+    val pin: String,
+    val unpin: String,
+    val shareExport: String,
+    val exportPdf: String,
+    val share: String,
+    val rename: String,
+    val duplicate: String,
+    val copyMove: String,
+    val moveToTrash: String,
+    val deletePermanent: String,
+    val restore: String,
+    val details: String,
+    val restoreShort: String
+)
+
+@Composable
+fun rememberNoteActionLabels(): NoteActionLabels {
+    val open = stringResource(R.string.action_open_note)
+    val openAs = stringResource(R.string.action_open_as)
+    val pin = stringResource(R.string.action_pin_note)
+    val unpin = stringResource(R.string.action_unpin_note)
+    val shareExport = stringResource(R.string.action_share_export)
+    val exportPdf = stringResource(R.string.action_export_pdf)
+    val share = stringResource(R.string.action_share_note)
+    val rename = stringResource(R.string.action_rename)
+    val duplicate = stringResource(R.string.action_duplicate)
+    val copyMove = stringResource(R.string.action_copy_move)
+    val moveToTrash = stringResource(R.string.action_move_to_trash)
+    val deletePermanent = stringResource(R.string.action_delete_permanent)
+    val restore = stringResource(R.string.action_restore_note)
+    val details = stringResource(R.string.action_details)
+    val restoreShort = stringResource(R.string.action_restore)
+    return remember(
+        open, openAs, pin, unpin, shareExport, exportPdf, share,
+        rename, duplicate, copyMove, moveToTrash, deletePermanent, restore, details, restoreShort
+    ) {
+        NoteActionLabels(
+            open = open,
+            openAs = openAs,
+            pin = pin,
+            unpin = unpin,
+            shareExport = shareExport,
+            exportPdf = exportPdf,
+            share = share,
+            rename = rename,
+            duplicate = duplicate,
+            copyMove = copyMove,
+            moveToTrash = moveToTrash,
+            deletePermanent = deletePermanent,
+            restore = restore,
+            details = details,
+            restoreShort = restoreShort
+        )
+    }
+}
+
+@Immutable
+data class FolderActionLabels(
+    val open: String,
+    val pin: String,
+    val unpin: String,
+    val rename: String,
+    val copyMove: String,
+    val customize: String,
+    val delete: String,
+    val details: String
+)
+
+@Composable
+fun rememberFolderActionLabels(): FolderActionLabels {
+    val open = stringResource(R.string.action_open_folder)
+    val pin = stringResource(R.string.action_pin_folder)
+    val unpin = stringResource(R.string.action_unpin_folder)
+    val rename = stringResource(R.string.action_rename_folder)
+    val copyMove = stringResource(R.string.action_copy_move)
+    val customize = stringResource(R.string.action_customize_folder)
+    val delete = stringResource(R.string.action_move_to_trash)
+    val details = stringResource(R.string.action_details)
+    return remember(open, pin, unpin, rename, copyMove, customize, delete, details) {
+        FolderActionLabels(
+            open = open,
+            pin = pin,
+            unpin = unpin,
+            rename = rename,
+            copyMove = copyMove,
+            customize = customize,
+            delete = delete,
+            details = details
+        )
+    }
+}
+
+@Immutable
 data class NoteCardSemanticsState(
     val contentDescription: String,
     val customActions: List<CustomAccessibilityAction>
@@ -83,13 +177,15 @@ fun rememberNoteCardSemantics(
     isSelected: Boolean,
     isSelectionMode: Boolean,
     isTrashMode: Boolean,
-    callbacks: NoteCardCallbacks
+    callbacks: NoteCardCallbacks,
+    labels: NoteActionLabels = rememberNoteActionLabels()
 ): NoteCardSemanticsState {
     val customActionsList = rememberNoteAccessibilityActions(
         note = note,
         isTrashMode = isTrashMode,
         isSelectionMode = isSelectionMode,
-        callbacks = callbacks
+        callbacks = callbacks,
+        labels = labels
     )
     val a11yDescription = remember(note, isSelected, isSelectionMode) {
         AccessibilityUtils.buildNoteCardA11yDescription(
@@ -109,6 +205,7 @@ fun rememberNoteCardSemantics(
 /**
  * Standard callback action set for Note card interactions.
  */
+@Immutable
 data class NoteCardCallbacks(
     val onClick: () -> Unit,
     val onLongClick: (() -> Unit)? = null,
@@ -133,64 +230,50 @@ fun rememberNoteAccessibilityActions(
     note: NoteDocument,
     isTrashMode: Boolean,
     isSelectionMode: Boolean,
-    callbacks: NoteCardCallbacks
+    callbacks: NoteCardCallbacks,
+    labels: NoteActionLabels = rememberNoteActionLabels()
 ): List<CustomAccessibilityAction> {
-    val openActionLabel = stringResource(R.string.action_open_note)
-    val openAsActionLabel = stringResource(R.string.action_open_as)
-    val pinActionLabel = if (note.isPinned) stringResource(R.string.action_unpin_note) else stringResource(R.string.action_pin_note)
-    val shareExportActionLabel = stringResource(R.string.action_share_export)
-    val exportPdfActionLabel = stringResource(R.string.action_export_pdf)
-    val shareActionLabel = stringResource(R.string.action_share_note)
-    val renameActionLabel = stringResource(R.string.action_rename)
-    val duplicateActionLabel = stringResource(R.string.action_duplicate)
-    val copyMoveActionLabel = stringResource(R.string.action_copy_move)
-    val deleteActionLabel = if (isTrashMode) {
-        stringResource(R.string.action_delete_permanent)
-    } else {
-        stringResource(R.string.action_move_to_trash)
-    }
-    val restoreActionLabel = stringResource(R.string.action_restore_note)
+    val pinActionLabel = if (note.isPinned) labels.unpin else labels.pin
+    val deleteActionLabel = if (isTrashMode) labels.deletePermanent else labels.moveToTrash
 
     return remember(
-        note, isTrashMode, isSelectionMode,
-        callbacks.onClick, callbacks.onOpenAs, callbacks.onTogglePin, callbacks.onShareExport,
-        callbacks.onExportPdf, callbacks.onSharePdf, callbacks.onShareXopp,
-        callbacks.onRename, callbacks.onDuplicate, callbacks.onCopyMove, callbacks.onDelete, callbacks.onRestore
+        note.isPinned, isTrashMode, isSelectionMode, labels,
+        callbacks
     ) {
         buildList {
-            add(CustomAccessibilityAction(openActionLabel) { callbacks.onClick(); true })
+            add(CustomAccessibilityAction(labels.open) { callbacks.onClick(); true })
             if (!isSelectionMode) {
                 callbacks.onOpenAs?.let { openAs ->
-                    add(CustomAccessibilityAction(openAsActionLabel) { openAs(); true })
+                    add(CustomAccessibilityAction(labels.openAs) { openAs(); true })
                 }
                 callbacks.onTogglePin?.let { pin ->
                     add(CustomAccessibilityAction(pinActionLabel) { pin(); true })
                 }
                 if (callbacks.onShareExport != null) {
-                    add(CustomAccessibilityAction(shareExportActionLabel) { callbacks.onShareExport.invoke(); true })
+                    add(CustomAccessibilityAction(labels.shareExport) { callbacks.onShareExport.invoke(); true })
                 } else {
                     callbacks.onExportPdf?.let { exportPdf ->
-                        add(CustomAccessibilityAction(exportPdfActionLabel) { exportPdf(); true })
+                        add(CustomAccessibilityAction(labels.exportPdf) { exportPdf(); true })
                     }
                     callbacks.onShareXopp?.let { shareXopp ->
-                        add(CustomAccessibilityAction(shareActionLabel) { shareXopp(); true })
+                        add(CustomAccessibilityAction(labels.share) { shareXopp(); true })
                     }
                 }
                 callbacks.onRename?.let { rename ->
-                    add(CustomAccessibilityAction(renameActionLabel) { rename(); true })
+                    add(CustomAccessibilityAction(labels.rename) { rename(); true })
                 }
                 callbacks.onDuplicate?.let { duplicate ->
-                    add(CustomAccessibilityAction(duplicateActionLabel) { duplicate(); true })
+                    add(CustomAccessibilityAction(labels.duplicate) { duplicate(); true })
                 }
                 callbacks.onCopyMove?.let { copyMove ->
-                    add(CustomAccessibilityAction(copyMoveActionLabel) { copyMove(); true })
+                    add(CustomAccessibilityAction(labels.copyMove) { copyMove(); true })
                 }
                 callbacks.onDelete?.let { delete ->
                     add(CustomAccessibilityAction(deleteActionLabel) { delete(); true })
                 }
             }
             if (isTrashMode && callbacks.onRestore != null) {
-                add(CustomAccessibilityAction(restoreActionLabel) { callbacks.onRestore.invoke(); true })
+                add(CustomAccessibilityAction(labels.restore) { callbacks.onRestore.invoke(); true })
             }
         }
     }

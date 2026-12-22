@@ -1,9 +1,8 @@
 package dev.ilamparithi.aournalpp.model
 
+import androidx.compose.runtime.Immutable
 import dev.ilamparithi.aournalpp.utils.FormatUtils
 import java.io.File
-import java.util.Date
-import kotlin.math.abs
 
 enum class NoteFileType(val extension: String, val displayName: String, val a11yLabel: String) {
     XOPP("xopp", "XOPP", "Xournal++ note"),
@@ -14,6 +13,7 @@ enum class NoteFileType(val extension: String, val displayName: String, val a11y
 /**
  * Domain model representing a note document in the Document Hub.
  */
+@Immutable
 data class NoteDocument(
     val file: File,
     val title: String = file.nameWithoutExtension,
@@ -31,7 +31,8 @@ data class NoteDocument(
     val tags: List<String> = emptyList(),
     val lastOpenedMs: Long? = null,
     private val explicitLastModifiedFormatted: String? = null,
-    private val explicitSizeFormatted: String? = null
+    private val explicitSizeFormatted: String? = null,
+    private val explicitFuzzyLastModified: String? = null
 ) {
     constructor(
         file: File,
@@ -50,7 +51,8 @@ data class NoteDocument(
         folderIconEmoji: String? = null,
         folderIconType: String? = null,
         tags: List<String> = emptyList(),
-        lastOpenedMs: Long? = null
+        lastOpenedMs: Long? = null,
+        fuzzyLastModified: String? = null
     ) : this(
         file = file,
         title = title,
@@ -68,30 +70,30 @@ data class NoteDocument(
         tags = tags,
         lastOpenedMs = lastOpenedMs,
         explicitLastModifiedFormatted = lastModifiedFormatted,
-        explicitSizeFormatted = sizeFormatted
+        explicitSizeFormatted = sizeFormatted,
+        explicitFuzzyLastModified = fuzzyLastModified
     )
 
-    val lastModifiedFormatted: String
-        get() = explicitLastModifiedFormatted ?: if (lastModifiedMs > 0L) FormatUtils.formatDateTimeMedium(lastModifiedMs) else ""
+    val fileType: NoteFileType = resolveFileType(file)
 
-    val sizeFormatted: String
-        get() = explicitSizeFormatted ?: if (sizeBytes > 0L) FormatUtils.formatFileSize(sizeBytes) else ""
+    val lastModifiedFormatted: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        explicitLastModifiedFormatted ?: if (lastModifiedMs > 0L) FormatUtils.formatDateTimeMedium(lastModifiedMs) else ""
+    }
 
-    val fileType: NoteFileType
-        get() = when (file.extension.lowercase()) {
-            "xoj" -> NoteFileType.XOJ
-            "pdf" -> NoteFileType.PDF
-            else -> NoteFileType.XOPP
-        }
+    val sizeFormatted: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        explicitSizeFormatted ?: if (sizeBytes > 0L) FormatUtils.formatFileSize(sizeBytes) else ""
+    }
 
-    val fuzzyLastModified: String
-        get() = if (lastModifiedMs > 0L) formatFuzzyTime(lastModifiedMs, lastModifiedFormatted) else ""
+    val fuzzyLastModified: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        explicitFuzzyLastModified ?: if (lastModifiedMs > 0L) formatFuzzyTime(lastModifiedMs, lastModifiedFormatted) else ""
+    }
 
-    val fuzzyLastOpened: String?
-        get() = lastOpenedMs?.let { formatFuzzyTime(it, null) }
+    val fuzzyLastOpened: String? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        lastOpenedMs?.let { formatFuzzyTime(it, null) }
+    }
 
-    val fullFormattedDateTime: String
-        get() = if (lastModifiedMs > 0L) {
+    val fullFormattedDateTime: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (lastModifiedMs > 0L) {
             try {
                 FormatUtils.formatDateTimeMedium(lastModifiedMs)
             } catch (_: Exception) {
@@ -100,33 +102,45 @@ data class NoteDocument(
         } else {
             ""
         }
+    }
 
-    val fullFormattedOpenedDateTime: String?
-        get() = lastOpenedMs?.let { opened ->
+    val fullFormattedOpenedDateTime: String? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        lastOpenedMs?.let { opened ->
             try {
                 FormatUtils.formatDateTimeMedium(opened)
             } catch (_: Exception) {
                 null
             }
         }
-}
+    }
 
-private fun formatFuzzyTime(timestampMs: Long, fallback: String?): String {
-    return try {
-        val now = System.currentTimeMillis()
-        val diff = now - timestampMs
-        if (diff in 0L..59_999L) {
-            "Just now"
-        } else {
-            android.text.format.DateUtils.getRelativeTimeSpanString(
-                timestampMs,
-                now,
-                android.text.format.DateUtils.MINUTE_IN_MILLIS,
-                android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE
-            ).toString()
+    companion object {
+        fun resolveFileType(file: File): NoteFileType {
+            val name = file.name
+            return when {
+                name.endsWith(".xoj", ignoreCase = true) -> NoteFileType.XOJ
+                name.endsWith(".pdf", ignoreCase = true) -> NoteFileType.PDF
+                else -> NoteFileType.XOPP
+            }
         }
-    } catch (_: Exception) {
-        fallback ?: ""
+
+        fun formatFuzzyTime(timestampMs: Long, fallback: String?, nowMs: Long = System.currentTimeMillis()): String {
+            return try {
+                val diff = nowMs - timestampMs
+                if (diff in 0L..59_999L) {
+                    "Just now"
+                } else {
+                    android.text.format.DateUtils.getRelativeTimeSpanString(
+                        timestampMs,
+                        nowMs,
+                        android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                        android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE
+                    ).toString()
+                }
+            } catch (_: Exception) {
+                fallback ?: ""
+            }
+        }
     }
 }
 

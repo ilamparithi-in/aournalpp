@@ -34,6 +34,7 @@ import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenu
 import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenuItem
 import dev.ilamparithi.aournalpp.ui.common.AppMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,8 +61,8 @@ import androidx.compose.ui.unit.sp
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.model.FolderItem
 import dev.ilamparithi.aournalpp.ui.InteractiveMarqueeText
-import dev.ilamparithi.aournalpp.ui.common.AppIconButton
 import dev.ilamparithi.aournalpp.utils.AccessibilityUtils
+import dev.ilamparithi.aournalpp.utils.minTouchTarget
 
 @Composable
 fun FolderCard(
@@ -80,7 +81,8 @@ fun FolderCard(
     onCustomize: (FolderItem) -> Unit = {},
     onShare: (FolderItem) -> Unit = {},
     onDelete: (FolderItem) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    actionLabels: FolderActionLabels = rememberFolderActionLabels()
 ) {
     var showFolderMenu by remember { mutableStateOf(false) }
     val accentColor = folder.colorHex?.let {
@@ -97,16 +99,12 @@ fun FolderCard(
         )
     }
 
-    val openFolderActionLabel = stringResource(R.string.action_open_folder)
-    val pinFolderActionLabel = if (folder.isPinned) {
-        stringResource(R.string.action_unpin_folder)
-    } else {
-        stringResource(R.string.action_pin_folder)
-    }
-    val renameFolderActionLabel = stringResource(R.string.action_rename_folder)
-    val copyMoveFolderActionLabel = stringResource(R.string.action_copy_move)
-    val customizeFolderActionLabel = stringResource(R.string.action_customize_folder)
-    val deleteFolderActionLabel = stringResource(R.string.action_move_to_trash)
+    val openFolderActionLabel = actionLabels.open
+    val pinFolderActionLabel = if (folder.isPinned) actionLabels.unpin else actionLabels.pin
+    val renameFolderActionLabel = actionLabels.rename
+    val copyMoveFolderActionLabel = actionLabels.copyMove
+    val customizeFolderActionLabel = actionLabels.customize
+    val deleteFolderActionLabel = actionLabels.delete
 
     val handleFolderClick = remember(folder, onFolderClick) { { onFolderClick(folder) } }
     val handleFolderLongClick = remember(folder, onFolderLongClick) { { onFolderLongClick(folder) } }
@@ -260,15 +258,13 @@ fun FolderCard(
                         modifier = Modifier.size(if (isGridView) 24.dp else 40.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val folderActionsLabel = stringResource(R.string.action_details)
-                        AppIconButton(
+                        IconButton(
                             onClick = { showFolderMenu = true },
-                            tooltip = folderActionsLabel,
-                            modifier = Modifier.size(if (isGridView) 24.dp else 32.dp)
+                            modifier = Modifier.size(if (isGridView) 24.dp else 32.dp).minTouchTarget()
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
-                                contentDescription = folderActionsLabel,
+                                contentDescription = actionLabels.details,
                                 modifier = Modifier.size(if (isGridView) 18.dp else 20.dp)
                             )
                         }

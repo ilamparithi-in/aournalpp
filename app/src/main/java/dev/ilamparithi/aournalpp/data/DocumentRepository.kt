@@ -535,36 +535,47 @@ class DocumentRepository internal constructor(
         val isRoot = cache.isRoot(targetDir)
         val targetFolderMeta = if (!isRoot) cache.folderMeta(targetDir) else FolderMetaData()
 
+        val nowMs = System.currentTimeMillis()
         for (file in mainFiles) {
-            if (!seenMainPaths.add(file.absolutePath)) continue
+            val filePath = file.absolutePath
+            if (!seenMainPaths.add(filePath)) continue
 
+            val fileLastModMs = file.lastModified()
+            val fileSizeBytes = file.length()
             val autosaveCandidate = findMatchingAutosave(fileMapByName, file)
             val autosaveInfo = autosaveCandidate?.let { autoFile ->
                 matchedAutosavePaths.add(autoFile.absolutePath)
                 AutosaveInfo(
                     autosaveFile = autoFile,
                     mainFile = file,
-                    mainLastModifiedMs = file.lastModified(),
+                    mainLastModifiedMs = fileLastModMs,
                     autosaveLastModifiedMs = autoFile.lastModified(),
-                    mainSizeBytes = file.length(),
+                    mainSizeBytes = fileSizeBytes,
                     autosaveSizeBytes = autoFile.length()
                 )
             }
+
+            val lastModFormatted = if (fileLastModMs > 0L) FormatUtils.formatDateTimeMedium(fileLastModMs) else ""
+            val sizeFormatted = if (fileSizeBytes > 0L) FormatUtils.formatFileSize(fileSizeBytes) else ""
+            val fuzzyFormatted = if (fileLastModMs > 0L) NoteDocument.formatFuzzyTime(fileLastModMs, lastModFormatted, nowMs) else ""
 
             resultNotes.add(
                 NoteDocument(
                     file = file,
                     title = file.nameWithoutExtension,
-                    path = file.absolutePath,
-                    lastModifiedMs = file.lastModified(),
-                    sizeBytes = file.length(),
+                    path = filePath,
+                    lastModifiedMs = fileLastModMs,
+                    sizeBytes = fileSizeBytes,
+                    lastModifiedFormatted = lastModFormatted,
+                    sizeFormatted = sizeFormatted,
                     autosaveInfo = autosaveInfo,
                     isHidden = false,
-                    isPinned = cache.pinnedPaths.contains(file.absolutePath),
+                    isPinned = cache.pinnedPaths.contains(filePath),
                     folder = if (isRoot) "Notes Home" else targetDir.name,
                     folderColorHex = targetFolderMeta.colorHex,
                     folderIconEmoji = targetFolderMeta.iconEmoji,
-                    folderIconType = targetFolderMeta.iconType
+                    folderIconType = targetFolderMeta.iconType,
+                    fuzzyLastModified = fuzzyFormatted
                 )
             )
         }
@@ -575,19 +586,28 @@ class DocumentRepository internal constructor(
                 val path = file.absolutePath
                 if (matchedAutosavePaths.contains(path) || seenMainPaths.contains(path)) continue
 
+                val fileLastModMs = file.lastModified()
+                val fileSizeBytes = file.length()
+                val lastModFormatted = if (fileLastModMs > 0L) FormatUtils.formatDateTimeMedium(fileLastModMs) else ""
+                val sizeFormatted = if (fileSizeBytes > 0L) FormatUtils.formatFileSize(fileSizeBytes) else ""
+                val fuzzyFormatted = if (fileLastModMs > 0L) NoteDocument.formatFuzzyTime(fileLastModMs, lastModFormatted, nowMs) else ""
+
                 resultNotes.add(
                     NoteDocument(
                         file = file,
                         title = file.name,
                         path = path,
-                        lastModifiedMs = file.lastModified(),
-                        sizeBytes = file.length(),
+                        lastModifiedMs = fileLastModMs,
+                        sizeBytes = fileSizeBytes,
+                        lastModifiedFormatted = lastModFormatted,
+                        sizeFormatted = sizeFormatted,
                         autosaveInfo = null,
                         isHidden = true,
                         folder = targetDir.name,
                         folderColorHex = targetFolderMeta.colorHex,
                         folderIconEmoji = targetFolderMeta.iconEmoji,
-                        folderIconType = targetFolderMeta.iconType
+                        folderIconType = targetFolderMeta.iconType,
+                        fuzzyLastModified = fuzzyFormatted
                     )
                 )
             }
@@ -747,20 +767,30 @@ class DocumentRepository internal constructor(
 
             val meta = parentFile?.let { cache.folderMeta(it) } ?: FolderMetaData()
 
+            val filePath = file.absolutePath
+            val fileLastModMs = file.lastModified()
+            val fileSizeBytes = file.length()
+            val lastModFormatted = if (fileLastModMs > 0L) FormatUtils.formatDateTimeMedium(fileLastModMs) else ""
+            val sizeFormatted = if (fileSizeBytes > 0L) FormatUtils.formatFileSize(fileSizeBytes) else ""
+            val fuzzyFormatted = if (fileLastModMs > 0L) NoteDocument.formatFuzzyTime(fileLastModMs, lastModFormatted) else ""
+
             resultNotes.add(
                 NoteDocument(
                     file = file,
                     title = file.nameWithoutExtension,
-                    path = file.absolutePath,
-                    lastModifiedMs = file.lastModified(),
-                    sizeBytes = file.length(),
+                    path = filePath,
+                    lastModifiedMs = fileLastModMs,
+                    sizeBytes = fileSizeBytes,
+                    lastModifiedFormatted = lastModFormatted,
+                    sizeFormatted = sizeFormatted,
                     autosaveInfo = null,
                     isHidden = file.name.startsWith("."),
-                    isPinned = cache.pinnedPaths.contains(file.absolutePath),
+                    isPinned = cache.pinnedPaths.contains(filePath),
                     folder = relFolder,
                     folderColorHex = meta.colorHex,
                     folderIconEmoji = meta.iconEmoji,
-                    folderIconType = meta.iconType
+                    folderIconType = meta.iconType,
+                    fuzzyLastModified = fuzzyFormatted
                 )
             )
         }
@@ -1803,20 +1833,29 @@ class DocumentRepository internal constructor(
                     val isHiddenOrBackup = f.name.startsWith(".") || f.name.endsWith("~") || f.name.contains(".autosave.", ignoreCase = true)
                     if ((!isHiddenOrBackup || showHidden) && isOpenableFile(f)) {
                         val meta = if (cache.isRoot(dir)) FolderMetaData() else cache.folderMeta(dir)
+                        val filePath = f.absolutePath
+                        val fileLastModMs = f.lastModified()
+                        val fileSizeBytes = f.length()
+                        val lastModFormatted = if (fileLastModMs > 0L) FormatUtils.formatDateTimeMedium(fileLastModMs) else ""
+                        val sizeFormatted = if (fileSizeBytes > 0L) FormatUtils.formatFileSize(fileSizeBytes) else ""
+                        val fuzzyFormatted = if (fileLastModMs > 0L) NoteDocument.formatFuzzyTime(fileLastModMs, lastModFormatted) else ""
                         allNotes.add(
                             NoteDocument(
                                 file = f,
                                 title = f.nameWithoutExtension,
-                                path = f.absolutePath,
-                                lastModifiedMs = f.lastModified(),
-                                sizeBytes = f.length(),
+                                path = filePath,
+                                lastModifiedMs = fileLastModMs,
+                                sizeBytes = fileSizeBytes,
+                                lastModifiedFormatted = lastModFormatted,
+                                sizeFormatted = sizeFormatted,
                                 autosaveInfo = null,
                                 isHidden = isHiddenOrBackup,
-                                isPinned = cache.pinnedPaths.contains(f.absolutePath),
+                                isPinned = cache.pinnedPaths.contains(filePath),
                                 folder = if (cache.isRoot(dir)) "Notes Home" else dir.name,
                                 folderColorHex = meta.colorHex,
                                 folderIconEmoji = meta.iconEmoji,
-                                folderIconType = meta.iconType
+                                folderIconType = meta.iconType,
+                                fuzzyLastModified = fuzzyFormatted
                             )
                         )
                     }
@@ -1829,39 +1868,47 @@ class DocumentRepository internal constructor(
 
     private fun buildNoteDocument(file: File, cache: ScanCache): NoteDocument? {
         if (!file.exists() || !file.isFile || !isOpenableFile(file)) return null
-        val sizeKb = (file.length() + 1023) / 1024
+        val filePath = file.absolutePath
+        val fileLastModMs = file.lastModified()
+        val fileSizeBytes = file.length()
         val parentDir = file.parentFile ?: getRootNotesDirectory()
         val autosaveCandidate = findMatchingAutosave(parentDir, file)
         val autosaveInfo = autosaveCandidate?.let { autoFile ->
             AutosaveInfo(
                 autosaveFile = autoFile,
                 mainFile = file,
-                mainLastModifiedMs = file.lastModified(),
+                mainLastModifiedMs = fileLastModMs,
                 autosaveLastModifiedMs = autoFile.lastModified(),
-                mainSizeBytes = file.length(),
+                mainSizeBytes = fileSizeBytes,
                 autosaveSizeBytes = autoFile.length()
             )
         }
 
         val isRoot = cache.isRoot(parentDir)
         val parentMeta = if (!isRoot) cache.folderMeta(parentDir) else FolderMetaData()
-        val lastOpened = cache.openedTimestamps[file.absolutePath]
+        val lastOpened = cache.openedTimestamps[filePath]
             ?: cache.openedTimestamps[canonicalOf(file)]
+        val lastModFormatted = if (fileLastModMs > 0L) FormatUtils.formatDateTimeMedium(fileLastModMs) else ""
+        val sizeFormatted = if (fileSizeBytes > 0L) FormatUtils.formatFileSize(fileSizeBytes) else ""
+        val fuzzyFormatted = if (fileLastModMs > 0L) NoteDocument.formatFuzzyTime(fileLastModMs, lastModFormatted) else ""
 
         return NoteDocument(
             file = file,
             title = file.nameWithoutExtension,
-            path = file.absolutePath,
-            lastModifiedMs = file.lastModified(),
-            sizeBytes = file.length(),
+            path = filePath,
+            lastModifiedMs = fileLastModMs,
+            sizeBytes = fileSizeBytes,
+            lastModifiedFormatted = lastModFormatted,
+            sizeFormatted = sizeFormatted,
             autosaveInfo = autosaveInfo,
             isHidden = file.name.startsWith("."),
-            isPinned = cache.pinnedPaths.contains(file.absolutePath),
+            isPinned = cache.pinnedPaths.contains(filePath),
             folder = if (isRoot) "Notes Home" else parentDir.name,
             folderColorHex = parentMeta.colorHex,
             folderIconEmoji = parentMeta.iconEmoji,
             folderIconType = parentMeta.iconType,
-            lastOpenedMs = lastOpened
+            lastOpenedMs = lastOpened,
+            fuzzyLastModified = fuzzyFormatted
         )
     }
 

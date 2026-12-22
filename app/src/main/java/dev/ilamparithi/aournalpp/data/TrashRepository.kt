@@ -359,16 +359,25 @@ class TrashRepository(
         val trashDir = getTrashDirectory()
         val allFiles = trashDir.listFiles() ?: return@withContext emptyList()
         val manifest = readManifest(File(trashDir, TRASH_MANIFEST_FILE))
+        val nowMs = System.currentTimeMillis()
         allFiles.filter { it.isFile && isOpenableFile(it) }
             .map { file ->
                 val (originalPath, _) = extractManifestEntry(manifest, file.name)
+                val lastModMs = file.lastModified()
+                val sizeBytes = file.length()
+                val lastModFormatted = if (lastModMs > 0L) dev.ilamparithi.aournalpp.utils.FormatUtils.formatDateTimeMedium(lastModMs) else ""
+                val sizeFormatted = if (sizeBytes > 0L) dev.ilamparithi.aournalpp.utils.FormatUtils.formatFileSize(sizeBytes) else ""
+                val fuzzyFormatted = if (lastModMs > 0L) NoteDocument.formatFuzzyTime(lastModMs, lastModFormatted, nowMs) else ""
                 NoteDocument(
                     file = file,
                     title = resolveDisplayName(file.name, originalPath),
                     path = file.absolutePath,
-                    lastModifiedMs = file.lastModified(),
-                    sizeBytes = file.length(),
-                    folder = "Trash"
+                    lastModifiedMs = lastModMs,
+                    sizeBytes = sizeBytes,
+                    lastModifiedFormatted = lastModFormatted,
+                    sizeFormatted = sizeFormatted,
+                    folder = "Trash",
+                    fuzzyLastModified = fuzzyFormatted
                 )
             }.sortedByDescending { it.lastModifiedMs }
     }

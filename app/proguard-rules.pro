@@ -95,3 +95,13 @@
 -dontwarn org.slf4j.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
+
+# Optional JVM-only Expression Language API referenced by net.engio.mbassy
+# (transitive dependency of smbj); unavailable and unused on Android.
+-dontwarn javax.el.BeanELResolver
+-dontwarn javax.el.ELContext
+-dontwarn javax.el.ELResolver
+-dontwarn javax.el.ExpressionFactory
+-dontwarn javax.el.FunctionMapper
+-dontwarn javax.el.ValueExpression
+-dontwarn javax.el.VariableMapper

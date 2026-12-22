@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,8 +60,8 @@ import dev.ilamparithi.aournalpp.model.NoteFileType
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.ui.FileTypePill
 import dev.ilamparithi.aournalpp.ui.InteractiveMarqueeText
-import dev.ilamparithi.aournalpp.ui.common.AppIconButton
 import dev.ilamparithi.aournalpp.utils.AccessibilityUtils
+import dev.ilamparithi.aournalpp.utils.minTouchTarget
 
 @Composable
 fun ExpressiveNoteCard(
@@ -83,7 +84,8 @@ fun ExpressiveNoteCard(
     onCopyMove: ((NoteDocument) -> Unit)? = null,
     onDelete: (NoteDocument) -> Unit = {},
     onRestore: ((NoteDocument) -> Unit)? = null,
-    thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current
+    thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current,
+    actionLabels: NoteActionLabels = rememberNoteActionLabels()
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val onOpenMenu = remember { { showMenu = true } }
@@ -138,7 +140,8 @@ fun ExpressiveNoteCard(
         isSelected = isSelected,
         isSelectionMode = isSelectionMode,
         isTrashMode = isTrashMode,
-        callbacks = callbacks
+        callbacks = callbacks,
+        labels = actionLabels
     )
 
     val borderModifier = if (isSelected) {
@@ -273,13 +276,11 @@ fun ExpressiveNoteCard(
 
                         if (!isSelectionMode && !isTrashMode) {
                             Box {
-                                val moreOptionsLabel = stringResource(R.string.action_details)
-                                AppIconButton(
+                                IconButton(
                                     onClick = onOpenMenu,
-                                    tooltip = moreOptionsLabel,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(24.dp).minTouchTarget()
                                 ) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = moreOptionsLabel, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.MoreVert, contentDescription = actionLabels.details, modifier = Modifier.size(18.dp))
                                 }
                                 NoteActionDropdown(
                                     expanded = showMenu,
@@ -298,13 +299,11 @@ fun ExpressiveNoteCard(
                                 )
                             }
                         } else if (isTrashMode && onRestore != null) {
-                            val restoreLabel = stringResource(R.string.action_restore)
-                            AppIconButton(
+                            IconButton(
                                 onClick = handleRestore ?: {},
-                                tooltip = restoreLabel,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(28.dp).minTouchTarget()
                             ) {
-                                Icon(Icons.Default.Restore, contentDescription = restoreLabel, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Default.Restore, contentDescription = actionLabels.restoreShort, tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -432,13 +431,11 @@ fun ExpressiveNoteCard(
                         modifier = Modifier.size(48.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val restoreLabel = stringResource(R.string.action_restore)
-                        AppIconButton(
+                        IconButton(
                             onClick = handleRestore ?: {},
-                            tooltip = restoreLabel,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(28.dp).minTouchTarget()
                         ) {
-                            Icon(Icons.Default.Restore, contentDescription = restoreLabel, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Restore, contentDescription = actionLabels.restoreShort, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 } else if (!isTrashMode) {
@@ -446,12 +443,11 @@ fun ExpressiveNoteCard(
                         modifier = Modifier.size(48.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val moreOptionsLabel = stringResource(R.string.action_details)
-                        AppIconButton(
+                        IconButton(
                             onClick = onOpenMenu,
-                            tooltip = moreOptionsLabel
+                            modifier = Modifier.minTouchTarget()
                         ) {
-                            Icon(Icons.Default.MoreVert, contentDescription = moreOptionsLabel)
+                            Icon(Icons.Default.MoreVert, contentDescription = actionLabels.details)
                         }
                         NoteActionDropdown(
                             expanded = showMenu,

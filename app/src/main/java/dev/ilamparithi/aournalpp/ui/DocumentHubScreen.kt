@@ -107,6 +107,8 @@ import dev.ilamparithi.aournalpp.ui.hub.DocumentHubViewModel
 import dev.ilamparithi.aournalpp.ui.hub.DynamicRecentsCarousel
 import dev.ilamparithi.aournalpp.ui.hub.ExpressiveNoteCard
 import dev.ilamparithi.aournalpp.ui.hub.FolderCard
+import dev.ilamparithi.aournalpp.ui.hub.rememberFolderActionLabels
+import dev.ilamparithi.aournalpp.ui.hub.rememberNoteActionLabels
 import dev.ilamparithi.aournalpp.ui.hub.dialog.AutoloadOverrideDialog
 import dev.ilamparithi.aournalpp.ui.hub.dialog.BatchDeletePermanentDialog
 import dev.ilamparithi.aournalpp.ui.hub.dialog.DeleteNoteDialog
@@ -455,9 +457,19 @@ fun DocumentHubScreen(
         viewModel.loadContent()
     }
 
-    val isRootDirectory = currentDirectory.canonicalPath == repository.getRootNotesDirectory().canonicalPath
+    val rootDirectory = remember(repository) { repository.getRootNotesDirectory() }
+    val rootCanonicalPath = remember(rootDirectory) { rootDirectory.canonicalPath }
+    val currentDirCanonicalPath = remember(currentDirectory) { currentDirectory.canonicalPath }
+    val isRootDirectory = remember(currentDirCanonicalPath, rootCanonicalPath) {
+        currentDirCanonicalPath == rootCanonicalPath
+    }
     val currentFolderItem = remember(currentDirectory, isRootDirectory) {
         if (!isRootDirectory) repository.getFolderItem(currentDirectory) else null
+    }
+    val noteActionLabels = rememberNoteActionLabels()
+    val folderActionLabels = rememberFolderActionLabels()
+    val onToggleFileTypeStable: (dev.ilamparithi.aournalpp.model.NoteFileType) -> Unit = remember(viewModel) {
+        { viewModel.toggleFileType(it) }
     }
 
     BackHandler(enabled = isSelectionMode || isViewingTrash || !isRootDirectory) {
@@ -492,9 +504,9 @@ fun DocumentHubScreen(
                 isGridView = isGridView,
                 showHiddenFiles = showHiddenFiles,
                 enabledFileTypes = enabledFileTypes,
-                onToggleFileType = { viewModel.toggleFileType(it) },
+                onToggleFileType = onToggleFileTypeStable,
                 currentDirectory = currentDirectory,
-                rootDirectory = repository.getRootNotesDirectory(),
+                rootDirectory = rootDirectory,
                 onNavigateToFolder = { viewModel.setCurrentDirectory(it) },
                 onSearchQueryChange = { viewModel.setSearchQuery(it) },
                 onCloseSelection = { viewModel.setSelectionMode(false) },
@@ -630,7 +642,7 @@ fun DocumentHubScreen(
                 Column(modifier = Modifier.fillMaxSize()) {
                     val reduceAnimations = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
                     AnimatedContent(
-                        targetState = currentDirectory.canonicalPath to isViewingTrash,
+                        targetState = currentDirCanonicalPath to isViewingTrash,
                         transitionSpec = {
                             dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.folderNavigationTransitionSpec<Pair<String, Boolean>>(
                                 initialPath = initialState.first,
@@ -641,20 +653,20 @@ fun DocumentHubScreen(
                         label = "folderNavigationTransition",
                         modifier = Modifier.weight(1f)
                     ) { (targetPath, targetIsTrash) ->
-                        val displayFolders = remember(targetPath, targetIsTrash, folders) {
+                        val displayFolders = remember(targetPath, targetIsTrash, folders, currentDirCanonicalPath) {
                             if (targetIsTrash) emptyList()
-                            else if (targetPath == currentDirectory.canonicalPath) folders
+                            else if (targetPath == currentDirCanonicalPath) folders
                             else repository.getCachedDirectory(File(targetPath), searchQuery, showHiddenFiles)?.first ?: emptyList()
                         }
-                        val displayNotes = remember(targetPath, targetIsTrash, notes, trashedNotes) {
+                        val displayNotes = remember(targetPath, targetIsTrash, notes, trashedNotes, currentDirCanonicalPath) {
                             if (targetIsTrash) trashedNotes
-                            else if (targetPath == currentDirectory.canonicalPath) notes
+                            else if (targetPath == currentDirCanonicalPath) notes
                             else repository.getCachedDirectory(File(targetPath), searchQuery, showHiddenFiles)?.second ?: emptyList()
                         }
 
                         val pageGridState = rememberSaveable(targetPath, saver = LazyGridState.Saver) { LazyGridState() }
                         val recentsCarouselState = rememberCarouselState { recentNotes.size }
-                        val isPageRoot = targetPath == repository.getRootNotesDirectory().canonicalPath
+                        val isPageRoot = targetPath == rootCanonicalPath
 
                         LaunchedEffect(autoScrollSpeed) {
                             if (autoScrollSpeed != 0f) {
@@ -963,7 +975,8 @@ fun DocumentHubScreen(
                                         onMapToCloud = handleMapToCloudFolder,
                                         onCustomize = handleCustomizeFolder,
                                         onShare = handleShareFolder,
-                                        onDelete = handleDeleteFolder
+                                        onDelete = handleDeleteFolder,
+                                        actionLabels = folderActionLabels
                                     )
                                 }
                             }
@@ -1006,7 +1019,8 @@ fun DocumentHubScreen(
                                         onDuplicate = handleDuplicateNote,
                                         onCopyMove = handleCopyMoveNote,
                                         onDelete = handleDeleteNote,
-                                        onRestore = handleRestoreNote
+                                        onRestore = handleRestoreNote,
+                                        actionLabels = noteActionLabels
                                     )
                                 }
                             } else if (displayFolders.isEmpty()) {

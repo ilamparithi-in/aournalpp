@@ -239,10 +239,6 @@ dependencies {
     implementation(libs.androidx.preference.ktx)
     implementation(project(":runtime-manager"))
 
-    compileOnly(fileTree("build/intermediates/compile_r_class_jar") {
-        include("**/R.jar")
-    })
-
     implementation(libs.androidx.core.ktx)
     implementation(libs.appcompat)
     implementation(libs.material)
@@ -403,9 +399,11 @@ androidComponents.onVariants { variant ->
         "merge${capitalizedFlavor}${buildTypeName}JniLibFolders",
         "merge${capitalizedFlavor}${buildTypeName}NativeLibs",
         "generate${capitalizedFlavor}${buildTypeName}LintReportModel",
+        "generate${capitalizedFlavor}${buildTypeName}LintVitalReportModel",
         "generate${capitalizedFlavor}${buildTypeName}UnitTestLintModel",
         "generate${capitalizedFlavor}${buildTypeName}AndroidTestLintModel",
-        "lintAnalyze${capitalizedFlavor}${buildTypeName}"
+        "lintAnalyze${capitalizedFlavor}${buildTypeName}",
+        "lintVitalAnalyze${capitalizedFlavor}${buildTypeName}"
     )
     tasks.configureEach {
         if (name in prefixes) {
