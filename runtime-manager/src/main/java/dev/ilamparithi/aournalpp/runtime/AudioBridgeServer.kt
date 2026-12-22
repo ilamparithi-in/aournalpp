@@ -56,6 +56,44 @@ class AudioBridgeServer(
             }
             return AudioBridgePolicy.resolveSafeAudioSocketFile(ipcDir)
         }
+
+        /**
+         * Resolves the app-private metadata file read by `xopp-shim.c` (`sf_open` hook)
+         * to embed the active note's path relative to the Notes root as Vorbis comments.
+         */
+        fun resolveActiveNoteTagFile(context: Context): File {
+            val ipcDir = File(context.cacheDir, AudioBridgePolicy.SOCKET_DIR_NAME)
+            if (!ipcDir.exists()) {
+                ipcDir.mkdirs()
+            }
+            try {
+                Os.chmod(ipcDir.absolutePath, 448) // 0700
+            } catch (_: Exception) {
+            }
+            return File(ipcDir, AudioBridgePolicy.ACTIVE_NOTE_TAG_FILE_NAME)
+        }
+
+        /**
+         * Atomically updates the active relative note path file read by `libxopp_shim.so`.
+         * Writes an empty file when no saved note is active (e.g. untitled canvas).
+         */
+        fun writeActiveNoteTag(context: Context, relativeNotePath: String?) {
+            try {
+                val target = resolveActiveNoteTagFile(context)
+                val tmp = File(target.parentFile, "${target.name}.tmp")
+                tmp.writeText(relativeNotePath.orEmpty(), Charsets.UTF_8)
+                try {
+                    Os.chmod(tmp.absolutePath, 384) // 0600
+                } catch (_: Exception) {
+                }
+                if (!tmp.renameTo(target)) {
+                    target.writeText(relativeNotePath.orEmpty(), Charsets.UTF_8)
+                    tmp.delete()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to update active note tag file", e)
+            }
+        }
     }
 
     private val _isRecording = MutableStateFlow(false)

@@ -14,7 +14,108 @@ object AudioBridgePolicy {
     const val DEFAULT_DEVICE_INDEX = "-1"
     const val SOCKET_DIR_NAME = "a_ipc"
     const val SOCKET_FILE_NAME = "a.sock"
+    const val ACTIVE_NOTE_TAG_FILE_NAME = "active_note_rel.txt"
     const val MAX_UNIX_SOCKET_PATH_BYTES = 107
+
+    private val GENERIC_UNTITLED_NAMES = setOf(
+        "new note",
+        "unsaved document",
+        "untitled",
+        "untitled note",
+        "preferences",
+        "xournal++"
+    )
+
+    /**
+     * Computes a normalized forward-slash path of [noteFile] relative to [notesDir]
+     * if [noteFile] resides strictly inside [notesDir], or `null` otherwise.
+     */
+    fun computeNotesRelativePath(notesDir: File, noteFile: File): String? {
+        val baseCanonical = try { notesDir.canonicalFile } catch (_: Exception) { return null }
+        val fileCanonical = try { noteFile.canonicalFile } catch (_: Exception) { return null }
+        val basePath = baseCanonical.path
+        val filePath = fileCanonical.path
+        val prefix = if (basePath.endsWith(File.separator)) basePath else "$basePath${File.separator}"
+        if (!filePath.startsWith(prefix)) return null
+        val rel = filePath.removePrefix(prefix).replace(File.separatorChar, '/')
+        return rel.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Strips dirty markers (`*`) and surrounding whitespace from a Xournal++ window title.
+     */
+    fun normalizeWindowTitle(rawTitle: String?): String? {
+        val cleaned = rawTitle?.trim()?.removePrefix("*")?.removeSuffix("*")?.trim()
+        if (cleaned.isNullOrBlank()) return null
+        if (cleaned.lowercase() in GENERIC_UNTITLED_NAMES) return null
+        return cleaned
+    }
+
+    /**
+     * Resolves the active `.xopp` / `.xoj` path relative to [notesDir] for embedding as
+     * Vorbis comments when Xournal++ creates a new `.ogg` recording via `sf_open` (ADR 0023).
+     *
+     * Resolution order:
+     * 1. Exact match in [knownNotePaths] against [documentTitle].
+     * 2. Unique matching file inside [notesDir] (skipping hidden/autosave/temp entries).
+     * 3. `null` for untitled/unsaved windows or files outside [notesDir].
+     */
+    fun resolveActiveNoteTag(
+        notesDir: File,
+        knownNotePaths: Collection<String>,
+        documentTitle: String?
+    ): String? {
+        val normalizedTitle = normalizeWindowTitle(documentTitle) ?: return null
+        val candidates = candidateFileNames(normalizedTitle)
+
+        // 1. Check known opened note paths first (zero disk scan)
+        for (path in knownNotePaths) {
+            if (path.isBlank()) continue
+            val file = File(path)
+            if (file.name.lowercase() in candidates) {
+                computeNotesRelativePath(notesDir, file)?.let { return it }
+            }
+        }
+
+        // 2. Fallback: look for a unique match in notesDir (bounded for large libraries)
+        if (!notesDir.isDirectory) return null
+        val matches = mutableListOf<String>()
+        var visited = 0
+        val maxVisited = 4000
+        fun walk(dir: File, depth: Int) {
+            if (depth > 8 || visited >= maxVisited || matches.size > 1) return
+            val children = dir.listFiles() ?: return
+            for (child in children) {
+                if (visited >= maxVisited || matches.size > 1) return
+                val name = child.name
+                if (child.isDirectory) {
+                    if (name == ".config" || name.startsWith(".")) continue
+                    walk(child, depth + 1)
+                } else {
+                    visited++
+                    if (name.endsWith(".autosave.xopp", ignoreCase = true) ||
+                        name.endsWith(".xopp~", ignoreCase = true)
+                    ) {
+                        continue
+                    }
+                    if (name.lowercase() in candidates) {
+                        computeNotesRelativePath(notesDir, child)?.let { matches.add(it) }
+                    }
+                }
+            }
+        }
+        walk(notesDir, 0)
+        return if (matches.size == 1) matches[0] else null
+    }
+
+    private fun candidateFileNames(title: String): Set<String> {
+        val lower = title.lowercase()
+        return if (lower.endsWith(".xopp") || lower.endsWith(".xoj")) {
+            setOf(lower)
+        } else {
+            setOf(lower, "$lower.xopp", "$lower.xoj")
+        }
+    }
 
     /**
      * Clamps configured audio capture channels to mono (1) or stereo (2).

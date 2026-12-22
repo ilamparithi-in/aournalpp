@@ -154,6 +154,17 @@ class CanvasSessionManager @JvmOverloads constructor(
                 // 4b. Start Android AAudio bridge server so libportaudio.so.2 can connect immediately
                 startAudioBridgeServer()
 
+                // 4c. Seed active note tag file before Xournal++ launches so initial recordings are tagged
+                val notesDir = env.getNotesDirectory()
+                val knownNotePaths = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+                if (!targetFilePath.isNullOrBlank()) {
+                    knownNotePaths.add(targetFilePath)
+                }
+                val initialRelTag = targetFilePath?.let {
+                    AudioBridgePolicy.computeNotesRelativePath(notesDir, File(it))
+                }
+                AudioBridgeServer.writeActiveNoteTag(context, initialRelTag)
+
                 // 5. Launch Xournal++ (passes targetFilePath if opening an existing file; launches blank if null)
                 val initialDocTitle = if (targetFilePath != null) {
                     File(targetFilePath).name
@@ -198,10 +209,20 @@ class CanvasSessionManager @JvmOverloads constructor(
                     )
                 )
 
-                // Keep ActiveSessionTracker in sync with title changes
+                // Keep ActiveSessionTracker and audio tag file in sync with title changes
                 scope.launch {
                     supervisor.documentTitle.collect { title ->
                         ActiveSessionTracker.updateTitle(context, env, title)
+                        val relTag = withContext(ioDispatcher) {
+                            AudioBridgePolicy.resolveActiveNoteTag(
+                                notesDir = notesDir,
+                                knownNotePaths = knownNotePaths.toList(),
+                                documentTitle = title
+                            )?.also { resolved ->
+                                knownNotePaths.add(File(notesDir, resolved).absolutePath)
+                            }
+                        }
+                        AudioBridgeServer.writeActiveNoteTag(context, relTag)
                     }
                 }
 
@@ -919,6 +940,7 @@ class CanvasSessionManager @JvmOverloads constructor(
         } catch (e: Exception) {
             // Ignore
         }
+        AudioBridgeServer.writeActiveNoteTag(context, null)
         supervisor.terminateAll()
         File(env.tmpDir, ".X0-lock").delete()
         File(env.tmpDir, ".X11-unix/X0").delete()

@@ -835,3 +835,87 @@ int connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {
     return sys_connect(sockfd, addr, addrlen);
 }
 
+/* ========================================================================= */
+/* 7. Audio Recording Vorbis Comment Tagging (ADR 0023)                      */
+/* ========================================================================= */
+
+#define AOURNAL_SFM_WRITE       0x20
+#define AOURNAL_SF_STR_TITLE    0x01
+#define AOURNAL_SF_STR_SOFTWARE 0x03
+#define AOURNAL_SF_STR_COMMENT  0x05
+
+typedef void *(*real_sf_open_t)(const char *, int, void *);
+typedef int (*real_sf_set_string_t)(void *, int, const char *);
+static real_sf_open_t sys_sf_open = NULL;
+static real_sf_set_string_t sys_sf_set_string = NULL;
+
+static int has_ogg_extension(const char *path) {
+    if (!path) return 0;
+    size_t len = strlen(path);
+    if (len < 4) return 0;
+    const char *ext = path + len - 4;
+    return (ext[0] == '.' &&
+            (ext[1] == 'o' || ext[1] == 'O') &&
+            (ext[2] == 'g' || ext[2] == 'G') &&
+            (ext[3] == 'g' || ext[3] == 'G'));
+}
+
+static size_t read_active_note_rel_path(char *out_buf, size_t out_cap) {
+    if (!out_buf || out_cap < 2) return 0;
+    out_buf[0] = '\0';
+
+    const char *tag_file = getenv("AOURNALPP_ACTIVE_NOTE_FILE");
+    if (!tag_file || !*tag_file) return 0;
+
+    int fd = open(tag_file, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+
+    ssize_t n = read(fd, out_buf, out_cap - 1);
+    close(fd);
+    if (n <= 0) {
+        out_buf[0] = '\0';
+        return 0;
+    }
+    out_buf[n] = '\0';
+
+    /* Trim trailing newlines/carriage returns/spaces */
+    size_t len = (size_t)n;
+    while (len > 0 && (out_buf[len - 1] == '\n' || out_buf[len - 1] == '\r' ||
+                       out_buf[len - 1] == ' '  || out_buf[len - 1] == '\t')) {
+        out_buf[--len] = '\0';
+    }
+    return len;
+}
+
+__attribute__((visibility("default")))
+void *sf_open(const char *path, int mode, void *sfinfo) {
+    if (!sys_sf_open) {
+        sys_sf_open = (real_sf_open_t)dlsym(RTLD_NEXT, "sf_open");
+    }
+    if (!sys_sf_open) {
+        return NULL;
+    }
+
+    void *sf = sys_sf_open(path, mode, sfinfo);
+    if (!sf) {
+        return NULL;
+    }
+
+    if (mode == AOURNAL_SFM_WRITE && has_ogg_extension(path)) {
+        if (!sys_sf_set_string) {
+            sys_sf_set_string = (real_sf_set_string_t)dlsym(RTLD_NEXT, "sf_set_string");
+        }
+        if (sys_sf_set_string) {
+            sys_sf_set_string(sf, AOURNAL_SF_STR_SOFTWARE, "Aournal++");
+
+            char rel_path[1024];
+            if (read_active_note_rel_path(rel_path, sizeof(rel_path)) > 0) {
+                sys_sf_set_string(sf, AOURNAL_SF_STR_TITLE, rel_path);
+                sys_sf_set_string(sf, AOURNAL_SF_STR_COMMENT, rel_path);
+            }
+        }
+    }
+
+    return sf;
+}
+

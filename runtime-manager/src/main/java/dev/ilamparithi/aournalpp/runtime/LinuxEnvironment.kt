@@ -1039,6 +1039,8 @@ class LinuxEnvironment(private val context: Context) {
             envMap["AOURNAL_AUDIO_SOCKET"] = audioSocketFile.absolutePath
             envMap["AOURNAL_AUDIO_INPUT_CHANNELS"] =
                 AppPreferences(context).getAudioInputChannels().toString()
+            envMap["AOURNALPP_ACTIVE_NOTE_FILE"] =
+                AudioBridgeServer.resolveActiveNoteTagFile(context).absolutePath
         } catch (e: Exception) {
             Log.w(TAG, "Failed to configure audio bridge environment variables", e)
         }

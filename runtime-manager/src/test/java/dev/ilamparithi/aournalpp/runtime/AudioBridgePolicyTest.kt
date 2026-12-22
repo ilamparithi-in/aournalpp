@@ -133,4 +133,68 @@ class AudioBridgePolicyTest {
         assertTrue(updated.contains("""<property name="audioSampleRate" value="44100.0"/>"""))
         assertTrue(updated.contains("""<property name="audioInputDevice" value="-1"/>"""))
     }
+
+    @Test
+    fun computeNotesRelativePathNormalizesAndRejectsOutsidePaths() {
+        val notesDir = tempFolder.newFolder("Notes")
+        val nested = File(notesDir, "Sem2/Physics.xopp").apply {
+            parentFile?.mkdirs()
+            writeText("note")
+        }
+        val rootNote = File(notesDir, "Quick.xopp").apply { writeText("note") }
+        val outside = tempFolder.newFile("Outside.xopp")
+
+        assertEquals("Sem2/Physics.xopp", AudioBridgePolicy.computeNotesRelativePath(notesDir, nested))
+        assertEquals("Quick.xopp", AudioBridgePolicy.computeNotesRelativePath(notesDir, rootNote))
+        assertEquals(null, AudioBridgePolicy.computeNotesRelativePath(notesDir, outside))
+    }
+
+    @Test
+    fun resolveActiveNoteTagHandlesKnownSavedUntitledAndAutosave() {
+        val notesDir = tempFolder.newFolder("Notes2")
+        val physics = File(notesDir, "Sem2/Physics.xopp").apply {
+            parentFile?.mkdirs()
+            writeText("note")
+        }
+        val savedLater = File(notesDir, "Math/Calculus.xopp").apply {
+            parentFile?.mkdirs()
+            writeText("note")
+        }
+        File(notesDir, "Math/.Calculus.autosave.xopp").writeText("autosave")
+
+        assertEquals(
+            "Sem2/Physics.xopp",
+            AudioBridgePolicy.resolveActiveNoteTag(notesDir, listOf(physics.absolutePath), "*Physics.xopp")
+        )
+        assertEquals(
+            "Math/Calculus.xopp",
+            AudioBridgePolicy.resolveActiveNoteTag(notesDir, emptyList(), savedLater.name)
+        )
+        assertEquals(
+            null,
+            AudioBridgePolicy.resolveActiveNoteTag(notesDir, listOf(physics.absolutePath), "Unsaved Document")
+        )
+        assertEquals(
+            null,
+            AudioBridgePolicy.resolveActiveNoteTag(notesDir, listOf(physics.absolutePath), "New Note")
+        )
+    }
+
+    @Test
+    fun resolveActiveNoteTagReturnsNullWhenBasenameIsAmbiguous() {
+        val notesDir = tempFolder.newFolder("Notes3")
+        File(notesDir, "Sem1/Lecture.xopp").apply {
+            parentFile?.mkdirs()
+            writeText("a")
+        }
+        File(notesDir, "Sem2/Lecture.xopp").apply {
+            parentFile?.mkdirs()
+            writeText("b")
+        }
+
+        assertEquals(
+            null,
+            AudioBridgePolicy.resolveActiveNoteTag(notesDir, emptyList(), "Lecture.xopp")
+        )
+    }
 }
