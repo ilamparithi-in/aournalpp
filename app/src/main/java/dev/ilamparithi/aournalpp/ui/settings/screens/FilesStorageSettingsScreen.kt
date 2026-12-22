@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.data.AppPreferences
+import dev.ilamparithi.aournalpp.runtime.DocumentTreePathResolver
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
 import dev.ilamparithi.aournalpp.ui.promptWidth
@@ -119,14 +120,12 @@ fun FilesStorageSettingsScreen(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
-            val rawPath = uri.path ?: ""
-            val resolved = if (rawPath.contains("primary:")) {
-                val rel = rawPath.substringAfter("primary:").trim('/')
-                File(Environment.getExternalStorageDirectory(), rel).absolutePath
-            } else {
-                rawPath
-            }
-            if (resolved != currentNotesDir) {
+            val resolved = DocumentTreePathResolver.resolveTreeUri(context, uri)
+            if (resolved == null) {
+                scope.launch {
+                    snackbarHostState.showSnackbar(context.getString(R.string.error_unsupported_notes_folder))
+                }
+            } else if (resolved != currentNotesDir) {
                 val label = if (resolved.contains("Documents/")) "Documents / " + resolved.substringAfter("Documents/") else resolved.substringAfterLast('/')
                 pendingFolderChange = PendingFolderChange(label, resolved)
             }

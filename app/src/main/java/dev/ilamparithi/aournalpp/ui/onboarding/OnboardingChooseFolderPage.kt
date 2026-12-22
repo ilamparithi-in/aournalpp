@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ilamparithi.aournalpp.R
+import dev.ilamparithi.aournalpp.runtime.DocumentTreePathResolver
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
 import dev.ilamparithi.aournalpp.utils.a11yHeading
@@ -122,24 +123,27 @@ fun OnboardingChooseFolderPage(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
-            val rawPath = uri.path ?: ""
-            val resolved = if (rawPath.contains("primary:")) {
-                val rel = rawPath.substringAfter("primary:").trim('/')
-                File(Environment.getExternalStorageDirectory(), rel).absolutePath
-            } else {
-                rawPath
-            }
-            env.setNotesDirectoryPathOnly(resolved)
-            selectedPath = resolved
-            Toast.makeText(
-                context,
-                context.getString(dev.ilamparithi.aournalpp.R.string.msg_notes_folder_set, resolved),
-                Toast.LENGTH_SHORT
-            ).show()
-
-            if (isResolvingCloudConflict && selectedCloudService != null) {
+            val resolved = DocumentTreePathResolver.resolveTreeUri(context, uri)
+            if (resolved == null) {
                 isResolvingCloudConflict = false
-                checkCloudCompleteSync(selectedCloudService!!, currentRemotePath)
+                Toast.makeText(
+                    context,
+                    context.getString(dev.ilamparithi.aournalpp.R.string.error_unsupported_notes_folder),
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                env.setNotesDirectoryPathOnly(resolved)
+                selectedPath = resolved
+                Toast.makeText(
+                    context,
+                    context.getString(dev.ilamparithi.aournalpp.R.string.msg_notes_folder_set, resolved),
+                    Toast.LENGTH_SHORT
+                ).show()
+
+                if (isResolvingCloudConflict && selectedCloudService != null) {
+                    isResolvingCloudConflict = false
+                    checkCloudCompleteSync(selectedCloudService!!, currentRemotePath)
+                }
             }
         } else {
             isResolvingCloudConflict = false

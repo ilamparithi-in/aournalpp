@@ -319,6 +319,8 @@
     <string name="onboarding_folder_preset_download">Download</string>
     <!-- Toast message when notes directory path changes. %1$s is absolute path -->
     <string name="msg_notes_folder_set">Notes folder set to: %1$s</string>
+    <!-- Error when SAF folder picker returns a URI that cannot be mapped to a local POSIX path -->
+    <string name="error_unsupported_notes_folder">Selected folder is not accessible as a local storage path. Choose a folder on internal storage or an SD card.</string>
     <!-- Compatible Aournal++ folder detected badge title -->
     <string name="title_onboarding_folder_compatible">Aournal++ Workspace Detected</string>
     <!-- Compatible Aournal++ folder detected badge description -->

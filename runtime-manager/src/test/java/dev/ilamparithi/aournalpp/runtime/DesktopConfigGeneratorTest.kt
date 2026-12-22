@@ -278,4 +278,30 @@ class DesktopConfigGeneratorTest {
         assertTrue(text.contains("file://${notesDir.absolutePath} Notes Home"))
         assertTrue(text.contains("file://${downloadsDir.absolutePath} Downloads"))
     }
+
+    @Test
+    fun `test formatGtkBookmarkLine percent-encodes spaces and reserved characters`() {
+        val dir = File("/storage/emulated/0/My Notes #1 (100%)?")
+        val line = DesktopConfigGenerator.formatGtkBookmarkLine(dir, "Notes Home")
+        assertEquals(
+            "file:///storage/emulated/0/My%20Notes%20%231%20(100%25)%3F Notes Home",
+            line
+        )
+    }
+
+    @Test
+    fun `test ensureGtkBookmarks encodes paths with spaces`() {
+        val configDir = tempFolder.newFolder("config_spaces")
+        val homeDir = tempFolder.newFolder("home_spaces")
+        val notesDir = tempFolder.newFolder("My Notes Folder")
+        val downloadsDir = tempFolder.newFolder("Download")
+        val docsDir = tempFolder.newFolder("Documents")
+
+        DesktopConfigGenerator.ensureGtkBookmarks(configDir, homeDir, notesDir, downloadsDir, docsDir)
+
+        val text = File(configDir, "gtk-3.0/bookmarks").readText()
+        val expectedPath = notesDir.absolutePath.replace(" ", "%20")
+        assertTrue(text.contains("file://$expectedPath Notes Home"))
+        assertFalse(text.contains("file://${notesDir.absolutePath} Notes Home"))
+    }
 }

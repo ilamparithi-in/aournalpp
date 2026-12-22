@@ -856,6 +856,25 @@ def main():
             stderr=subprocess.DEVNULL,
         )
 
+    # Pre-compile shared-mime-info database so GTK MIME-based file filters match .xopp/.xoj/.xopt/.pdf
+    mime_dir = os.path.join(staging_usr, "share", "mime")
+    mime_packages_dir = os.path.join(mime_dir, "packages")
+    if os.path.exists(mime_packages_dir):
+        update_mime_bin = shutil.which("update-mime-database")
+        if update_mime_bin:
+            print("[*] Pre-compiling shared-mime-info database...")
+            res = subprocess.run(
+                [update_mime_bin, mime_dir],
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode != 0:
+                print(f"[!] Warning: update-mime-database exited with code {res.returncode}: {res.stderr.strip()}")
+            elif not os.path.exists(os.path.join(mime_dir, "mime.cache")):
+                print("[!] Warning: update-mime-database completed but mime.cache was not created")
+        else:
+            print("[!] Warning: host update-mime-database not found; MIME-based GTK file filters may hide files")
+
     # Patch Xournal++ mainmenubar.xml with <Ctrl>comma shortcut and _Preferences mnemonic
     menu_path = os.path.join(staging_usr, "share", "xournalpp", "ui", "mainmenubar.xml")
     if os.path.exists(menu_path):

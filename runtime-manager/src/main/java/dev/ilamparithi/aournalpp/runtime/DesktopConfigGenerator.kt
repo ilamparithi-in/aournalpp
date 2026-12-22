@@ -470,6 +470,16 @@ $fullscreenPreferencesRules
         }
     }
 
+    /**
+     * Formats a single GTK bookmarks line with a properly percent-encoded `file://` URI
+     * so directory paths containing spaces or reserved characters remain valid.
+     */
+    fun formatGtkBookmarkLine(dir: File, label: String): String {
+        val path = dir.absolutePath
+        val uri = java.net.URI("file", "", path, null).toASCIIString()
+        return "$uri $label"
+    }
+
     fun ensureGtkBookmarks(
         configDir: File,
         homeDir: File,
@@ -485,12 +495,12 @@ $fullscreenPreferencesRules
             val bookmarksFile = File(gtk3ConfigDir, "bookmarks")
 
             val lines = mutableListOf<String>()
-            lines.add("file://${notesDir.absolutePath} Notes Home")
+            lines.add(formatGtkBookmarkLine(notesDir, "Notes Home"))
             if (docsDir.exists() && docsDir.absolutePath != notesDir.absolutePath) {
-                lines.add("file://${docsDir.absolutePath} Documents")
+                lines.add(formatGtkBookmarkLine(docsDir, "Documents"))
             }
             if (sharedDownloadsDir.exists() && sharedDownloadsDir.absolutePath != notesDir.absolutePath) {
-                lines.add("file://${sharedDownloadsDir.absolutePath} Downloads")
+                lines.add(formatGtkBookmarkLine(sharedDownloadsDir, "Downloads"))
             }
 
             val content = lines.joinToString("\n") + "\n"
