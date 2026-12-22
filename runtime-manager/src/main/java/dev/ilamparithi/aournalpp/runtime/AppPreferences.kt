@@ -16,6 +16,7 @@ class AppPreferences(private val context: Context) {
         const val PREF_KEY_REDUCE_ANIMATIONS = "pref_reduce_animations"
         const val PREF_KEY_WALLPAPER_MODE = "pref_canvas_wallpaper_mode"
         const val PREF_KEY_PENDING_AUTOLOAD_NOTIFICATION = "pref_pending_autoload_conflict_notification"
+        const val PREF_KEY_AUDIO_INPUT_CHANNELS = "pref_audio_input_channels"
 
         fun getGeneralPrefs(context: Context): SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -23,6 +24,18 @@ class AppPreferences(private val context: Context) {
 
     private val prefs: SharedPreferences
         get() = getGeneralPrefs(context)
+
+    fun getAudioInputChannels(): Int =
+        AudioBridgePolicy.clampInputChannels(
+            prefs.getInt(PREF_KEY_AUDIO_INPUT_CHANNELS, AudioBridgePolicy.DEFAULT_INPUT_CHANNELS)
+        )
+
+    fun setAudioInputChannels(channels: Int) {
+        prefs.edit().putInt(
+            PREF_KEY_AUDIO_INPUT_CHANNELS,
+            AudioBridgePolicy.clampInputChannels(channels)
+        ).apply()
+    }
 
     fun isReduceAnimations(): Boolean =
         prefs.getBoolean(PREF_KEY_REDUCE_ANIMATIONS, false)

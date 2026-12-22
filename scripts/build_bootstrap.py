@@ -586,18 +586,27 @@ def main():
             os.chmod(dest_shim, 0o755)
             print(f"[✔] Built native shim: {dest_shim}")
 
-        # 2. Compile portaudio_stub.c
-        stub_c = os.path.join(scripts_dir, "portaudio_stub.c")
-        if os.path.exists(stub_c):
-            dest_pa = os.path.join(target_abi_dir, "libportaudio.so")
-            print(f"[*] Compiling {stub_c} -> {dest_pa} (16KB aligned)...")
-            cmd = [ndk_clang, "-shared", "-fPIC", page_size_flags, "-Wl,-soname,libportaudio.so.2", "-o", dest_pa, stub_c]
+        # 2. Compile aournal_audio_host.c (JNI AAudio host for :canvas)
+        audio_host_c = os.path.join(scripts_dir, "aournal_audio_host.c")
+        if os.path.exists(audio_host_c):
+            dest_ah = os.path.join(target_abi_dir, "libaournal_audio.so")
+            print(f"[*] Compiling {audio_host_c} -> {dest_ah} (16KB aligned)...")
+            cmd = [
+                ndk_clang, "-O2", "-Wall", "-Wextra", "-shared", "-fPIC",
+                page_size_flags, "-Wl,-soname,libaournal_audio.so",
+                "-o", dest_ah, audio_host_c, "-laaudio", "-llog", "-ldl", "-lm"
+            ]
             ret = subprocess.run(cmd).returncode
-            if ret != 0 or not os.path.exists(dest_pa):
-                print(f"[!] Error compiling {stub_c}")
+            if ret != 0 or not os.path.exists(dest_ah):
+                print(f"[!] Error compiling {audio_host_c}")
                 sys.exit(1)
-            os.chmod(dest_pa, 0o755)
-            print(f"[✔] Built portaudio stub: {dest_pa}")
+            os.chmod(dest_ah, 0o755)
+            print(f"[✔] Built AAudio host: {dest_ah}")
+
+        # Remove legacy stub copy in jniLibs so usr/lib/libportaudio.so.2 stays authoritative (ADR 0023)
+        legacy_pa = os.path.join(target_abi_dir, "libportaudio.so")
+        if os.path.exists(legacy_pa):
+            os.remove(legacy_pa)
 
         return
 
@@ -729,14 +738,18 @@ def main():
         scripts_dir = os.path.dirname(os.path.abspath(__file__))
         page_size_flags = "-Wl,-z,max-page-size=16384"
 
-        # 1. PortAudio Stub
-        stub_c = os.path.join(scripts_dir, "portaudio_stub.c")
+        # 1. PortAudio AAudio Bridge Client (authoritative usr/lib/libportaudio.so.2)
+        pa_bridge_c = os.path.join(scripts_dir, "portaudio_aaudio_bridge.c")
         out_pa = os.path.join(staging_usr, "lib", "libportaudio.so.2")
-        if os.path.exists(stub_c):
-            print("[*] Compiling libportaudio stub (16KB aligned)...")
-            res = subprocess.run([ndk_clang, "-shared", "-fPIC", page_size_flags, "-Wl,-soname,libportaudio.so.2", "-o", out_pa, stub_c]).returncode
+        if os.path.exists(pa_bridge_c):
+            print("[*] Compiling libportaudio AAudio bridge client (16KB aligned)...")
+            res = subprocess.run([
+                ndk_clang, "-O2", "-Wall", "-Wextra", "-shared", "-fPIC",
+                page_size_flags, "-Wl,-soname,libportaudio.so.2",
+                "-o", out_pa, pa_bridge_c
+            ]).returncode
             if res != 0 or not os.path.exists(out_pa):
-                print(f"[!] Error compiling {stub_c}")
+                print(f"[!] Error compiling {pa_bridge_c}")
                 sys.exit(1)
             shutil.copy2(out_pa, os.path.join(staging_usr, "lib", "libportaudio.so"))
 

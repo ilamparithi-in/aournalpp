@@ -151,6 +151,9 @@ class CanvasSessionManager @JvmOverloads constructor(
                 // 4. Start GTK IME Focus Bridge server early so socket is ready on Xournal++ init
                 startImeBridgeServer(lorieView)
 
+                // 4b. Start Android AAudio bridge server so libportaudio.so.2 can connect immediately
+                startAudioBridgeServer()
+
                 // 5. Launch Xournal++ (passes targetFilePath if opening an existing file; launches blank if null)
                 val initialDocTitle = if (targetFilePath != null) {
                     File(targetFilePath).name
@@ -353,6 +356,32 @@ class CanvasSessionManager @JvmOverloads constructor(
 
     private var imeServer: android.net.LocalServerSocket? = null
     private var imeServerRunning = false
+
+    private var audioBridgeServer: AudioBridgeServer? = null
+    var onAudioPermissionRequired: (() -> Unit)? = null
+    var onAudioRecordingStateChanged: ((Boolean) -> Unit)? = null
+
+    private fun startAudioBridgeServer() {
+        try {
+            audioBridgeServer?.stop()
+            val server = AudioBridgeServer(
+                context = context,
+                onPermissionRequired = { onAudioPermissionRequired?.invoke() },
+                onRecordingStateCallback = { recording -> onAudioRecordingStateChanged?.invoke(recording) }
+            )
+            if (server.start()) {
+                audioBridgeServer = server
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to start AAudio bridge server", e)
+        }
+    }
+
+    fun updateAudioInputChannels(channels: Int) {
+        audioBridgeServer?.updateInputChannels(channels)
+    }
+
+    fun isAudioRecordingActive(): Boolean = audioBridgeServer?.isRecording?.value == true
 
     private fun startImeBridgeServer(lorieView: LorieView) {
         scope.launch(Dispatchers.IO) {
@@ -881,6 +910,12 @@ class CanvasSessionManager @JvmOverloads constructor(
         try {
             imeServer?.close()
             imeServer = null
+        } catch (e: Exception) {
+            // Ignore
+        }
+        try {
+            audioBridgeServer?.stop()
+            audioBridgeServer = null
         } catch (e: Exception) {
             // Ignore
         }

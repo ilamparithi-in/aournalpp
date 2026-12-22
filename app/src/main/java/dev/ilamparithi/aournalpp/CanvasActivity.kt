@@ -195,6 +195,18 @@ class CanvasActivity : ComponentActivity() {
     internal val preferenceUpdateVersionState = mutableIntStateOf(0)
     internal val isSyncRunningState = mutableStateOf(false)
 
+    private val recordAudioPermissionLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            android.widget.Toast.makeText(
+                this,
+                R.string.audio_permission_denied_toast,
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     fun applyFullscreenMode(isFullscreen: Boolean) {
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         if (isFullscreen) {
@@ -245,6 +257,10 @@ class CanvasActivity : ComponentActivity() {
                 "touchMode", "capturedPointerSpeedFactor", "transformCapturedPointer",
                 "tapToMove", "invertScrolling", "scaleTouchpad", "stylusIsMouse", "stylusButtonContactModifierMode" -> {
                     inputHandler?.reloadPreferences(prefs)
+                }
+                dev.ilamparithi.aournalpp.runtime.AppPreferences.PREF_KEY_AUDIO_INPUT_CHANNELS -> {
+                    val channels = dev.ilamparithi.aournalpp.runtime.AppPreferences(this).getAudioInputChannels()
+                    sessionManager.updateAudioInputChannels(channels)
                 }
                 else -> {
                     if (key.startsWith("lenovo_pen_") || key.startsWith("pref_lenovo_pen_")) {
@@ -431,6 +447,16 @@ class CanvasActivity : ComponentActivity() {
             supervisor = supervisor,
             scope = lifecycleScope
         )
+        sessionManager.onAudioPermissionRequired = {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    recordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        }
+        sessionManager.onAudioRecordingStateChanged = { isRecording ->
+            CanvasSessionService.setRecordingState(this, isRecording)
+        }
         sessionManager.shortcutInjector = { shortcut ->
             when (shortcut) {
                 "ctrl+q" -> injectCtrlQDirect()

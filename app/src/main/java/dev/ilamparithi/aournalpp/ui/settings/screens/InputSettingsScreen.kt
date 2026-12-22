@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.RestartAlt
@@ -57,6 +58,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -82,7 +84,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import dev.ilamparithi.aournalpp.R
+import dev.ilamparithi.aournalpp.data.AppPreferences
 import dev.ilamparithi.aournalpp.data.X11Preferences
+import dev.ilamparithi.aournalpp.runtime.AudioBridgePolicy
 import dev.ilamparithi.aournalpp.ui.settings.components.ConnectedButtonGroup
 import dev.ilamparithi.aournalpp.ui.settings.components.ConnectedButtonItem
 import dev.ilamparithi.aournalpp.ui.settings.components.ExpressiveSlider
@@ -112,6 +116,17 @@ fun InputSettingsScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val x11Prefs = remember { X11Preferences.getPrefs(context) }
+    val generalPrefs = remember { AppPreferences.getGeneralPrefs(context) }
+    var audioInputChannels by remember {
+        mutableIntStateOf(
+            AudioBridgePolicy.clampInputChannels(
+                generalPrefs.getInt(
+                    dev.ilamparithi.aournalpp.runtime.AppPreferences.PREF_KEY_AUDIO_INPUT_CHANNELS,
+                    AudioBridgePolicy.DEFAULT_INPUT_CHANNELS
+                )
+            )
+        )
+    }
 
     fun saveBooleanPref(key: String, value: Boolean) {
         x11Prefs.edit { putBoolean(key, value) }
@@ -768,6 +783,83 @@ fun InputSettingsScreen(
                             )
                         }
                     }
+                }
+            }
+
+            // =================================================================
+            // 6. Audio Recording Settings Group (ADR 0023)
+            // =================================================================
+            Text(
+                text = stringResource(R.string.pref_audio_section_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.a11yHeading()
+            )
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp)),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SettingsIconBadge(
+                            imageVector = Icons.Default.Mic,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.primary
+                        )
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.pref_audio_channels_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.pref_audio_channels_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    val channelOptions = listOf(
+                        ConnectedButtonItem(1, stringResource(R.string.pref_audio_channels_mono)),
+                        ConnectedButtonItem(2, stringResource(R.string.pref_audio_channels_stereo))
+                    )
+                    ConnectedButtonGroup(
+                        items = channelOptions,
+                        selectedItem = audioInputChannels,
+                        onItemSelected = { channels ->
+                            val clamped = AudioBridgePolicy.clampInputChannels(channels)
+                            audioInputChannels = clamped
+                            generalPrefs.edit {
+                                putInt(
+                                    dev.ilamparithi.aournalpp.runtime.AppPreferences.PREF_KEY_AUDIO_INPUT_CHANNELS,
+                                    clamped
+                                )
+                            }
+                            AppPreferences.notifyChanged(
+                                context,
+                                dev.ilamparithi.aournalpp.runtime.AppPreferences.PREF_KEY_AUDIO_INPUT_CHANNELS
+                            )
+                        },
+                        showCheckmark = true
+                    )
                 }
             }
 

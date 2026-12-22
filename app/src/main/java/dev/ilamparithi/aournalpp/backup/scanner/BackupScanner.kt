@@ -29,7 +29,7 @@ class BackupScanner(
 ) {
     companion object {
         private const val TAG = "BackupScanner"
-        private val DEFAULT_NOTES_EXTENSIONS = setOf("xopp", "xoj", "pdf", "aoppfolder")
+        private val DEFAULT_NOTES_EXTENSIONS = setOf("xopp", "xoj", "pdf", "aoppfolder", "ogg")
         private val DEFAULT_CONFIG_EXTENSIONS = setOf("xml", "ini", "gpl", "lua", "json")
 
         fun calculateSha256(file: File): String {

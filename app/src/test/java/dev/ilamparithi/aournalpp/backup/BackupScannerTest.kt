@@ -45,6 +45,24 @@ class BackupScannerTest {
     }
 
     @Test
+    fun testSidecarOggAudioIncludedByDefault() {
+        val env = io.mockk.mockk<dev.ilamparithi.aournalpp.runtime.LinuxEnvironment>(relaxed = true)
+        io.mockk.every { env.getNotesDirectory() } returns rootDir
+        io.mockk.every { env.xournalConfigDir } returns File(rootDir, "nonexistent_cfg")
+        val scanner = BackupScanner(
+            env = env,
+            exclusionFilter = ExclusionFilterConfig.DEFAULT
+        )
+        val audioDir = File(rootDir, "Audio").apply { mkdirs() }
+        val oggFile = File(audioDir, "2026-12-22_22-00-00.ogg").apply {
+            writeBytes(byteArrayOf(1, 2, 3, 4))
+        }
+        assertFalse(scanner.shouldExcludeFile(oggFile, rootDir))
+        val scanned = scanner.scanCompleteBackup()
+        assertTrue(scanned.any { it.relativePath == "Notes/Audio/2026-12-22_22-00-00.ogg" })
+    }
+
+    @Test
     fun testCustomRegexExclusions() {
         val customFilter = ExclusionFilterConfig(
             regexPatterns = listOf("^.*_draft\\.xopp$", "^secret_.*$"),

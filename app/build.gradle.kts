@@ -327,15 +327,17 @@ bootstrapTasksMap.forEach { (flavorName, target) ->
     val flavorManifestFile = File(flavorOutDir, "bootstrap_manifest.json")
     val shimOutputFile = File(flavorJniDir, "$abiName/libxopp_shim.so")
 
+    val audioHostOutputFile = File(flavorJniDir, "$abiName/libaournal_audio.so")
+
     // Dedicated task to compile native C shims directly from source code
     val compileShimsTask = tasks.register<Exec>(compileShimsTaskName) {
-        description = "Compiles native shims (libxopp_shim.so) for $flavorName ($archName) from C source code"
+        description = "Compiles native shims (libxopp_shim.so, libaournal_audio.so) for $flavorName ($archName) from C source code"
         group = "build"
         workingDir = rootDir.resolve("scripts")
         inputs.files(
-            fileTree(rootDir.resolve("scripts")) { include("*.c") }
+            fileTree(rootDir.resolve("scripts")) { include("*.c", "*.h") }
         )
-        outputs.file(shimOutputFile)
+        outputs.files(shimOutputFile, audioHostOutputFile)
         doFirst {
             shimOutputFile.parentFile.mkdirs()
         }
@@ -356,7 +358,7 @@ bootstrapTasksMap.forEach { (flavorName, target) ->
         inputs.files(
             rootDir.resolve("scripts/build_bootstrap.py"),
             rootDir.resolve("scripts/bootstrap.lock.json"),
-            fileTree(rootDir.resolve("scripts")) { include("*.c") }
+            fileTree(rootDir.resolve("scripts")) { include("*.c", "*.h") }
         )
         outputs.file(flavorOutputFile)
         outputs.file(flavorManifestFile)

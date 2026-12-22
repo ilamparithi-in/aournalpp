@@ -1513,10 +1513,10 @@
     <string name="toolbar_cd_reset_position">Reset Toolbar Position</string>
 
     <!-- ======================================================================= -->
-    <!-- Stylus & Input Settings (Section 4)                                     -->
+    <!-- Input & Stylus Settings (Section 4)                                     -->
     <!-- ======================================================================= -->
-    <string name="pref_cat_input_stylus">Stylus &amp; Input</string>
-    <string name="pref_cat_input_stylus_desc">Touch mode, finger-as-stylus &amp; pen gestures</string>
+    <string name="pref_cat_input_stylus">Input &amp; Stylus</string>
+    <string name="pref_cat_input_stylus_desc">Touch mode, finger-as-stylus, pen gestures &amp; audio recording</string>
 
     <!-- 1. Touch Mode -->
     <string name="pref_input_touch_mode_title">Touch Mode</string>
@@ -1865,6 +1865,18 @@
     <string name="cd_folder_imported">Imported Folder</string>
     <!-- Accessibility content description: Audio folder indicator -->
     <string name="cd_folder_audio">Audio Folder</string>
+    <!-- Audio recording settings section title -->
+    <string name="pref_audio_section_title">Audio Recording</string>
+    <!-- Audio recording channel setting title -->
+    <string name="pref_audio_channels_title">Recording Channels</string>
+    <!-- Audio recording channel setting description -->
+    <string name="pref_audio_channels_desc">Choose mono (smaller files) or stereo capture for Xournal++ audio notes</string>
+    <!-- Mono channel option -->
+    <string name="pref_audio_channels_mono">Mono</string>
+    <!-- Stereo channel option -->
+    <string name="pref_audio_channels_stereo">Stereo</string>
+    <!-- Toast shown when microphone permission is denied -->
+    <string name="audio_permission_denied_toast">Microphone permission is required to record audio in Xournal++</string>
     <!-- Accessibility content description: Pinned folder indicator -->
     <string name="cd_folder_pinned">Pinned Folder</string>
     <!-- Accessibility content description: Folder excluded from recents indicator -->

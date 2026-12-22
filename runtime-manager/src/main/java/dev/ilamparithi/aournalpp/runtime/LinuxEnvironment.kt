@@ -814,17 +814,21 @@ class LinuxEnvironment(private val context: Context) {
 
             if (!settingsFile.exists()) {
                 xournalConfigDir.mkdirs()
-                val initialXml = """
-                    <?xml version="1.0" encoding="UTF-8"?>
-                    <settings>
-                      <property name="defaultSaveDir" value="$defaultNotesPath"/>
-                      <property name="defaultOpenDir" value="$defaultNotesPath"/>
-                      <property name="lastImagePath" value="$defaultNotesPath"/>
-                      <property name="autoloadMostRecent" value="false"/>
-                    </settings>
-                """.trimIndent()
+                val audioFolderPath = getAudioDirectory().absolutePath
+                val initialXml = AudioBridgePolicy.ensureAudioSettingsInXml(
+                    xml = """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <settings>
+                          <property name="defaultSaveDir" value="$defaultNotesPath"/>
+                          <property name="defaultOpenDir" value="$defaultNotesPath"/>
+                          <property name="lastImagePath" value="$defaultNotesPath"/>
+                          <property name="autoloadMostRecent" value="false"/>
+                        </settings>
+                    """.trimIndent(),
+                    audioFolderPath = audioFolderPath
+                )
                 settingsFile.writeText(initialXml)
-                Log.i(TAG, "Provisioned initial settings.xml with defaultSaveDir=$defaultNotesPath and autoloadMostRecent=false")
+                Log.i(TAG, "Provisioned initial settings.xml with defaultSaveDir=$defaultNotesPath, audioFolder=$audioFolderPath, audioSampleRate=${AudioBridgePolicy.DEFAULT_SAMPLE_RATE}, and autoloadMostRecent=false")
             } else {
                 val originalContent = settingsFile.readText()
                 var content = originalContent
@@ -902,6 +906,13 @@ class LinuxEnvironment(private val context: Context) {
 
                 val (autoloadUpdated, overridden) = overrideAutoloadInXml(content)
                 content = autoloadUpdated
+
+                val audioFolderPath = getAudioDirectory().absolutePath
+                content = AudioBridgePolicy.ensureAudioSettingsInXml(
+                    xml = content,
+                    audioFolderPath = audioFolderPath,
+                    isValidFolder = { path -> File(path).isDirectory }
+                )
 
                 // Sync preferredLocale bidirectionally between Xournal++ and Android preferences
                 val syncedLocale = LinuxLocaleManager.syncPreferredLocaleFromXml(context, content)
@@ -1021,6 +1032,15 @@ class LinuxEnvironment(private val context: Context) {
         if (imeModule.exists()) {
             envMap["GTK_MODULES"] = imeModule.absolutePath
             envMap["GTK3_MODULES"] = imeModule.absolutePath
+        }
+
+        try {
+            val audioSocketFile = AudioBridgeServer.resolveSocketFile(context)
+            envMap["AOURNAL_AUDIO_SOCKET"] = audioSocketFile.absolutePath
+            envMap["AOURNAL_AUDIO_INPUT_CHANNELS"] =
+                AppPreferences(context).getAudioInputChannels().toString()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to configure audio bridge environment variables", e)
         }
 
         return envMap

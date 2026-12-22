@@ -59,6 +59,7 @@ class CanvasSessionService : Service() {
         const val ACTION_UPDATE_TITLE = "dev.ilamparithi.aournalpp.action.UPDATE_CANVAS_SESSION_TITLE"
         const val ACTION_UPDATE_SYNC_PROGRESS = "dev.ilamparithi.aournalpp.action.UPDATE_CANVAS_SYNC_PROGRESS"
         const val ACTION_SET_FOREGROUND_STATE = "dev.ilamparithi.aournalpp.action.SET_CANVAS_FOREGROUND_STATE"
+        const val ACTION_SET_RECORDING_STATE = "dev.ilamparithi.aournalpp.action.SET_CANVAS_RECORDING_STATE"
         const val ACTION_STOP = "dev.ilamparithi.aournalpp.action.STOP_CANVAS_SESSION"
 
         const val EXTRA_NOTE_TITLE = "extra_note_title"
@@ -68,6 +69,7 @@ class CanvasSessionService : Service() {
         const val EXTRA_SYNC_CURRENT_INDEX = "extra_sync_current_index"
         const val EXTRA_SYNC_TOTAL_COUNT = "extra_sync_total_count"
         const val EXTRA_IS_FOREGROUND = "extra_is_foreground"
+        const val EXTRA_IS_RECORDING = "extra_is_recording"
 
         private const val QUOTA_PREFS_NAME = "canvas_quota_prefs"
         private const val KEY_BG_INTERVALS = "bg_intervals"
@@ -290,6 +292,23 @@ class CanvasSessionService : Service() {
         }
 
         /**
+         * Reports whether audio recording via the AAudio bridge is active so the service
+         * upgrades/downgrades its foreground service type to include `microphone` (ADR 0023).
+         */
+        fun setRecordingState(context: Context, isRecording: Boolean) {
+            if (!isRunning) return
+            val intent = Intent(context, CanvasSessionService::class.java).apply {
+                action = ACTION_SET_RECORDING_STATE
+                putExtra(EXTRA_IS_RECORDING, isRecording)
+            }
+            try {
+                context.startService(intent)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to update recording state in CanvasSessionService", e)
+            }
+        }
+
+        /**
          * Helper to stop the foreground canvas session.
          */
         fun stopSession(context: Context) {
@@ -307,6 +326,7 @@ class CanvasSessionService : Service() {
     private var currentNoteTitle: String? = null
     private var currentNoteCount: Int = 1
     private var isSyncingState: Boolean = false
+    private var isRecordingState: Boolean = false
     private var syncServiceName: String? = null
     private var syncCurrentIndex: Int = 0
     private var syncTotalCount: Int = 0
@@ -410,6 +430,15 @@ class CanvasSessionService : Service() {
                 onCanvasForegroundStateChanged(foreground)
                 return START_NOT_STICKY
             }
+            ACTION_SET_RECORDING_STATE -> {
+                if (!isRunning) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                isRecordingState = intent.getBooleanExtra(EXTRA_IS_RECORDING, false)
+                updateForegroundServiceType()
+                return START_NOT_STICKY
+            }
             ACTION_START -> {
                 val title = intent.getStringExtra(EXTRA_NOTE_TITLE) ?: currentNoteTitle
                 val count = intent.getIntExtra(EXTRA_NOTE_COUNT, currentNoteCount)
@@ -421,7 +450,7 @@ class CanvasSessionService : Service() {
                         startForeground(
                             NOTIFICATION_ID,
                             notification,
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                            resolveForegroundServiceType()
                         )
                     } else {
                         startForeground(NOTIFICATION_ID, notification)
@@ -440,6 +469,31 @@ class CanvasSessionService : Service() {
                 }
                 return START_NOT_STICKY
             }
+        }
+    }
+
+    private fun resolveForegroundServiceType(): Int {
+        val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return base
+        }
+        val hasMicPerm = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        return if (AudioBridgePolicy.shouldEnableMicrophoneForegroundType(isRecordingState, hasMicPerm)) {
+            base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        } else {
+            base
+        }
+    }
+
+    private fun updateForegroundServiceType() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val notification = buildNotification(currentNoteTitle, currentNoteCount)
+        try {
+            startForeground(NOTIFICATION_ID, notification, resolveForegroundServiceType())
+            Log.i(TAG, "Updated CanvasSessionService FGS type (recording=$isRecordingState)")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to update CanvasSessionService FGS type", e)
         }
     }
 
