@@ -563,7 +563,8 @@ fun CollageCardView(
     onShareXopp: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    highQualityThumbnail: Boolean = true
 ) {
     dev.ilamparithi.aournalpp.ui.StandardNoteCard(
         note = note,
@@ -579,7 +580,8 @@ fun CollageCardView(
         onShareXopp = onShareXopp,
         onRename = onRename,
         onDuplicate = onDuplicate,
-        onDelete = onDelete
+        onDelete = onDelete,
+        highQualityThumbnail = highQualityThumbnail
     )
 }
 

@@ -71,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -667,6 +668,27 @@ fun DocumentHubScreen(
                         val pageGridState = rememberSaveable(targetPath, saver = LazyGridState.Saver) { LazyGridState() }
                         val recentsCarouselState = rememberCarouselState { recentNotes.size }
                         val isPageRoot = targetPath == rootCanonicalPath
+
+                        // Defer background thumbnail prefetching until scrolling stops so scroll frames stay uncontended
+                        LaunchedEffect(pageGridState, displayNotes, displayFolders.size, targetIsTrash) {
+                            if (targetIsTrash || displayNotes.isEmpty()) return@LaunchedEffect
+                            val nonNoteItems = (if (isPageRoot && searchQuery.isBlank() && recentNotes.isNotEmpty()) 1 else 0) +
+                                (if (displayFolders.isNotEmpty()) displayFolders.size + 2 else 0)
+                            snapshotFlow { pageGridState.isScrollInProgress }
+                                .collect { scrolling ->
+                                    if (!scrolling) {
+                                        val firstNoteIdx = (pageGridState.firstVisibleItemIndex - nonNoteItems).coerceAtLeast(0)
+                                        val startIdx = (firstNoteIdx - 2).coerceAtLeast(0)
+                                        val slice = displayNotes.drop(startIdx).take(16)
+                                        dev.ilamparithi.aournalpp.utils.ThumbnailManager.prefetchThumbnails(
+                                            context = context,
+                                            notes = slice,
+                                            pdfExportManager = pdfExportManager,
+                                            scope = this
+                                        )
+                                    }
+                                }
+                        }
 
                         LaunchedEffect(autoScrollSpeed) {
                             if (autoScrollSpeed != 0f) {

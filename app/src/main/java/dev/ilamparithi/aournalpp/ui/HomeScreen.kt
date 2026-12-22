@@ -120,6 +120,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -1237,19 +1238,28 @@ private fun EnlargedContinueHeroSection(
         label = "heroScale"
     )
 
+    val showLastPage by ThumbnailManager.showLastPageFlow.collectAsState()
     val thumbnailImage by produceState<ImageBitmap?>(
-        initialValue = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs),
-        key1 = note.path,
-        key2 = note.lastModifiedMs
+        initialValue = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = true, lastPage = showLastPage),
+        key1 = "${note.path}_${note.lastModifiedMs}_$showLastPage"
     ) {
-        val cached = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+        val cached = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = true, lastPage = showLastPage)
         if (cached != null) {
             value = cached
             return@produceState
         }
-        value = ThumbnailManager.getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
+        value = ThumbnailManager.getOrCreateThumbnailBitmap(
+            context = context,
+            noteFile = note.file,
+            pdfExportManager = pdfExportManager,
+            lastModifiedMs = note.lastModifiedMs,
+            highQuality = true,
+            lastPage = showLastPage
+        )
     }
-    val thumbnailFile = remember(thumbnailImage) { ThumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs) }
+    val thumbnailFile = remember(thumbnailImage, showLastPage) {
+        ThumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs, highQuality = true, lastPage = showLastPage)
+    }
 
     val relativeTime = remember(note.lastModifiedMs) {
         val diff = System.currentTimeMillis() - note.lastModifiedMs

@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,19 +124,29 @@ fun StandardNoteCard(
     isSelectionMode: Boolean = false,
     isTrashMode: Boolean = false,
     enableFloatingPreview: Boolean = true,
+    highQualityThumbnail: Boolean = false,
     thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val onOpenMenu = remember { { showMenu = true } }
     val onDismissMenu = remember { { showMenu = false } }
+    val showLastPage by thumbnailManager.showLastPageFlow.collectAsState()
 
     val thumbnailImage by rememberNoteThumbnail(
         note = note,
         pdfExportManager = pdfExportManager,
         thumbnailManager = thumbnailManager,
-        preferEmbeddedOnly = false
+        preferEmbeddedOnly = false,
+        highQuality = highQualityThumbnail
     )
-    val thumbnailFile = remember(thumbnailImage) { thumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs) }
+    val thumbnailFile = remember(thumbnailImage, highQualityThumbnail, showLastPage) {
+        thumbnailManager.getCachedThumbnailFile(
+            noteFile = note.file,
+            lastModifiedMs = note.lastModifiedMs,
+            highQuality = highQualityThumbnail,
+            lastPage = showLastPage
+        )
+    }
 
     val folderAccentColor = remember(note.folderColorHex) {
         note.folderColorHex?.let {

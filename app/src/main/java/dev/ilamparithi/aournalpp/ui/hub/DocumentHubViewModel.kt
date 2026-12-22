@@ -226,10 +226,7 @@ class DocumentHubViewModel @JvmOverloads constructor(
             if (repository.isRootNotesDirectory(_currentDirectory.value)) {
                 val recents = repository.getAllRecentNotes(10)
                 _recentNotes.value = recents
-                ThumbnailManager.prefetchRecentThumbnails(getApplication(), recents, pdfExportManager, viewModelScope)
             }
-
-            ThumbnailManager.prefetchThumbnails(getApplication(), nList, pdfExportManager, viewModelScope)
 
             val emergencyFile = withContext(ioDispatcher) {
                 val f = env.checkAndQuarantineEmergencySave()

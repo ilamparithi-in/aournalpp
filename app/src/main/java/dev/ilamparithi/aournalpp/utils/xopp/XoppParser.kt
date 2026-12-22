@@ -76,8 +76,19 @@ object XoppParser {
     /**
      * Parses Page 0 and stops parsing immediately for optimal rendering performance.
      */
-    fun parsePageZero(stream: InputStream): XoppParsedPageZero? {
-        val parser = try {
+    fun parsePageZero(stream: InputStream): XoppParsedPageZero? =
+        parsePage(stream, lastPage = false)
+
+    /**
+     * Parses either the first page ([lastPage] = false) or the final page ([lastPage] = true).
+     * When [lastPage] is true, streams through every page while keeping only a single page in memory.
+     */
+    fun parsePage(
+        stream: InputStream,
+        lastPage: Boolean = false,
+        pullParser: XmlPullParser? = null
+    ): XoppParsedPageZero? {
+        val parser = pullParser ?: try {
             Xml.newPullParser()
         } catch (_: Throwable) {
             XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }.newPullParser()
@@ -115,6 +126,7 @@ object XoppParser {
         var imgBottom = 0f
 
         var creatorVersion = "unknown"
+        var lastCompletedPage: XoppParsedPageZero? = null
 
         var eventType = parser.eventType
         while (eventType != XmlPullParser.END_DOCUMENT) {
@@ -130,8 +142,13 @@ object XoppParser {
                             creatorVersion = parser.getAttributeValue(null, "creator") ?: "unknown"
                         }
                         "page" -> {
-                            if (!inPage) {
+                            if (!inPage || lastPage) {
                                 inPage = true
+                                inLayer = false
+                                background = null
+                                strokes.clear()
+                                texts.clear()
+                                images.clear()
                                 val wStr = parser.getAttributeValue(null, "width")
                                 val hStr = parser.getAttributeValue(null, "height")
                                 pageWidth = wStr?.toFloatOrNull()?.coerceAtLeast(100f) ?: 595.28f
@@ -274,16 +291,22 @@ object XoppParser {
                             currentTag = null
                         }
                         "page" -> {
-                            // Page 0 completed
-                            return XoppParsedPageZero(
+                            val snapshot = XoppParsedPageZero(
                                 creatorVersion = creatorVersion,
                                 pageWidth = pageWidth,
                                 pageHeight = pageHeight,
                                 background = background,
-                                strokes = strokes,
-                                texts = texts,
-                                images = images
+                                strokes = if (lastPage) ArrayList(strokes) else strokes,
+                                texts = if (lastPage) ArrayList(texts) else texts,
+                                images = if (lastPage) ArrayList(images) else images
                             )
+                            if (!lastPage) {
+                                return snapshot
+                            }
+                            lastCompletedPage = snapshot
+                            inPage = false
+                            inLayer = false
+                            currentTag = null
                         }
                     }
                 }
@@ -291,7 +314,7 @@ object XoppParser {
             eventType = parser.next()
         }
 
-        return if (inPage) {
+        return lastCompletedPage ?: if (inPage) {
             XoppParsedPageZero(
                 creatorVersion = creatorVersion,
                 pageWidth = pageWidth,

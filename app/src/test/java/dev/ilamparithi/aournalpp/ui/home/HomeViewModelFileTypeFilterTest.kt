@@ -60,8 +60,8 @@ class HomeViewModelFileTypeFilterTest {
         Dispatchers.setMain(testDispatcher)
 
         mockkObject(ThumbnailManager)
-        every { ThumbnailManager.prefetchThumbnails(any(), any(), any(), any()) } returns Unit
-        every { ThumbnailManager.prefetchRecentThumbnails(any(), any(), any(), any()) } returns Unit
+        every { ThumbnailManager.prefetchThumbnails(any(), any(), any(), any(), any()) } returns Unit
+        every { ThumbnailManager.prefetchRecentThumbnails(any(), any(), any(), any(), any()) } returns Unit
 
         prefs = TestSharedPreferences()
         mockApp = mockk<Application>(relaxed = true)

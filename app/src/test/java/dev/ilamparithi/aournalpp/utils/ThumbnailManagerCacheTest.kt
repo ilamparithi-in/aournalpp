@@ -51,4 +51,19 @@ class ThumbnailManagerCacheTest {
         val cachedFile = ThumbnailManager.getCachedThumbnailFile(dummyFile, 12345L)
         assertNull("Unresolved thumbnail file must return null without throwing", cachedFile)
     }
+
+    @Test
+    fun testCacheKeyVariantsAreDistinct() {
+        val file = File("/data/user/0/dev.ilamparithi.aournalpp/files/Notes/sample.xopp")
+        val firstStd = ThumbnailManager.cacheKeyFor(file, 1000L, lastPage = false, highQuality = false)
+        val lastStd = ThumbnailManager.cacheKeyFor(file, 1000L, lastPage = true, highQuality = false)
+        val firstHq = ThumbnailManager.cacheKeyFor(file, 1000L, lastPage = false, highQuality = true)
+        val lastHq = ThumbnailManager.cacheKeyFor(file, 1000L, lastPage = true, highQuality = true)
+
+        assertTrue(firstStd.endsWith("_1000.webp"))
+        assertTrue(lastStd.endsWith("_1000_last.webp"))
+        assertTrue(firstHq.endsWith("_1000_hq.webp"))
+        assertTrue(lastHq.endsWith("_1000_last_hq.webp"))
+        assertEquals(4, setOf(firstStd, lastStd, firstHq, lastHq).size)
+    }
 }

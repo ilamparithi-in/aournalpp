@@ -3,6 +3,8 @@ package dev.ilamparithi.aournalpp.ui.hub
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
@@ -18,53 +20,57 @@ import dev.ilamparithi.aournalpp.utils.IThumbnailManager
 
 /**
  * Shared asynchronous thumbnail loader for note cards.
- * When [preferEmbeddedOnly] is true (e.g., compact list rows), prefers embedded previews
- * and skips full PDF/Xournal++ thumbnail rendering.
+ * - Avoids double GZIP decompression & double recomposition in Grid View by checking memory/disk
+ *   cache directly and rendering at most once.
+ * - When [preferEmbeddedOnly] is true (compact list rows) and showing the first page, uses the
+ *   fast embedded preview header.
+ * - When [highQuality] is true (Home screen recent notes), loads/renders high-resolution ARGB_8888 previews.
  */
 @Composable
 fun rememberNoteThumbnail(
     note: NoteDocument,
     pdfExportManager: PdfExportManager,
     thumbnailManager: IThumbnailManager,
-    preferEmbeddedOnly: Boolean = false
+    preferEmbeddedOnly: Boolean = false,
+    highQuality: Boolean = false
 ): State<ImageBitmap?> {
     val context = LocalContext.current
-    val initialCached = remember(note.path, note.lastModifiedMs, preferEmbeddedOnly, thumbnailManager) {
-        if (preferEmbeddedOnly) {
+    val showLastPage by thumbnailManager.showLastPageFlow.collectAsState()
+    val useEmbedded = preferEmbeddedOnly && !showLastPage
+    val initialCached = remember(note.path, note.lastModifiedMs, useEmbedded, highQuality, showLastPage, thumbnailManager) {
+        if (useEmbedded) {
             thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
-                ?: thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
+                ?: thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = false, lastPage = false)
         } else {
-            thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs)
-                ?: thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
+            thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = highQuality, lastPage = showLastPage)
+                ?: if (!showLastPage && !highQuality) thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs) else null
         }
     }
     return produceState<ImageBitmap?>(
         initialValue = initialCached,
-        key1 = note.path,
-        key2 = note.lastModifiedMs,
-        key3 = preferEmbeddedOnly
+        key1 = "${note.path}_${note.lastModifiedMs}_${showLastPage}_${highQuality}_$useEmbedded"
     ) {
         if (initialCached != null) {
             value = initialCached
             return@produceState
         }
-        if (note.fileType == NoteFileType.XOPP || note.fileType == NoteFileType.XOJ) {
+        if (useEmbedded && (note.fileType == NoteFileType.XOPP || note.fileType == NoteFileType.XOJ)) {
             val emb = thumbnailManager.getOrCreateEmbeddedPreviewBitmap(note.file, note.lastModifiedMs)
             if (emb != null) {
                 value = emb
-                if (preferEmbeddedOnly) return@produceState
+                return@produceState
             }
         }
-        if (!preferEmbeddedOnly) {
-            val loaded = thumbnailManager.getOrCreateThumbnailBitmap(
-                context,
-                note.file,
-                pdfExportManager,
-                note.lastModifiedMs
-            )
-            if (loaded != null) {
-                value = loaded
-            }
+        val loaded = thumbnailManager.getOrCreateThumbnailBitmap(
+            context = context,
+            noteFile = note.file,
+            pdfExportManager = pdfExportManager,
+            lastModifiedMs = note.lastModifiedMs,
+            highQuality = highQuality,
+            lastPage = showLastPage
+        )
+        if (loaded != null) {
+            value = loaded
         }
     }
 }

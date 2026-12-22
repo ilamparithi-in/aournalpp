@@ -20,6 +20,9 @@ class AournalppApplication : Application() {
         instance = this
         registerActivityLifecycleCallbacks(dev.ilamparithi.aournalpp.util.AppForegroundTracker)
         dev.ilamparithi.aournalpp.data.AppPreferences.migrateIfNeeded(this)
+        dev.ilamparithi.aournalpp.utils.ThumbnailManager.setShowLastPage(
+            dev.ilamparithi.aournalpp.data.AppPreferences.isLastPagePreviewEnabled(this)
+        )
         X11Preferences.initDefaults(this)
         DocumentRepository.init(this)
         dev.ilamparithi.aournalpp.logging.CrashHandler.install(this)

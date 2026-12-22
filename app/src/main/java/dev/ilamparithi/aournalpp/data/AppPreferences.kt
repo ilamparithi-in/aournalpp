@@ -18,8 +18,22 @@ object AppPreferences {
     const val PREFS_BACKUP = "aournalpp_backup"
     const val PREF_VISIBLE_FILE_TYPES = "pref_visible_file_types"
     const val PREF_CONFIRM_MOVE_TO_TRASH = "pref_confirm_move_to_trash"
+    const val PREF_THUMBNAIL_PAGE_MODE = "pref_thumbnail_page_mode"
+    const val THUMBNAIL_PAGE_FIRST = "first"
+    const val THUMBNAIL_PAGE_LAST = "last"
     val DEFAULT_FILE_TYPES = setOf("xopp", "pdf", "xoj")
     val ALL_NOTE_FILE_TYPES = setOf(NoteFileType.XOPP, NoteFileType.XOJ, NoteFileType.PDF)
+
+    fun getThumbnailPageMode(prefs: SharedPreferences): String =
+        when (prefs.getString(PREF_THUMBNAIL_PAGE_MODE, THUMBNAIL_PAGE_FIRST)) {
+            THUMBNAIL_PAGE_LAST -> THUMBNAIL_PAGE_LAST
+            else -> THUMBNAIL_PAGE_FIRST
+        }
+
+    fun isLastPageMode(mode: String?): Boolean = mode == THUMBNAIL_PAGE_LAST
+
+    fun isLastPagePreviewEnabled(context: Context): Boolean =
+        isLastPageMode(getThumbnailPageMode(getGeneral(context)))
 
     fun loadEnabledFileTypes(prefs: SharedPreferences): Set<NoteFileType> {
         val raw = prefs.getStringSet(PREF_VISIBLE_FILE_TYPES, DEFAULT_FILE_TYPES)

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -16,8 +17,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,12 +33,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStreamReader
+import java.lang.ref.SoftReference
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPInputStream
-
-import java.lang.ref.SoftReference
-import kotlinx.coroutines.SupervisorJob
 
 /**
  * High-performance thumbnail manager for Aournal++.
@@ -55,16 +60,62 @@ object ThumbnailManager : IThumbnailManager {
 
     private const val TAG = "ThumbnailManager"
     private const val MAX_CACHE_BYTES = 48L * 1024 * 1024 // 48 MB disk cache
-    private const val THUMBNAIL_WIDTH = 600
+    const val THUMBNAIL_WIDTH = 600
+    const val HIGH_QUALITY_THUMBNAIL_WIDTH = 1200
+    private const val STANDARD_WEBP_QUALITY = 82
+    private const val HIGH_QUALITY_WEBP_QUALITY = 92
+    private const val EMBEDDED_CACHE_MAX_KB = 16 * 1024 // 16 MB cap
+    private const val PREFETCH_LIMIT = 16
 
-    /** Fast disk read dispatcher for decoding existing cached WebP files without render queue contention. */
-    private val diskReadDispatcher = Dispatchers.IO
+    private val _showLastPageFlow = MutableStateFlow(false)
+    override val showLastPageFlow: StateFlow<Boolean> = _showLastPageFlow.asStateFlow()
 
-    /** Parallel dispatcher allowing up to 4 concurrent heavy CPU thumbnail renders. */
-    private val renderDispatcher = Dispatchers.IO.limitedParallelism(4)
+    val showLastPage: Boolean
+        get() = _showLastPageFlow.value
+
+    fun setShowLastPage(enabled: Boolean) {
+        if (_showLastPageFlow.value != enabled) {
+            _showLastPageFlow.value = enabled
+        }
+    }
+
+    /** Fast bounded disk read dispatcher for decoding existing cached WebP files. */
+    private val diskReadDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+    /** Shared low-priority executor for CPU-heavy renders & WebP compression so UI/RenderThread win scheduling. */
+    private val renderThreadCounter = AtomicInteger(1)
+    private val renderExecutor = Executors.newFixedThreadPool(2) { runnable ->
+        Thread({
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            } catch (_: Throwable) {}
+            runnable.run()
+        }, "aournal-thumb-${renderThreadCounter.getAndIncrement()}").apply {
+            isDaemon = true
+        }
+    }
+
+    /** Shared low-priority render dispatcher capped at 2 threads. */
+    private val renderDispatcher = renderExecutor.asCoroutineDispatcher()
+
+    /** Serializes native PdfRenderer calls across threads for stability across Android versions. */
+    private val pdfRenderMutex = Mutex()
 
     /** Independent background scope so thumbnail work survives transient composable disposals. */
-    private val thumbnailScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val thumbnailScope = CoroutineScope(SupervisorJob() + renderDispatcher)
+
+    /** Low-priority background scope for async WebP disk writes and cache trimming. */
+    private val diskWriteDispatcher = Executors.newSingleThreadExecutor { runnable ->
+        Thread({
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            } catch (_: Throwable) {}
+            runnable.run()
+        }, "aournal-thumb-io").apply {
+            isDaemon = true
+        }
+    }.asCoroutineDispatcher()
+    private val bgScope = CoroutineScope(SupervisorJob() + diskWriteDispatcher)
 
     /** In-flight deduplication map so identical requests share the same render task. */
     private val inFlightJobs = ConcurrentHashMap<String, Deferred<ImageBitmap?>>()
@@ -165,9 +216,12 @@ object ThumbnailManager : IThumbnailManager {
     private val softCache = ConcurrentHashMap<String, SoftReference<ImageBitmap>>()
 
     /**
-     * Tier 0: Fast in-memory cache for embedded note previews (<50 KB each).
+     * Tier 0: Bounded in-memory LRU cache for embedded note previews (16 MB cap).
      */
-    private val embeddedCache = ConcurrentHashMap<String, ImageBitmap>()
+    private val embeddedCache = MemoryLruCache<String, ImageBitmap>(
+        maxSizeKb = EMBEDDED_CACHE_MAX_KB,
+        sizeOf = { _, value -> ((value.width * value.height * 4) / 1024).coerceAtLeast(1) }
+    )
 
     /** Fast in-memory cache for computed cache keys to avoid repeated regex & SHA on scroll frames. */
     private val cacheKeyMap = ConcurrentHashMap<String, String>()
@@ -176,6 +230,7 @@ object ThumbnailManager : IThumbnailManager {
     private val pathHashCache = ConcurrentHashMap<String, String>()
 
     private val sanitizeRegex = Regex("[^a-zA-Z0-9._-]")
+    private val whitespaceRegex = Regex("\\s+")
 
     private val sha256Digest = ThreadLocal.withInitial {
         try {
@@ -184,8 +239,6 @@ object ThumbnailManager : IThumbnailManager {
             null
         }
     }
-
-    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // Bitmap.CompressFormat.WEBP was deprecated in API 30 (Android R) in favor of WEBP_LOSSY / WEBP_LOSSLESS.
     // This suppression and fallback can be removed once minSdk is raised to 30+.
@@ -197,10 +250,21 @@ object ThumbnailManager : IThumbnailManager {
             Bitmap.CompressFormat.WEBP
         }
 
-    internal fun cacheKeyFor(noteFile: File, lastModifiedMs: Long = 0L): String {
+    internal fun cacheKeyFor(
+        noteFile: File,
+        lastModifiedMs: Long = 0L,
+        lastPage: Boolean = false,
+        highQuality: Boolean = false
+    ): String {
         val modTime = if (lastModifiedMs > 0L) lastModifiedMs else 0L
         val path = noteFile.absolutePath
-        val fastLookupKey = "${path}_$modTime"
+        val suffix = when {
+            lastPage && highQuality -> "_last_hq"
+            lastPage -> "_last"
+            highQuality -> "_hq"
+            else -> ""
+        }
+        val fastLookupKey = "${path}_${modTime}$suffix"
         return cacheKeyMap.getOrPut(fastLookupKey) {
             val pathHash = pathHashCache.getOrPut(path) {
                 val md = sha256Digest.get()
@@ -223,19 +287,29 @@ object ThumbnailManager : IThumbnailManager {
                 }
             }
             val cleanName = noteFile.name.replace(sanitizeRegex, "_").take(32)
-            "thumb_${cleanName}_${pathHash}_${modTime}.webp"
+            "thumb_${cleanName}_${pathHash}_${modTime}$suffix.webp"
         }
     }
 
-    override fun getCachedThumbnailFile(noteFile: File, lastModifiedMs: Long): File? {
+    override fun getCachedThumbnailFile(
+        noteFile: File,
+        lastModifiedMs: Long,
+        highQuality: Boolean,
+        lastPage: Boolean
+    ): File? {
         val modTime = if (lastModifiedMs > 0L) lastModifiedMs else 0L
-        val key = cacheKeyFor(noteFile, modTime)
+        val key = cacheKeyFor(noteFile, modTime, lastPage = lastPage, highQuality = highQuality)
         return resolved[key]
     }
 
-    override fun getCachedThumbnail(noteFile: File, lastModifiedMs: Long): ImageBitmap? {
+    override fun getCachedThumbnail(
+        noteFile: File,
+        lastModifiedMs: Long,
+        highQuality: Boolean,
+        lastPage: Boolean
+    ): ImageBitmap? {
         val modTime = if (lastModifiedMs > 0L) lastModifiedMs else 0L
-        val key = cacheKeyFor(noteFile, modTime)
+        val key = cacheKeyFor(noteFile, modTime, lastPage = lastPage, highQuality = highQuality)
 
         // 0. Check Tier -1 Pinned Recents Cache (never evicted)
         pinnedRecentsCache[key]?.let { return it }
@@ -263,8 +337,9 @@ object ThumbnailManager : IThumbnailManager {
     }
 
     override fun getCachedEmbeddedPreview(noteFile: File, lastModifiedMs: Long): ImageBitmap? {
+        if (showLastPage) return null
         val modTime = if (lastModifiedMs > 0L) lastModifiedMs else 0L
-        val key = cacheKeyFor(noteFile, modTime) + "_emb"
+        val key = cacheKeyFor(noteFile, modTime, lastPage = false, highQuality = false) + "_emb"
         return embeddedCache[key]
     }
 
@@ -272,15 +347,17 @@ object ThumbnailManager : IThumbnailManager {
         noteFile: File,
         lastModifiedMs: Long
     ): ImageBitmap? {
+        if (showLastPage) return null
         val modTime = if (lastModifiedMs > 0L) lastModifiedMs else 0L
-        val key = cacheKeyFor(noteFile, modTime) + "_emb"
+        val key = cacheKeyFor(noteFile, modTime, lastPage = false, highQuality = false) + "_emb"
         embeddedCache[key]?.let { return it }
 
-        return withContext(Dispatchers.IO) {
+        return withContext(diskReadDispatcher) {
             val bmp = extractEmbeddedXoppPreview(noteFile)
             if (bmp != null) {
+                try { bmp.prepareToDraw() } catch (_: Throwable) {}
                 val img = bmp.asImageBitmap()
-                embeddedCache[key] = img
+                embeddedCache.put(key, img)
                 img
             } else {
                 null
@@ -290,32 +367,38 @@ object ThumbnailManager : IThumbnailManager {
 
     /**
      * Resolves the thumbnail and decodes it into memory.
-     * All disk stat(), exists(), and file reads run strictly on background dispatchers to keep UI frame-pacing at 120 FPS.
+     * - Checks memory cache first (0ms).
+     * - Checks disk WebP cache next on bounded [diskReadDispatcher].
+     * - Renders on shared low-priority [renderDispatcher] and returns immediately
+     *   before compressing WebP to disk asynchronously on [bgScope].
      */
     override suspend fun getOrCreateThumbnailBitmap(
         context: Context,
         noteFile: File,
         pdfExportManager: PdfExportManager?,
-        lastModifiedMs: Long
+        lastModifiedMs: Long,
+        highQuality: Boolean,
+        lastPage: Boolean
     ): ImageBitmap? {
         val modTime = if (lastModifiedMs > 0L) lastModifiedMs else 0L
-        val cacheKey = cacheKeyFor(noteFile, modTime)
+        val cacheKey = cacheKeyFor(noteFile, modTime, lastPage = lastPage, highQuality = highQuality)
 
         // 1. Instant 0ms memory hit
-        getCachedThumbnail(noteFile, modTime)?.let { return it }
+        getCachedThumbnail(noteFile, modTime, highQuality = highQuality, lastPage = lastPage)?.let { return it }
 
-        // 2. Execute all disk checks and decodes on background IO dispatcher
+        // 2. Execute all disk checks and decodes on bounded background IO dispatcher
         return withContext(diskReadDispatcher) {
             if (!noteFile.exists() || noteFile.length() == 0L) return@withContext null
 
             val thumbDir = File(context.cacheDir, "thumbnails").apply { if (!exists()) mkdirs() }
             val cachedFile = File(thumbDir, cacheKey)
 
-            // Fast disk cache hit: decode on unthrottled diskReadDispatcher
+            // Fast disk cache hit: decode directly without touching the source .xopp/.pdf
             if (cachedFile.exists() && cachedFile.length() > 0) {
                 resolved[cacheKey] = cachedFile
-                val bitmap = decodeBitmapFromFile(cachedFile)
+                val bitmap = decodeBitmapFromFile(cachedFile, highQuality = highQuality)
                 if (bitmap != null) {
+                    try { bitmap.prepareToDraw() } catch (_: Throwable) {}
                     val img = bitmap.asImageBitmap()
                     strongCache.put(cacheKey, img)
                     if (pinnedRecentKeys.contains(cacheKey)) {
@@ -325,15 +408,18 @@ object ThumbnailManager : IThumbnailManager {
                 }
             }
 
-            // 3. Queue in-flight render on independent thumbnailScope
+            // 3. Queue in-flight render on independent low-priority thumbnailScope
+            val targetWidth = if (highQuality) HIGH_QUALITY_THUMBNAIL_WIDTH else THUMBNAIL_WIDTH
+            val webpQuality = if (highQuality) HIGH_QUALITY_WEBP_QUALITY else STANDARD_WEBP_QUALITY
             val deferred = synchronized(inFlightJobs) {
                 inFlightJobs.getOrPut(cacheKey) {
                     thumbnailScope.async {
                         try {
                             if (cachedFile.exists() && cachedFile.length() > 0) {
                                 resolved[cacheKey] = cachedFile
-                                val bitmap = decodeBitmapFromFile(cachedFile)
+                                val bitmap = decodeBitmapFromFile(cachedFile, highQuality = highQuality)
                                 if (bitmap != null) {
+                                    try { bitmap.prepareToDraw() } catch (_: Throwable) {}
                                     val img = bitmap.asImageBitmap()
                                     strongCache.put(cacheKey, img)
                                     if (pinnedRecentKeys.contains(cacheKey)) {
@@ -343,31 +429,40 @@ object ThumbnailManager : IThumbnailManager {
                                 }
                             }
 
-                            // Heavy render bounded to 4 parallel workers
-                            val renderedBitmap = withContext(renderDispatcher) {
-                                renderThumbnailBitmap(context, noteFile, pdfExportManager)
-                            }
+                            // Heavy render on shared low-priority 2-thread executor
+                            val renderedBitmap = renderThumbnailBitmap(
+                                context = context,
+                                noteFile = noteFile,
+                                pdfExportManager = pdfExportManager,
+                                targetWidth = targetWidth,
+                                lastPage = lastPage,
+                                preferRgb565 = !highQuality
+                            )
 
                             if (renderedBitmap != null) {
-                                val lock = fileLocks.getOrPut(cacheKey) { Mutex() }
-                                lock.withLock {
-                                    if (!cachedFile.exists() || cachedFile.length() == 0L) {
-                                        try {
-                                            FileOutputStream(cachedFile).use { out ->
-                                                renderedBitmap.compress(webpCompressFormat, 85, out)
-                                            }
-                                            resolved[cacheKey] = cachedFile
-                                            scheduleAsyncTrim(thumbDir)
-                                        } catch (e: Exception) {
-                                            Log.w(TAG, "Failed to save thumbnail to disk for ${noteFile.name}", e)
-                                        }
-                                    }
-                                }
-
+                                try { renderedBitmap.prepareToDraw() } catch (_: Throwable) {}
                                 val img = renderedBitmap.asImageBitmap()
                                 strongCache.put(cacheKey, img)
                                 if (pinnedRecentKeys.contains(cacheKey)) {
                                     pinnedRecentsCache[cacheKey] = img
+                                }
+
+                                // Persist WebP asynchronously so callers receive the bitmap immediately
+                                bgScope.launch {
+                                    val lock = fileLocks.getOrPut(cacheKey) { Mutex() }
+                                    lock.withLock {
+                                        if (!cachedFile.exists() || cachedFile.length() == 0L) {
+                                            try {
+                                                FileOutputStream(cachedFile).use { out ->
+                                                    renderedBitmap.compress(webpCompressFormat, webpQuality, out)
+                                                }
+                                                resolved[cacheKey] = cachedFile
+                                                scheduleAsyncTrim(thumbDir)
+                                            } catch (e: Exception) {
+                                                Log.w(TAG, "Failed to save thumbnail to disk for ${noteFile.name}", e)
+                                            }
+                                        }
+                                    }
                                 }
                                 return@async img
                             }
@@ -389,7 +484,6 @@ object ThumbnailManager : IThumbnailManager {
                 }
                 res
             } catch (e: CancellationException) {
-                // Caller composable was disposed/cancelled, but background render job continues in thumbnailScope
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to resolve thumbnail for ${noteFile.name}", e)
@@ -405,10 +499,12 @@ object ThumbnailManager : IThumbnailManager {
         context: Context,
         noteFile: File,
         pdfExportManager: PdfExportManager?,
-        lastModifiedMs: Long
+        lastModifiedMs: Long,
+        highQuality: Boolean,
+        lastPage: Boolean
     ): File? {
         val modTime = if (lastModifiedMs > 0L) lastModifiedMs else 0L
-        val cacheKey = cacheKeyFor(noteFile, modTime)
+        val cacheKey = cacheKeyFor(noteFile, modTime, lastPage = lastPage, highQuality = highQuality)
         val thumbDir = File(context.cacheDir, "thumbnails").apply { if (!exists()) mkdirs() }
         val cachedFile = File(thumbDir, cacheKey)
 
@@ -419,8 +515,14 @@ object ThumbnailManager : IThumbnailManager {
 
         if (!noteFile.exists() || noteFile.length() == 0L) return null
 
-        // Generate bitmap and save
-        val bitmap = getOrCreateThumbnailBitmap(context, noteFile, pdfExportManager, modTime)
+        val bitmap = getOrCreateThumbnailBitmap(
+            context = context,
+            noteFile = noteFile,
+            pdfExportManager = pdfExportManager,
+            lastModifiedMs = modTime,
+            highQuality = highQuality,
+            lastPage = lastPage
+        )
         if (bitmap != null && cachedFile.exists() && cachedFile.length() > 0) {
             resolved[cacheKey] = cachedFile
             return cachedFile
@@ -438,17 +540,25 @@ object ThumbnailManager : IThumbnailManager {
     private suspend fun renderThumbnailBitmap(
         context: Context,
         noteFile: File,
-        pdfExportManager: PdfExportManager? = null
+        pdfExportManager: PdfExportManager? = null,
+        targetWidth: Int = THUMBNAIL_WIDTH,
+        lastPage: Boolean = false,
+        preferRgb565: Boolean = true
     ): Bitmap? = withContext(renderDispatcher) {
         val ext = noteFile.extension.lowercase()
 
         if (ext == "pdf") {
-            return@withContext renderPdfToBitmap(noteFile, THUMBNAIL_WIDTH)
+            return@withContext renderPdfToBitmap(noteFile, targetWidth, lastPage = lastPage)
         }
 
         if (ext == "xopp" || ext == "xoj") {
-            // Fast Path: Native Vector XOPP Renderer (full resolution vector rendering)
-            val nativeBitmap = XoppNativeRenderer.renderPageZero(context, noteFile, THUMBNAIL_WIDTH)
+            val nativeBitmap = XoppNativeRenderer.renderPage(
+                context = context,
+                noteFile = noteFile,
+                targetWidth = targetWidth,
+                lastPage = lastPage,
+                preferRgb565 = preferRgb565
+            )
             if (nativeBitmap != null) {
                 return@withContext nativeBitmap
             }
@@ -460,7 +570,7 @@ object ThumbnailManager : IThumbnailManager {
                 try {
                     val converted = pdfExportManager.convertXoppToPdf(noteFile, tempPdf)
                     if (converted.isSuccess) {
-                        return@withContext renderPdfToBitmap(tempPdf, THUMBNAIL_WIDTH)
+                        return@withContext renderPdfToBitmap(tempPdf, targetWidth, lastPage = lastPage)
                     } else {
                         Log.w(TAG, "Headless fallback also failed for ${noteFile.name}")
                     }
@@ -475,12 +585,17 @@ object ThumbnailManager : IThumbnailManager {
         null
     }
 
-    private fun renderPdfToBitmap(pdfFile: File, targetWidth: Int): Bitmap? {
-        return try {
+    private suspend fun renderPdfToBitmap(
+        pdfFile: File,
+        targetWidth: Int,
+        lastPage: Boolean = false
+    ): Bitmap? = pdfRenderMutex.withLock {
+        return@withLock try {
             ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)?.use { pfd ->
                 PdfRenderer(pfd).use { renderer ->
                     if (renderer.pageCount > 0) {
-                        renderer.openPage(0).use { page ->
+                        val pageIndex = if (lastPage) renderer.pageCount - 1 else 0
+                        renderer.openPage(pageIndex).use { page ->
                             val targetHeight = ((targetWidth.toFloat() * page.height) / page.width).toInt().coerceIn(200, 2400)
 
                             val bitmap = createBitmap(targetWidth, targetHeight)
@@ -540,7 +655,7 @@ object ThumbnailManager : IThumbnailManager {
                     }
                 }
                 if (base64Builder.isNotEmpty()) {
-                    val rawStr = base64Builder.toString().replace(Regex("\\s+"), "")
+                    val rawStr = base64Builder.toString().replace(whitespaceRegex, "")
                     java.util.Base64.getDecoder().decode(rawStr)
                 } else {
                     null
@@ -565,9 +680,12 @@ object ThumbnailManager : IThumbnailManager {
         }
     }
 
-    private fun decodeBitmapFromFile(file: File): Bitmap? {
+    private fun decodeBitmapFromFile(file: File, highQuality: Boolean = false): Bitmap? {
         return try {
-            BitmapFactory.decodeFile(file.absolutePath)
+            val options = BitmapFactory.Options().apply {
+                inPreferredConfig = if (highQuality) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeFile(file.absolutePath, options)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to decode thumbnail from disk: ${file.name}", e)
             null
@@ -576,46 +694,40 @@ object ThumbnailManager : IThumbnailManager {
 
     /**
      * Dedicated background prefetching for recent notes.
-     * Pre-warms embedded previews instantly and pins decoded thumbnails in [pinnedRecentsCache].
+     * Uses the shared low-priority render executor and pins decoded thumbnails in [pinnedRecentsCache].
      */
     override fun prefetchRecentThumbnails(
         context: Context,
         notes: List<NoteDocument>,
         pdfExportManager: PdfExportManager?,
-        scope: CoroutineScope
+        scope: CoroutineScope,
+        highQuality: Boolean
     ) {
         if (notes.isEmpty()) return
+        val lastPage = showLastPage
         val currentKeys = notes.map {
             val modTime = if (it.lastModifiedMs > 0L) it.lastModifiedMs else 0L
-            cacheKeyFor(it.file, modTime)
+            cacheKeyFor(it.file, modTime, lastPage = lastPage, highQuality = highQuality)
         }.toSet()
         pinnedRecentKeys.clear()
         pinnedRecentKeys.addAll(currentKeys)
 
-        scope.launch(Dispatchers.IO) {
-            // Step 1: Pre-warm embedded previews immediately (<1ms per note)
-            for (note in notes) {
-                if (note.fileType == dev.ilamparithi.aournalpp.model.NoteFileType.XOPP ||
-                    note.fileType == dev.ilamparithi.aournalpp.model.NoteFileType.XOJ
-                ) {
-                    val key = cacheKeyFor(note.file, note.lastModifiedMs) + "_emb"
-                    if (!embeddedCache.containsKey(key)) {
-                        try {
-                            getOrCreateEmbeddedPreviewBitmap(note.file, note.lastModifiedMs)
-                        } catch (_: Exception) {}
-                    }
-                }
-            }
-
-            // Step 2: Load and pin recent thumbnails in parallel (4-way parallelism)
-            val prefetchDispatcher = Dispatchers.IO.limitedParallelism(4)
+        scope.launch(renderDispatcher) {
+            // Load and pin recent thumbnails using the shared low-priority 2-thread executor
             notes.map { note ->
-                async(prefetchDispatcher) {
+                async(renderDispatcher) {
                     val modTime = if (note.lastModifiedMs > 0L) note.lastModifiedMs else 0L
-                    val cacheKey = cacheKeyFor(note.file, modTime)
+                    val cacheKey = cacheKeyFor(note.file, modTime, lastPage = lastPage, highQuality = highQuality)
                     if (pinnedRecentsCache[cacheKey] == null) {
                         try {
-                            val bmp = getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
+                            val bmp = getOrCreateThumbnailBitmap(
+                                context = context,
+                                noteFile = note.file,
+                                pdfExportManager = pdfExportManager,
+                                lastModifiedMs = note.lastModifiedMs,
+                                highQuality = highQuality,
+                                lastPage = lastPage
+                            )
                             if (bmp != null) {
                                 pinnedRecentsCache[cacheKey] = bmp
                             }
@@ -629,27 +741,34 @@ object ThumbnailManager : IThumbnailManager {
     }
 
     /**
-     * Background prefetching helper: warms up the memory & disk caches for a list of notes.
-     * Prioritizes near-viewport items without saturating CPU render threads or causing memory thrash.
+     * Background prefetching helper: warms up the memory & disk caches for near-viewport notes.
+     * Uses the shared low-priority render executor and caps prefetch batch size to avoid GC spikes.
      */
     override fun prefetchThumbnails(
         context: Context,
         notes: List<NoteDocument>,
         pdfExportManager: PdfExportManager?,
-        scope: CoroutineScope
+        scope: CoroutineScope,
+        highQuality: Boolean
     ) {
         if (notes.isEmpty()) return
-        // Prioritize viewport and near-viewport notes (up to 32)
-        val targetNotes = notes.take(32)
-        scope.launch(Dispatchers.IO) {
-            val prefetchDispatcher = Dispatchers.IO.limitedParallelism(4)
+        val lastPage = showLastPage
+        val targetNotes = notes.take(PREFETCH_LIMIT)
+        scope.launch(renderDispatcher) {
             targetNotes.map { note ->
-                async(prefetchDispatcher) {
+                async(renderDispatcher) {
                     val modTime = if (note.lastModifiedMs > 0L) note.lastModifiedMs else 0L
-                    val cacheKey = cacheKeyFor(note.file, modTime)
+                    val cacheKey = cacheKeyFor(note.file, modTime, lastPage = lastPage, highQuality = highQuality)
                     if (strongCache[cacheKey] == null && softCache[cacheKey]?.get() == null && pinnedRecentsCache[cacheKey] == null) {
                         try {
-                            getOrCreateThumbnailBitmap(context, note.file, pdfExportManager, note.lastModifiedMs)
+                            getOrCreateThumbnailBitmap(
+                                context = context,
+                                noteFile = note.file,
+                                pdfExportManager = pdfExportManager,
+                                lastModifiedMs = note.lastModifiedMs,
+                                highQuality = highQuality,
+                                lastPage = lastPage
+                            )
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
                         }

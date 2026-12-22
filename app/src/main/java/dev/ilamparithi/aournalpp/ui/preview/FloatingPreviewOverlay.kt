@@ -58,8 +58,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -220,19 +223,38 @@ private fun FloatingPreviewOverlay(
     val currentAlpha = fadeAlpha.value
     if (currentAlpha <= 0.001f) return
 
-    val bitmap = remember(data.thumbnailFile, data.note.file) {
-        data.thumbnailFile?.let { file ->
-            if (file.exists() && file.length() > 0) {
+    val bitmapState by produceState<Bitmap?>(
+        initialValue = null,
+        key1 = data.thumbnailFile,
+        key2 = data.note.path
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val showLastPage = dev.ilamparithi.aournalpp.utils.ThumbnailManager.showLastPage
+            val hqFile = dev.ilamparithi.aournalpp.utils.ThumbnailManager.getCachedThumbnailFile(
+                noteFile = data.note.file,
+                lastModifiedMs = data.note.lastModifiedMs,
+                highQuality = true,
+                lastPage = showLastPage
+            )
+            val candidateFile = when {
+                hqFile != null && hqFile.exists() && hqFile.length() > 0 -> hqFile
+                data.thumbnailFile != null && data.thumbnailFile.exists() && data.thumbnailFile.length() > 0 -> data.thumbnailFile
+                else -> null
+            }
+            candidateFile?.let { file ->
                 try {
                     val opts = BitmapFactory.Options().apply {
                         inScaled = false
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                     }
                     BitmapFactory.decodeFile(file.absolutePath, opts)
-                } catch (e: Exception) { null }
-            } else null
+                } catch (_: Exception) {
+                    null
+                }
+            }
         }
     }
+    val bitmap = bitmapState
 
     BoxWithConstraints(
         modifier = Modifier

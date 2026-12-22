@@ -78,6 +78,9 @@ object XoppNativeRenderer {
         globalDisable.set(true)
     }
 
+    /** Cached clear xfermode to avoid per-stroke allocations on notes with eraser strokes. */
+    private val clearXfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+
     /**
      * Attempts to render the first page of [noteFile] (.xopp or .xoj) directly to a [Bitmap].
      * Returns null if native rendering fails, signaling that the caller should fall back to headless CLI.
@@ -86,6 +89,24 @@ object XoppNativeRenderer {
         context: Context,
         noteFile: File,
         targetWidth: Int = DEFAULT_THUMBNAIL_WIDTH
+    ): Bitmap? = renderPage(
+        context = context,
+        noteFile = noteFile,
+        targetWidth = targetWidth,
+        lastPage = false,
+        preferRgb565 = false
+    )
+
+    /**
+     * Renders either page 0 ([lastPage] = false) or the final page ([lastPage] = true) of [noteFile].
+     * When [preferRgb565] is true, uses RGB_565 to cut RAM and GPU texture upload bytes in half.
+     */
+    fun renderPage(
+        context: Context,
+        noteFile: File,
+        targetWidth: Int = DEFAULT_THUMBNAIL_WIDTH,
+        lastPage: Boolean = false,
+        preferRgb565: Boolean = true
     ): Bitmap? {
         if (!noteFile.exists() || noteFile.length() == 0L) return null
         if (globalDisable.get()) return null
@@ -110,7 +131,14 @@ object XoppNativeRenderer {
                 buffered
             }
 
-            return parseAndRenderPageZero(context, noteFile, xmlStream, targetWidth)
+            return parseAndRenderPage(
+                context = context,
+                noteFile = noteFile,
+                stream = xmlStream,
+                targetWidth = targetWidth,
+                lastPage = lastPage,
+                preferRgb565 = preferRgb565
+            )
         } catch (e: Exception) {
             logW("Native rendering failed for ${noteFile.name}: ${e.message}")
             return null
@@ -154,13 +182,15 @@ object XoppNativeRenderer {
         }
     }
 
-    private fun parseAndRenderPageZero(
+    private fun parseAndRenderPage(
         context: Context,
         noteFile: File,
         stream: InputStream,
-        targetWidth: Int
+        targetWidth: Int,
+        lastPage: Boolean,
+        preferRgb565: Boolean
     ): Bitmap? {
-        val parsed = dev.ilamparithi.aournalpp.utils.xopp.XoppParser.parsePageZero(stream) ?: return null
+        val parsed = dev.ilamparithi.aournalpp.utils.xopp.XoppParser.parsePage(stream, lastPage = lastPage) ?: return null
         if (disabledForVersion[parsed.creatorVersion] == true) {
             return null
         }
@@ -183,7 +213,8 @@ object XoppNativeRenderer {
                 strokes = parsed.strokes,
                 texts = parsed.texts,
                 images = decodedImages,
-                targetWidth = targetWidth
+                targetWidth = targetWidth,
+                preferRgb565 = preferRgb565
             )
         } finally {
             decodedImages.forEach { it.bitmap?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() } }
@@ -199,22 +230,27 @@ object XoppNativeRenderer {
         strokes: List<StrokeElement>,
         texts: List<TextElement>,
         images: List<ImageElement>,
-        targetWidth: Int
+        targetWidth: Int,
+        preferRgb565: Boolean
     ): Bitmap {
         val aspect = pageHeight / pageWidth
         val targetHeight = (targetWidth * aspect).toInt().coerceIn(200, 3000)
         val scale = targetWidth.toFloat() / pageWidth
 
-        val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+        // PdfRenderer.Page.render requires ARGB_8888 target bitmap; non-PDF notes can use RGB_565 safely.
+        val useRgb565 = preferRgb565 && background?.type != "pdf"
+        val bitmapConfig = if (useRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+        val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, bitmapConfig)
         val canvas = Canvas(bitmap)
 
-        // 1. Render Background
-        renderBackground(context, noteFile, canvas, targetWidth, targetHeight, scale, background)
+        // 1. Render Background (renders PDF directly into destination bitmap without allocating a second copy)
+        renderBackground(context, noteFile, canvas, bitmap, targetWidth, targetHeight, scale, background)
 
-        // 2. Render Images (embedded pictures)
+        // 2. Render Images (embedded pictures) — reuse single RectF
+        val dstRect = android.graphics.RectF()
         for ((left, top, right, bottom, bmp) in images) {
             if (bmp == null) continue
-            val dstRect = android.graphics.RectF(
+            dstRect.set(
                 left * scale,
                 top * scale,
                 right * scale,
@@ -247,16 +283,22 @@ object XoppNativeRenderer {
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        val reusablePath = Path()
 
         for ((tool, color, width, pts) in strokes) {
             if (pts.size < 2) continue
 
-            when (tool.lowercase()) {
-                "eraser" -> {
-                    strokePaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+            val isEraser = tool.equals("eraser", ignoreCase = true)
+            val isHighlighter = !isEraser && tool.equals("highlighter", ignoreCase = true)
+            when {
+                isEraser -> {
+                    strokePaint.xfermode = clearXfermode
                     strokePaint.strokeWidth = (width * scale).coerceAtLeast(1f)
                 }
-                "highlighter" -> {
+                isHighlighter -> {
                     strokePaint.xfermode = null
                     val alpha = (Color.alpha(color) * 0.45f).toInt().coerceIn(30, 140)
                     strokePaint.color = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
@@ -273,17 +315,18 @@ object XoppNativeRenderer {
                 val px = pts[0] * scale
                 val py = pts[1] * scale
                 val radius = strokePaint.strokeWidth / 2f
-                val fillPaint = Paint(strokePaint).apply { style = Paint.Style.FILL }
+                fillPaint.xfermode = strokePaint.xfermode
+                fillPaint.color = strokePaint.color
                 canvas.drawCircle(px, py, radius, fillPaint)
             } else {
-                val path = Path()
-                path.moveTo(pts[0] * scale, pts[1] * scale)
+                reusablePath.rewind()
+                reusablePath.moveTo(pts[0] * scale, pts[1] * scale)
                 var i = 2
                 while (i < pts.size - 1) {
-                    path.lineTo(pts[i] * scale, pts[i + 1] * scale)
+                    reusablePath.lineTo(pts[i] * scale, pts[i + 1] * scale)
                     i += 2
                 }
-                canvas.drawPath(path, strokePaint)
+                canvas.drawPath(reusablePath, strokePaint)
             }
         }
 
@@ -298,6 +341,7 @@ object XoppNativeRenderer {
         context: Context,
         noteFile: File,
         canvas: Canvas,
+        targetBitmap: Bitmap,
         width: Int,
         height: Int,
         scale: Float,
@@ -310,7 +354,7 @@ object XoppNativeRenderer {
 
         when (bg.type) {
             "pdf" -> {
-                renderPdfBackground(noteFile, canvas, width, height, bg)
+                renderPdfBackground(noteFile, targetBitmap, bg)
             }
             "solid" -> {
                 when (bg.style) {
@@ -324,9 +368,7 @@ object XoppNativeRenderer {
 
     private fun renderPdfBackground(
         noteFile: File,
-        canvas: Canvas,
-        width: Int,
-        height: Int,
+        targetBitmap: Bitmap,
         bg: PageBackground
     ) {
         var pdfFile: File? = null
@@ -374,14 +416,8 @@ object XoppNativeRenderer {
                         val pageIndex = (bg.pdfPageNo - 1).coerceIn(0, renderer.pageCount - 1)
                         if (renderer.pageCount > 0) {
                             renderer.openPage(pageIndex).use { page ->
-                                val pdfBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                                try {
-                                    pdfBitmap.eraseColor(Color.WHITE)
-                                    page.render(pdfBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                    canvas.drawBitmap(pdfBitmap, 0f, 0f, null)
-                                } finally {
-                                    pdfBitmap.recycle()
-                                }
+                                targetBitmap.eraseColor(Color.WHITE)
+                                page.render(targetBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                             }
                         }
                     }

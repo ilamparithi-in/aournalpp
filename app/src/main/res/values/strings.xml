@@ -1340,6 +1340,11 @@
     <string name="pref_motion_title">Motion &amp; Animations</string>
     <string name="pref_reduce_animations_title">Reduce Animations</string>
     <string name="pref_reduce_animations_desc">Disable expressive motion effects and sunburst spinners for improved performance on lower-end devices.</string>
+    <string name="pref_thumbnail_page_title">Preview &amp; Thumbnail Page</string>
+    <string name="pref_thumbnail_page_desc">Choose whether note cards and floating previews show the first or last page.</string>
+    <string name="pref_thumbnail_page_first">First Page</string>
+    <string name="pref_thumbnail_page_last">Last Page</string>
+    <string name="msg_thumbnail_page_updated">Previews now show the %1$s</string>
     <string name="msg_reduce_animations_enabled">Reduce Animations enabled</string>
     <string name="msg_reduce_animations_disabled">Reduce Animations disabled</string>
 

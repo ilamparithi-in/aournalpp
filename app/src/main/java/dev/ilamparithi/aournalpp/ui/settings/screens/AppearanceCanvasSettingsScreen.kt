@@ -129,6 +129,11 @@ fun AppearanceCanvasSettingsScreen(
         mutableStateOf(generalPrefs.getBoolean(LinuxEnvironment.PREF_KEY_REDUCE_ANIMATIONS, false))
     }
 
+    // 5. Thumbnail & Preview Page Mode State
+    var thumbnailPageModePref by remember {
+        mutableStateOf(AppPreferences.getThumbnailPageMode(generalPrefs))
+    }
+
     val wallpaperPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -487,6 +492,78 @@ fun AppearanceCanvasSettingsScreen(
                                 )
                             }
                         }
+                    )
+                }
+            }
+
+            // =================================================================
+            // 4b. Previews & Thumbnails Page Group
+            // =================================================================
+            Text(
+                text = stringResource(R.string.pref_thumbnail_page_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SettingsIconBadge(
+                            imageVector = Icons.Default.Image,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.pref_thumbnail_page_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.pref_thumbnail_page_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    val pageModeButtons = listOf(
+                        ConnectedButtonItem(AppPreferences.THUMBNAIL_PAGE_FIRST, stringResource(R.string.pref_thumbnail_page_first)),
+                        ConnectedButtonItem(AppPreferences.THUMBNAIL_PAGE_LAST, stringResource(R.string.pref_thumbnail_page_last))
+                    )
+                    ConnectedButtonGroup(
+                        items = pageModeButtons,
+                        selectedItem = thumbnailPageModePref,
+                        onItemSelected = { value ->
+                            thumbnailPageModePref = value
+                            saveStringPref(AppPreferences.PREF_THUMBNAIL_PAGE_MODE, value)
+                            dev.ilamparithi.aournalpp.utils.ThumbnailManager.setShowLastPage(
+                                AppPreferences.isLastPageMode(value)
+                            )
+                            val label = context.getString(
+                                if (AppPreferences.isLastPageMode(value)) R.string.pref_thumbnail_page_last
+                                else R.string.pref_thumbnail_page_first
+                            ).lowercase()
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.msg_thumbnail_page_updated, label)
+                                )
+                            }
+                        },
+                        showCheckmark = true
                     )
                 }
             }
