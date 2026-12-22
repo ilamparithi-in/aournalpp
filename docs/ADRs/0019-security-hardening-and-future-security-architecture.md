@@ -57,22 +57,25 @@ This ADR records the immediate architectural remediations implemented to address
 
 ### 5. Least-Privilege FileProvider Configuration (SEC-05)
 - **Elimination of Wildcards**: All root `path="."` mappings in `file_paths.xml` are deleted.
-- **Explicit Functional Whitelist**: Only specific functional subdirectories required for note sharing, PDF export, camera capture, and clipboard transfers are exposed:
+- **Explicit Functional Whitelist**: Only specific functional subdirectories required for note sharing, PDF export, camera capture, log sharing, and clipboard transfers are exposed:
   - `<files-path name="internal_notes" path="home/Notes/" />`
   - `<cache-path name="shared_pdfs" path="shared_pdfs/" />`
   - `<cache-path name="shared_notes" path="shared_notes/" />`
   - `<cache-path name="clipboard" path="clipboard/" />`
+  - `<cache-path name="camera_captures" path="camera_captures/" />` (moved out of synced `Notes/.temp/`, `6390950`)
+  - `<cache-path name="shared_logs" path="shared_logs/" />`
   - `<external-path name="external_documents" path="Documents/Notes/" />`
 
 ### 6. Cloud Backup & Device Transfer Exclusions (SEC-06)
 - **Exclusion of Non-Transferable Keystore Data**: In `data_extraction_rules.xml` (Android 12+) and `backup_rules.xml` (Android 11 and below), `secure_cloud_credentials.xml` is excluded from cloud backup and device transfers.
 - **Exclusion of Native Rootfs and Databases**: Private app directories (`root`, `file`, `database`) housing Termux bootstrap files and SQLite caches are excluded from backup to prevent restore corruption.
 
-### 7. Explicit Network Security Configuration (SEC-07)
-- **Cleartext Disabled by Default**: `res/xml/network_security_config.xml` enforces `<base-config cleartextTrafficPermitted="false">`.
-- **Restricted Loopback Cleartext**: Cleartext HTTP is permitted solely for local development and test environments (`localhost`, `127.0.0.1`, `10.0.2.2`).
-- **Support for Private & User CAs**: `<certificates src="user" />` is trusted alongside `<certificates src="system" />` to enable self-hosted Nextcloud and WebDAV instances utilizing private organizational CAs.
-- **Transit Security Warning**: `WebDavStorageProvider` logs explicit security warnings if unencrypted HTTP is configured for a remote host.
+### 7. Explicit Network Security Configuration & Per-Service TLS Controls (SEC-07)
+- **Why XML Allows Cleartext (`6390950`)**: Android `network_security_config.xml` `<domain>` rules do not support CIDR masks for RFC 1918 LAN IPs (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`). Accordingly, `<base-config cleartextTrafficPermitted="true">` is set solely so raw LAN IPs remain reachable.
+- **Release Cleartext Blocking at OkHttp Layer (`6390950`)**: `StorageProviderFactory.LanOnlyCleartextInterceptor` is attached as both an application and network interceptor on `sharedHttpClient` and `GoogleOAuthManager`, blocking public-host cleartext HTTP (including per-hop redirects) in release builds.
+- **CA Trust Scope (`6390950`)**: Release builds trust `<certificates src="system" />` only. `<certificates src="user" />` is restricted to `<debug-overrides>` for local proxy inspection.
+- **Per-Service Self-Signed TLS (`6390950`)**: Self-hosted endpoints using self-signed certificates use an explicit per-service `trustSelfSignedCerts` opt-in toggle (with MITM disclaimer) persisted in `CredentialsVault` and isolated per OkHttp/FTPS client.
+- **Transit Security Warnings**: `WebDavStorageProvider`, FTP, and Nextcloud QR flows surface warnings when unencrypted HTTP/FTP is configured.
 
 ### 8. Hardened XML Parsing (SEC-08)
 - External DTD and entity expansion processing is disabled across all XML parsers:
@@ -118,3 +121,20 @@ To preserve security as Aournal++ scales, developers and contributors must adher
 ## Verification & Compliance
 - All PRs touching file extraction, cloud sync, or IPC must include negative test cases asserting that path traversal and unauthorized invocations are rejected.
 - Regular security regression suites (`SecurityRemediationTest`) must be maintained in CI covering `resolveSafeChild`, archive extraction guards, and XML parser configuration.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Completed Hardening Items Promoted from Future Work)
+The following items originally tracked under *Future Security Considerations* (or identified during subsequent audits) are now **implemented**:
+- **IPC & Socket Hardening**: Peer UID verification on `@aournal_ime_bridge` (`27563de`), `chmod 0700` on X11 socket directories (`208eaf7`), and Xlorie `-nolisten tcp` (`6390950`).
+- **SFTP Host Key Verification (`e06473f`)**: Replaced `PromiscuousVerifier` with TOFU host key verification backed by `CredentialsVault`.
+- **Additional Path & Archive Confinement**:
+  - `XournalConfigManager.resolveSafeZipEntry` guarding config ZIP imports (`6390950`).
+  - Canonical path checks in `CrossProcessLock` (`6390950`), `ProcessSupervisor.resolveNoteFile`, `DocumentRepository` share staging (`64d3a68`), `TrashRepository` (`6390950`), `NotesHomeConfigManager` (`208eaf7`), and PDF background confinement (`208eaf7`).
+  - Fail-closed XML `DOCDECL` handling in `XoppParser` and `WebDavStorageProvider` (`6390950`), plus XML attribute escaping in `PageTemplateParser` and `DesktopConfigGenerator` (`64d3a68`, `208eaf7`).
+  - Google Drive query literal escaping (`208eaf7`), atomic `WallpaperHelper` swap with size/format validation (`64d3a68`), and synchronized `CredentialsVault.purgeServicePermanently` (`64d3a68`).
+- **Bootstrap Supply-Chain Hardening**:
+  - GPG repository verification via tracked Termux keyring (`eccad74`), fail-closed cached `.deb` verification (`64d3a68`), safe tar extraction replacing `filter='fully_trusted'` and `os.system` calls (`208eaf7`), and `archive_sha256` verification in `bootstrap_manifest.json` (`208eaf7`).
+- **Per-Service Network Isolation (`6390950`)**: `LanOnlyCleartextInterceptor`, debug-only user CA trust, and isolated per-service `trustSelfSignedCerts` (see updated § 7 above).

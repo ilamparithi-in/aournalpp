@@ -17,10 +17,8 @@ class ToolbarSettingsTest {
     @Test
     fun testSettingsCategoryToolbar() {
         val category = SettingsCategory.TOOLBAR
-        assertEquals("Floating Toolbar", category.title)
-        assertTrue(category.description.contains("Placement"))
-        assertTrue(category.description.contains("collapse"))
-        assertTrue(category.description.contains("toolbar controls"))
+        assertEquals(R.string.pref_cat_toolbar, category.titleRes)
+        assertEquals(R.string.pref_cat_toolbar_desc, category.descriptionRes)
     }
 
     @Test

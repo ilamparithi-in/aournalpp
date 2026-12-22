@@ -1,46 +1,38 @@
 # ADR 0013: Modular Cloud Backup and Restore Subsystem (Nextcloud, WebDAV, Google Drive, SFTP, SMB3, FTP)
 
 ## Status
-Accepted
+Accepted (Specification maintained in [`docs/CLOUD_SYNC_SPECIFICATION.md`](../CLOUD_SYNC_SPECIFICATION.md))
+
+> [!IMPORTANT]
+> **Single Source of Truth for Sync Specification**: All detailed protocol specifications, data scope topology, Room schema (`sync_metadata`), 3-way reconciliation state matrix ($S_L$ vs $S_B$ vs $S_R$), deletion policies, mass-deletion circuit breaker, semantic config diffing, multi-service symmetry, conflict resolution workflows, concurrency controls, and scheduling rules are maintained authoritatively in [**`docs/CLOUD_SYNC_SPECIFICATION.md`**](../CLOUD_SYNC_SPECIFICATION.md).
+>
+> This ADR records only the high-level architectural decision to adopt a modular, multi-protocol cloud backup subsystem inside Aournal++.
 
 ## Context
-1. **Multi-Protocol Cloud Synchronization**: Users require flexible cloud backup and restoration across diverse remote storage endpoints:
-   - Dedicated Cloud Services: Google Drive (REST API v3 / OAuth2 PKCE), Nextcloud (WebDAV + App Password QR Code Scanner)
-   - Standard Protocols: FTP / FTPS (Explicit & Implicit TLS), SFTP (SSH File Transfer Protocol via `sshj`), SMB3 / Samba (Server Message Block v2/v3 via `smbj`), WebDAV
-2. **Dual-Mode Backup Architecture**:
-   - **Complete Backup**: Direct mirroring of local `$HOME` (`Notes/` including in-situ `Emergency Saves/` and `.config/xournalpp/`) under `<Remote Root>/Aournalpp/`.
-   - **Custom Mappings**: Granular mapping of individual local directories (e.g. `~/Notes/Biology` or external folders) to arbitrary remote server paths, browsable via hierarchical local and remote directory pickers and accessible directly from folder 3-dot menus.
-   - Multiple cloud services can run concurrently with their own complete backup toggles and custom folder mappings.
-3. **Differential Sync & Performance**: Unchanged files must not waste network bandwidth or battery. SHA-256 content hashes must be tracked in a Room database (`sync_metadata`) to achieve zero-byte transfer skips on unmodified documents, paired with configurable concurrency (1 to 4 parallel transfer workers).
-4. **Configurable Exclusion Filters**: The system must enforce default transient filtering (`.autosave.xopp`, `.sock`, `.tmp`, `.swp`, `.X0-lock`, `bootstrap_installed.ver`, binary caches) while allowing users to define custom filename regex patterns, extension inclusion/exclusion lists, and excluded folder paths, protected with long-press reset safeguards.
-5. **Secure Credential Vault**: Server credentials, SSH private keys, and OAuth2 tokens are stored in hardware-backed `EncryptedSharedPreferences` via Android Jetpack Security `MasterKey` (AES-256 GCM) with account uniqueness validation.
-6. **Automation & Synchronization**: Background backups orchestrated via `androidx.work.CoroutineWorker` (`BackupWorker`) with Android 14+ `FOREGROUND_SERVICE_TYPE_DATA_SYNC` notifications, daily scheduled sync, OneNote-style fast periodic foreground intervals (5m, 15m, 30m, 1h), on-app-exit hooks, and startup cloud change checks.
-7. **Top-Level Navigation & Quick Sync**: Dedicated "Cloud" tab in `MainActivity` with Speed-Dial FAB, full-page Transfer Queue subpage, and Quick Sync indicator buttons in Home and Document Hub top app bars.
+Users require offline-first, non-destructive cloud backup and bidirectional synchronization for Xournal++ notes (`.xopp`), assets, folder metadata (`.aoppfolder`), and device configuration across heterogeneous self-hosted and consumer cloud providers — without requiring external sync apps or locking users into a single vendor.
 
 ## Decision
 
-1. **Provider Abstraction (`CloudStorageProvider.kt` & `StorageProviderFactory.kt`)**:
-   - Created clean protocol interfaces decoupling transport layers from note domain semantics.
-   - Built specialized providers: `WebDavStorageProvider`, `GoogleDriveProvider`, `SftpStorageProvider`, `SmbStorageProvider`, and `FtpStorageProvider`.
-2. **Nextcloud QR Code Scanner (`NextcloudQrParser.kt` & `QrCodeScannerDialog.kt`)**:
-   - Integrated offline CameraX + ZXing scanner supporting `nc://`, `server:...;user:...;password:...`, JSON payloads, and raw token strings.
-3. **Google Drive OAuth2 Flow with PKCE (`GoogleOAuthManager.kt`)**:
-   - Implemented RFC 7636 Authorization Code Flow with PKCE, Chrome Custom Tabs redirect (`dev.ilamparithi.aournalpp:/oauth2redirect`), and token auto-refresh.
-4. **Room Differential Sync Database (`SyncDatabase.kt`)**:
-   - Created `sync_metadata` table keyed by composite `(serviceId, relativePath)` with SHA-256 checksums and timestamps.
-5. **Local & Remote Directory Browser (`FolderBrowserDialog.kt`)**:
-   - Unified breadcrumb browser for local filesystem notes and live remote endpoint directories.
-6. **Live Transfer Queue Subpage (`TransferQueueSubpage.kt` & `FileTransferQueueManager.kt`)**:
-   - StateFlow-based real-time queue subpage tracking active, queued, completed, and failed transfers with per-item progress, transfer speed (KB/s or MB/s), cancellation controls, and speed gauges.
-7. **Quick Sync & Background Automation (`QuickSyncButton.kt`, `BackupWorker.kt`, `BackupScheduler.kt`)**:
-   - Quick sync buttons with spinning indicator badges in Home and Document Hub headers.
-   - Configurable sync frequency, launch check for cloud changes, and automated on-exit sync.
-8. **Material 3 Cloud Hub (`CloudScreen.kt`, `ServiceConfigDialog.kt`, `CustomMappingDialog.kt`, `ExclusionFilterDialog.kt`)**:
-   - Speed-dial FAB with "Add Cloud Service" and "Add Custom Folder Mapping".
-   - Account uniqueness verification and long-press confirmation for filter resets.
+1. **Modular Provider Abstraction (`CloudStorageProvider` & `StorageProviderFactory`)**:
+   - Decouple transport protocols from note synchronization logic behind a common provider interface supporting Google Drive, Nextcloud, WebDAV, SFTP, SMB3, and FTP/FTPS.
+   - See [CLOUD_SYNC_SPECIFICATION.md § 2](../CLOUD_SYNC_SPECIFICATION.md#2-supported-storage-providers--transport-protocols) for supported protocols, authentication mechanisms (OAuth2 PKCE, Nextcloud QR Login Flow, SSH keys), and endpoint uniqueness rules.
+
+2. **Authoritative Sync Engine & Reconciliation Contract**:
+   - Synchronization, differential hashing, tombstone tracking, deletion safeguards, semantic config diffing, and decentralized multi-service symmetry are governed by [CLOUD_SYNC_SPECIFICATION.md §§ 3–9](../CLOUD_SYNC_SPECIFICATION.md#3-data-scopes--storage-topology).
+   - Detailed transport security controls (per-service TLS verification, `LanOnlyCleartextInterceptor`, SFTP TOFU host key verification) are documented in [ADR 0019](0019-security-hardening-and-future-security-architecture.md).
+
+3. **Background Automation & Notifications**:
+   - Background scheduling and WorkManager execution are specified in [CLOUD_SYNC_SPECIFICATION.md § 10](../CLOUD_SYNC_SPECIFICATION.md#10-automation-scheduling--workmanager-execution) (note: the legacy 5-minute interval was removed; valid intervals are `0, 15, 30, 60, 1440` minutes).
+   - Per-service progress, completion, error, and action-required notifications are governed by [ADR 0020](0020-notifications-and-foreground-service-lifecycle.md).
+
+4. **Material 3 Cloud Hub UI**:
+   - Dedicated **Cloud** top-level tab (`CloudScreen`) integrating configured services, expandable mapping sets, live transfer queue, and sync statistics directly on screen (replacing the earlier standalone transfer queue subpage, `dec128a`), plus Quick Sync header controls and a dedicated **Cloud Backup & Sync** category in Settings (`SettingsNavigationHost`).
+   - Interactive conflict resolution (`ConflictResolutionScreen`, `MultiServiceConflictDialog`, `ConfigDiffActivity`) and mass-deletion review (`MassDeletionReviewDialog`) surface only when user decisions are required.
+
+5. **Secure Credential Storage**:
+   - Server credentials, SSH fingerprints/keys, and OAuth tokens are persisted exclusively in `CredentialsVault` (see [ADR 0019](0019-security-hardening-and-future-security-architecture.md)).
 
 ## Consequences
-- Seamless backup and restore across all major personal cloud protocols (Nextcloud, Google Drive, SFTP, SMB3, FTP/FTPS).
-- Zero-byte differential sync for unchanged notes.
-- Quick sync button accessible from any major document view.
-- Real-time full-page transfer queue and speed monitoring.
+- Users can synchronize notes across any major personal or self-hosted cloud protocol with zero-data-loss reconciliation guarantees.
+- Spec evolution happens in a single document ([`docs/CLOUD_SYNC_SPECIFICATION.md`](../CLOUD_SYNC_SPECIFICATION.md)) rather than drifting across duplicate ADR text.
+- Verification matrix and required unit tests are tracked in [CLOUD_SYNC_SPECIFICATION.md § 11](../CLOUD_SYNC_SPECIFICATION.md#11-verification--testing-matrix) under [ADR 0018](0018-testing-strategy-testability-architecture-and-code-guidelines.md).

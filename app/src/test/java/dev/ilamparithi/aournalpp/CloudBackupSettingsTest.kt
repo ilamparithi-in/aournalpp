@@ -15,10 +15,17 @@ class CloudBackupSettingsTest {
     @Test
     fun testSettingsCategoryCloudBackupSync() {
         val category = SettingsCategory.CLOUD_BACKUP_SYNC
-        assertEquals("Cloud Backup & Sync", category.title)
-        assertTrue(category.description.contains("Safeguards"))
-        assertTrue(category.description.contains("automation"))
+        assertEquals(R.string.pref_cat_cloud_backup_sync, category.titleRes)
+        assertEquals(R.string.pref_cat_cloud_backup_sync_desc, category.descriptionRes)
         assertNotNull(category.icon)
+    }
+
+    @Test
+    fun testAllSettingsCategoriesHaveUniqueNonZeroStringResources() {
+        val entries = SettingsCategory.entries
+        assertTrue(entries.all { it.titleRes != 0 && it.descriptionRes != 0 })
+        assertEquals(entries.size, entries.map { it.titleRes }.toSet().size)
+        assertEquals(entries.size, entries.map { it.descriptionRes }.toSet().size)
     }
 
     @Test

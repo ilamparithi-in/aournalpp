@@ -12,16 +12,15 @@ Accepted
 
 ## Decision
 
-1. **Responsive Material 3 Expressive Shell (`MainActivity.kt`)**:
-   - Implemented `MainResponsiveAppShell` using `BoxWithConstraints`:
+1. **Responsive Material 3 Expressive Shell (`MainAppShell.kt` & `AppTab.kt`)**:
+   - Implemented in `MainAppShell.kt` using `BoxWithConstraints`:
      - Width >= 600dp (Tablets / Landscape): Left `NavigationRail` with expressive icon containers and page titles.
      - Width < 600dp (Phones / Portrait): Bottom `NavigationBar`.
-   - Embedded pages: **Notes**, **Settings**, and **About & Licenses**.
+   - Visible tabs (`computeVisibleAppTabs`): **Home** (`HOME`), **Notes** (`FILES`), **Cloud** (`CLOUD`), and **Settings** (`SETTINGS`), plus **Workspace** (`WORKSPACE`, `ActiveWorkspacePortalScreen`) when a canvas session is running. **About & Licenses** is nested inside Settings (see ADR 0021).
 
-2. **Headless Page-0 Thumbnail Generation (`ThumbnailManager.kt`)**:
-   - Utilizes Android's native `android.graphics.pdf.PdfRenderer`.
-   - `.pdf` files are rendered directly from disk.
-   - `.xopp` / `.xoj` notes are converted headlessly to temporary PDFs via `PdfExportManager` and rendered to disk-cached 400px PNGs in `cacheDir/thumbnails/`.
+2. **Headless Page Previews (`ThumbnailManager.kt`)**:
+   - Utilizes Android's native `android.graphics.pdf.PdfRenderer` for PDFs and `XoppParser` + `XoppNativeRenderer` (with headless fallback) for `.xopp` / `.xoj` notes.
+   - Disk-cached as **WebP** (`WEBP_LOSSY` quality 82 for 600px `RGB_565` standard thumbnails; quality 92 for 1200px `ARGB_8888` `_hq` previews used on Home recent notes) in `cacheDir/thumbnails/`, with configurable **First Page / Last Page** mode (`PREF_THUMBNAIL_PAGE_MODE`). See ADR 0022 for threading, caching, and scroll-contention architecture.
 
 3. **Subfolders, `.aoppfolder` Metadata & Trashcan (`DocumentRepository.kt`)**:
    - Strictly scans `.xopp`, `.xoj`, and `.pdf` formats.
@@ -50,4 +49,8 @@ Accepted
 - **Decision Update (§ 5)**:
   - **System Back Gesture (`handleSmartBackPress`)**: Now dismisses active modal/dialog popups if present. If no dialog is open, it calls `navigateBackToHome()`, returning to the Document Hub while keeping the X11 session alive in the background for instant resumption.
   - **Explicit Window Close (`handleCloseWindow`)**: The `Ctrl+Q` close sequence and the 3-rapid-tap emergency force-close dialog trigger (3 presses within 2 seconds) were migrated from the system back gesture to the explicit Window Close button on the floating header and multi-window switcher gallery.
+
+### Amendment (December 2026 — Shell Decomposition & Trash Hardening)
+- `MainActivity` was decomposed into `MainAppShell`, `MainActivityEmergencyManager`, `MainActivityIntentHandler`, and `HomeViewModel` (`1a7eb5c`, `0182695`).
+- Trash handling moved into `TrashRepository` with atomic `.trash_manifest.json` updates under `manifestLock` and canonical path verification (`6390950`, `208eaf7`).
 

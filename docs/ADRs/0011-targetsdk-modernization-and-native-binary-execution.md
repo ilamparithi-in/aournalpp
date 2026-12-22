@@ -1,4 +1,4 @@
-# ADR 0011: Target SDK 36 Modernization, W^X SELinux Compliance & Dynamic Path Translation Shim
+# ADR 0011: Target SDK Modernization (36 → 37), W^X SELinux Compliance & Dynamic Path Translation Shim
 
 ## Status
 Accepted
@@ -14,7 +14,7 @@ Accepted
 ## Decision
 
 ### 1. Target SDK Bump (`gradle/libs.versions.toml`)
-- Bumped `targetSdk = "36"` (Android 16).
+- Initially bumped `targetSdk = "36"` (Android 16); subsequently upgraded to **`targetSdk = "37"`** (`compileSdk = 37`, minor `2`).
 
 ### 2. Native Library Packaging Architecture (`build_bootstrap.py` & `app/build.gradle.kts`)
 - Configured `useLegacyPackaging = true` in Gradle packaging options and `android:extractNativeLibs="true"` in [`AndroidManifest.xml`](file:///home/ilam_common/DevHome/GitHub/xopp-android/app/src/main/AndroidManifest.xml).
@@ -56,3 +56,15 @@ Accepted
 
 ### Considerations
 - Direct execution via raw shell paths like `sh -c /data/data/.../files/usr/bin/foo` is prohibited on modern Android; all standalone native executables must be packaged as `lib*.so` and resolved through `env.resolveExecutable(name)`.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Shim Socket Redirection, Library Search Order & Symlink Extraction)
+- **`xopp-shim.c` Updates (`53494a4`, `27563de`, `188d8ae`)**:
+  - Redirects hardcoded X11 Unix socket paths to `$TMPDIR` (for `libxcb` compatibility).
+  - Guards `ime_sock_fd` with a mutex and NUL-terminates `strncpy` buffers.
+  - Removed the unused `xmlTextWriterWriteAttribute` hook.
+- **`LD_LIBRARY_PATH` Precedence (`042fa75`)**: Prioritizes `$PREFIX/lib` ahead of `nativeLibraryDir` so Termux binaries link against Termux's `libc++_shared` instead of the NDK copy.
+- **Android Symlink Normalization (`fe01259`)**: `BootstrapInstaller.isSymlinkTargetWithinRoot` normalizes relative and rewritten absolute symlink targets against `canonicalRoot` so `.so` symlinks extract cleanly across `/data/user/0` → `/data/data`.

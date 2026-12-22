@@ -119,3 +119,12 @@ When writing or refactoring production code in Aournal++, adhere to the followin
 - **Quality & Velocity**: Continuous integration runs host unit tests across both modules in under 4 seconds, providing instant regression feedback.
 - **Maintainability**: Future refactorings of ViewModels or runtime configs are guarded by unit tests rather than requiring slow manual builds.
 - **Standardization**: All new ViewModels and domain components follow the `@JvmOverloads` constructor injection pattern by default.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Enforcement Milestone)
+- **Shadow Implementation Elimination (`9a1acc5`, `27563de`)**: Removed all remaining shadow-implementation tests across 17 test suites by extracting pure production helpers (e.g., `evaluateStorageSpace`, `determinePreferenceValueType`, `findSwitchTarget`, `RapidTapDetector`, `TitleResizeTracker`, `MappingSet.filter`, `LinuxLocaleManager.resolveLocaleEnvForTag`).
+- **`:runtime-manager` Strict JVM Testing (`9a1acc5`)**: Removed `isReturnDefaultValues` from `runtime-manager/build.gradle.kts` and fixed corresponding mocks in `CrossProcessLockTest` and `DesktopConfigGeneratorTest`.
+- **CI Gates (`9a1acc5`, `27563de`)**: Added `:runtime-manager:lintDebug` to `pr-validation.yml` and enforced unit-test and lint gates in `beta-release.yml` and `production-release.yml`.

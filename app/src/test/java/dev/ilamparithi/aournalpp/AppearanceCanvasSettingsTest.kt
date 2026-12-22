@@ -15,11 +15,8 @@ class AppearanceCanvasSettingsTest {
     @Test
     fun testSettingsCategoryAppearanceCanvas() {
         val category = SettingsCategory.APPEARANCE_CANVAS
-        assertEquals("Appearance & Canvas", category.title)
-        assertTrue(category.description.contains("App theme"))
-        assertTrue(category.description.contains("GTK canvas theme"))
-        assertTrue(category.description.contains("wallpaper"))
-        assertTrue(category.description.contains("animations"))
+        assertEquals(R.string.pref_cat_appearance_canvas, category.titleRes)
+        assertEquals(R.string.pref_cat_appearance_canvas_desc, category.descriptionRes)
     }
 
     @Test

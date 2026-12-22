@@ -413,7 +413,7 @@ private fun CategoryNavTile(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = category.title,
+                    text = stringResource(category.titleRes),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -422,7 +422,7 @@ private fun CategoryNavTile(
                     modifier = if (isSelected) Modifier.basicMarquee() else Modifier
                 )
                 Text(
-                    text = category.description,
+                    text = stringResource(category.descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -461,7 +461,7 @@ private fun CompactCategoryRow(
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = category.title,
+                    text = stringResource(category.titleRes),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -469,7 +469,7 @@ private fun CompactCategoryRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = category.description,
+                    text = stringResource(category.descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

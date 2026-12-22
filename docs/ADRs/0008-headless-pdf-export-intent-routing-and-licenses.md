@@ -50,3 +50,14 @@ Accepted
 - Complete document organization (search, rename, duplicate, delete) directly from the Document Hub.
 - Seamless opening of `.xopp` and `.pdf` files from third-party Android apps.
 - Full GPL-3.0 and GPL-2.0 compliance with attribution in the user interface.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Repository Split, File Type Sniffing, Search Index & Trash Semantics)
+- **Repository Decomposition (`1ccb461`, `208eaf7`)**: Extracted `TrashRepository` (atomic `.trash_manifest.json` writes under `manifestLock` with canonical bounds checks and copy-before-delete fallback), `FolderMetadataManager`, and `NoteHistoryTracker` from `DocumentRepository`.
+- **External Intent & MIME Sniffing (`614c0f8`, `91d9974`)**: Added `FileTypeDetector` (`com.j256.simplemagic`) to sniff MIME types via magic bytes, support in-place opening for notes already inside the configured Notes directory, defer import until actually opened, and maintain separate default open actions for `.pdf` vs `.xopp`/`.xoj`.
+- **Scoped Recursive Search (`b382491`, `64d3a68`, `230aa43`)**: Backed by `NoteIndexDatabase` (v1) using escaped SQLite `LIKE` substring queries (an earlier FTS4 virtual table entity was removed in `64d3a68`).
+- **Trash UX Clarification (`38d663d`, `fe01259`)**: Renamed user-facing `"Delete"` actions to `"Move to Trash"` and added `AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH` with a *"Do not ask again"* checkbox and undo snackbar.
+- **Licenses Navigation (`24309c5`)**: Open-source licenses remain accessible via `LicensesActivity` / `LicensesScreen`, now nested under the Settings `ABOUT` category rather than as a top-level tab.

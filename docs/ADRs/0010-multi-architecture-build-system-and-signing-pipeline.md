@@ -52,10 +52,10 @@ Accepted
 
 ### 5. Task Dependency & Lint Management
 - Explicitly mapped `generateBootstrap<Flavor>` dependencies into `preBuild`, `mergeAssets`, and `lintModel` task graphs to satisfy AGP 8+/9+ input-output task validation.
-- Configured `android.lint.abortOnError = false` and `checkReleaseBuilds = false` for release targets.
+- Configured `android.lint.abortOnError = true` and `checkReleaseBuilds = true` in `app/build.gradle.kts` (see December 2026 amendment).
 
 ### 6. NDK r27d (LTS) Upgrade & 16KB Flexible Page Size Alignment
-- Upgraded the NDK toolchain to **`27.0.12077973`** (r27d LTS) in [`x11-core/build.gradle.kts`](file:///home/ilam_common/DevHome/GitHub/xopp-android/x11-core/build.gradle.kts).
+- Upgraded the NDK toolchain to **`27.3.13750724`** (r27d LTS) in `gradle/libs.versions.toml` and referenced it in [`x11-core/build.gradle.kts`](file:///home/ilam_common/DevHome/GitHub/xopp-android/x11-core/build.gradle.kts).
 - Enabled `-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON` in CMake flags, the official Google-endorsed mechanism to automatically generate 16KB page-aligned ELF shared libraries (`libXlorie.so`, `libc++_shared.so`).
 - Configured `-Wl,-z,max-page-size=16384` for on-the-fly compilation of helper executables (`xopp-title-watcher`, `xopp-wallpaper`) and module libraries (`libgtk-android-ime.so`, `libportaudio.so.2`) in `build_bootstrap.py`.
 - Verified 16KB segment alignment (`Align: 0x4000` / 16384 bytes) across all generated ELF binaries with `readelf -l`.
@@ -67,3 +67,21 @@ Accepted
 - Complete support for building, running, and debugging across both ARM64 physical hardware and x86_64 development environments.
 - Ready for Android 15+ devices running 16KB memory page kernels with verified `0x4000` (16KB) ELF alignment.
 - Ready for parallel matrix execution in GitHub Actions CI.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Toolchain Upgrade, Signing, Prebuilt X11, Bootstrap SHA-256 & CI Gates)
+- **Toolchain Bump (`25cfa9c`)**: AGP `9.5.3`, Kotlin `2.5.0`, `compileSdk = 37` (minor `2`), `targetSdk = 37`, NDK `27.3.13750724`.
+- **Multi-Keystore Signing & Dynamic Versioning**: Release and Beta builds resolve separate signing configs (`RELEASE_*` / `BETA_*` env/property overrides); `versionName` derives from `git describe --tags --always --dirty` and `versionCode` derives from `git rev-list --count HEAD` with per-ABI suffixes (`* 10 + 2` for `arm64`, `* 10 + 4` for `x86_64`).
+- **Build & Packaging Optimizations**:
+  - `settings.gradle.kts` / `app/build.gradle.kts` automatically substitute `libs/x11-core-release.aar` when present (`-PusePrebuiltX11=false` forces building `:x11-core` from source).
+  - Extracted dedicated `compileShims<Flavor>` Gradle task to rebuild native C shims (`libxopp_shim.so`, etc.) incrementally without package downloads (`cdc45e5`).
+  - Release/Beta enable `isMinifyEnabled = true` and `isShrinkResources = true` with scoped `-dontwarn` rules for unused optional `javax.el.*` classes pulled by `smbj`/`mbassy` (`c74206a`).
+- **Bootstrap Integrity & Update Detection (`eccad74`, `64d3a68`, `208eaf7`)**:
+  - Termux repositories are verified via `gpgv` against the tracked Termux archive keyring with fail-closed `.deb` cache reuse.
+  - `BootstrapInstaller.needsBootstrap()` compares `bootstrap_manifest.json` `archive_sha256` (falling back to `versionCode` only when missing) to avoid unnecessary re-extraction across app commits.
+- **CI Quality Gates (`9a1acc5`, `27563de`)**:
+  - `app/build.gradle.kts` enforces `abortOnError = true` and `checkReleaseBuilds = true`, with `generateBootstrap`/`compileShims` wired into `lintVitalAnalyze` and `generateLintVitalReportModel` (`c74206a`).
+  - `pr-validation.yml` runs `:runtime-manager:lintDebug`; `beta-release.yml` and `production-release.yml` enforce unit-test and lint gates.

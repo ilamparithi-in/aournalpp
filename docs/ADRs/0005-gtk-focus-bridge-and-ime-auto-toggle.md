@@ -36,3 +36,12 @@ In X11, the X server only tracks **toplevel window surfaces** (`XWindow` IDs). G
 - Tapping any text box or dialog input in Xournal++ automatically presents the Android software keyboard without requiring manual button taps.
 - Returning to stylus writing dismisses the keyboard automatically.
 - Stylus users retain full control to toggle the auto-popup behavior on or off in App Settings.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — IPC Peer UID Check & Unified Preferences)
+- **Peer UID Authentication (`27563de`)**: `CanvasSessionManager` verifies that connecting peers on `@aournal_ime_bridge` match `android.os.Process.myUid()`, rejecting unauthorized connections.
+- **Window Lifecycle Cleanup (`27563de`)**: `gtk-android-ime.c` prunes destroyed top-level windows to avoid dangling references.
+- **Preference Location (`0c4e651`, `9e57c59`)**: `pref_auto_show_ime_on_focus` is configured in `DisplaySettingsScreen.kt` and persisted in the unified `aournal_prefs` store (see ADR 0021).

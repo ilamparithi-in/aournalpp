@@ -19,3 +19,10 @@ We will use a hybrid approach:
 - The entire project must be GPL-3.0 compliant because of Termux-X11.
 - No direct OpenGL acceleration (VirGL is excluded); drawing will rely on CPU Cairo rendering via MIT-SHM.
 - Input events (stylus, pressure) must be manually translated from Android `MotionEvent` to X11 events.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Window Manager)
+- **Decision Update (§ 3)**: `openbox` is now the primary window manager for multi-window stacking, focus rules, and dialog placement (see ADR 0003 and ADR 0016), with `matchbox-window-manager` retained only as a fallback in `ProcessSupervisor.kt` if Openbox is unavailable.

@@ -81,3 +81,11 @@ All accessibility description builders and utility functions must be covered by 
 - **Cohesive Screen Reader Experience**: Eliminates repetitive semantic clutter, allowing TalkBack users to browse note lists quickly and access secondary actions effortlessly.
 - **Strict Guidelines for Future Features**: Any new Composable or Activity introduced in future sprints must implement `Modifier.minTouchTarget()`, `Modifier.a11yHeading()`, semantic roles, and localized `cd_*` string resources.
 - **Maintainable & Testable**: Centralized synthesis logic ensures a single source of truth that is automatically verified via unit tests during CI builds.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Contrast Utility & Card Semantics Extraction)
+- **WCAG Contrast Collision Detection (`b771333`)**: Added `AccessibleColorUtils` (with `AccessibleColorUtilsTest`) to verify luminance and resolve contrast collisions in `SettingsIconBadge`.
+- **Shared Card Semantics (`031606c`, `c74206a`)**: Extracted note/folder card semantic builders into `NoteCardSemantics.kt` with `@Immutable` `NoteActionLabels` / `FolderActionLabels` resolved once per screen instead of per card.

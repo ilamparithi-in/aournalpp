@@ -37,3 +37,11 @@ Accepted
 - Tapping "Edit Settings" in Android Settings smoothly launches the canvas in kiosk mode and automatically displays the native Xournal++ Preferences dialog.
 - Recovery dialogs and modal states do not break shortcut injection.
 - Users are clearly informed that configuration values are interpreted directly by Xournal++.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Adaptive Settings Hub & Safe ZIP Validation)
+- **Adaptive Settings Architecture (`24309c5`, `1b95988`, `1b8b8f5`)**: The monolithic `SettingsActivity` UI was replaced by the 2-pane adaptive `SettingsNavigationHost` (`>= 720dp`) with 8 `SettingsCategory` entries, including `EnvironmentInfoScreen` (bootstrap manifest package inspector), `LogManagerViewModel`, and `ActiveSessionTracker` restart-notice baseline tracking (`367280a`). See ADR 0021.
+- **Hardened Config ZIP Import (`6390950`)**: `XournalConfigManager` validates ZIP entries via `resolveSafeZipEntry`, preserving nested directories while blocking path traversal and hidden files.

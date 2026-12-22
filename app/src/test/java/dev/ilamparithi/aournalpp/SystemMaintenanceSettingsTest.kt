@@ -12,10 +12,8 @@ class SystemMaintenanceSettingsTest {
     @Test
     fun testSettingsCategorySystemMaintenance() {
         val category = SettingsCategory.SYSTEM_MAINTENANCE
-        assertEquals("System & Maintenance", category.title)
-        assertTrue(category.description.contains("Language"))
-        assertTrue(category.description.contains("config backups"))
-        assertTrue(category.description.contains("diagnostics"))
+        assertEquals(R.string.pref_cat_system_maintenance, category.titleRes)
+        assertEquals(R.string.pref_cat_system_maintenance_desc, category.descriptionRes)
         assertNotNull(category.icon)
     }
 

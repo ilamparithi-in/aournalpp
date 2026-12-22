@@ -68,3 +68,12 @@ All window switching routing, visibility thresholds, and close behaviors are str
 - **Accurate Toolbar State**: Guarantees the toolbar header and title always reflect the currently active X11 window.
 - **Predictable UX**: Prevents clutter by hiding the switcher button when only one note is open.
 - **Maintainability**: Clear separation between low-level X11 window tracking in `xopp-title-watcher.c` and high-level Compose UI in `CanvasActivity.kt`.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Active Workspace Portal & Window Routing)
+- **Active Workspace Portal (`1c0eb03`)**: Added `ActiveWorkspacePortalScreen`, `WorkspaceStageTile`, `ActiveWorkspaceTracker`, and `WindowPreviewManager` (shown in `MainAppShell` as the conditional `WORKSPACE` tab while a canvas session is running) with parallel close conflict handling.
+- **Activity Reordering (`c8d2a96`)**: Switched per-window switching to `FLAG_ACTIVITY_REORDER_TO_FRONT` and persistent background session handling.
+- **Toolbar & Title Refinements (`d497030`, `031606c`, `27563de`)**: Refined `WindowTitleHelper` to strictly match GTK dialog suffixes (preventing note titles containing dialog keywords from showing dialog icons), deduplicated `FloatingToolbarBar` / `FloatingCanvasToolbar`, and extracted pure `findSwitchTarget` / `RapidTapDetector` / `TitleResizeTracker` helpers for host unit testing.

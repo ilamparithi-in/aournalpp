@@ -31,3 +31,18 @@ Xournal++ requires an X11 display server to render its GTK3 UI and receive input
 - Requires NDK toolchain to compile Termux-X11's embedded X server native components.
 - GPL-3.0 compliance is strictly maintained across `:x11-core`.
 - High responsiveness and pressure sensitivity are achieved directly through `LorieView`'s unbuffered touch dispatch and MIT-SHM frame delivery.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Upstream Divergence Minimization & Hardening)
+- **Minimized Submodule Divergences (`989ee60`)**:
+  - Reverted custom `Prefs` constructor generation in the submodule build script to keep `lorie/build.gradle` stock upstream.
+  - Externalized `Prefs` instantiation into `X11Preferences.createLoriePrefs(...)`.
+  - Restored stock upstream `LorieView.connect(fd)` and externalized initial viewport calculation via `lorieView.triggerCallback()` in `CanvasSessionManager`.
+- **Window Manager & Socket Hardening**:
+  - Openbox is the primary window manager (Matchbox retained as fallback).
+  - Xlorie is started with `-nolisten tcp` (`6390950`) and X11 socket directories are `chmod 0700` (`208eaf7`).
+- **Known Upstream Workaround (`fe01259`)**:
+  - Synchronous `entryPoint.cursorWindowChanged()` is temporarily skipped in `CanvasSessionManager` to avoid an upstream Termux-X11 `setCursorWindow`/`threadLoop` deadlock (tracked with a `TODO` to re-enable once fixed upstream).

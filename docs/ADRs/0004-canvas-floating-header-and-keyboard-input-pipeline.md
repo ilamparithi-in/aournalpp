@@ -42,3 +42,11 @@ Accepted
 - The open note title updates instantly whenever a note is saved or renamed inside Xournal++ without polling.
 - Soft keyboard is easily accessible with a single tap from the floating header without any intrusive bottom bars.
 - Full keyboard functionality (physical keyboard shortcuts like `Ctrl+Z`, `Ctrl+S`, `Ctrl+Y`, arrow navigation, Backspace, Tab, and soft keyboard input) works seamlessly.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Floating Toolbar Consolidation & Title Watcher Hardening)
+- **Unified Floating Toolbar**: The initial collapsible pill header evolved into the shared `FloatingToolbarBar` / `FloatingCanvasToolbar` component (`0cf2e26`, `031606c`), adding drag placement, hover-keep-open, disable toggle (`a2a4893`), Sync Now IPC trigger (`2b9ea0a`), Open New Window button (`ab7f96e`), and multi-window switcher (ADR 0016).
+- **Title Watcher Hardening (`xopp-title-watcher.c`)**: Now matches locale strings instead of hardcoded English dialog titles (`6f279da`), verifies `format == 8` on X11 string properties (`208eaf7`), avoids EOF spin (`74533ac`), and discards oversized IPC lines cleanly (`27563de`).

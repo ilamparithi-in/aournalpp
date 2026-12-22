@@ -50,3 +50,12 @@ Accepted
 - Emergency crash data is safely captured, presented natively in Material 3, and can be saved or resumed with 1 tap.
 - Autosaves are seamlessly managed with zero clutter in the document list and complete protection against accidental overwrites.
 - Deterministic dialog precedence prevents race conditions, ensuring that active session window focus, emergency crash recovery, autosave pairing, and user action preferences are consistently and predictably resolved across all UI screens.
+
+---
+
+## Amendments
+
+### Amendment (December 2026 — Active-Note Operation Guards & Collision Safety)
+- **Active-Note File Operation Guard (`1d62442`)**: `ActiveNotesTracker` also blocks rename, move/copy, and move-to-trash operations on documents currently open in the active canvas session, surfacing `ActiveNoteBlocked` dialogs across `DocumentHubScreen`, `HomeScreen`, and `HomeViewModel`.
+- **Collision Auto-Suffixing (`208eaf7`)**: `saveAutosaveAsNote` and `saveEmergencyRecoveryToNotes` auto-suffix filenames on collision to prevent silently overwriting existing notes.
+- **Repository Split (`1ccb461`)**: Trash and history responsibilities were extracted from `DocumentRepository` into `TrashRepository`, `FolderMetadataManager`, and `NoteHistoryTracker`.
