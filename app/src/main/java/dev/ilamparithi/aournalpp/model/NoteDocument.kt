@@ -30,6 +30,9 @@ data class NoteDocument(
     val folderIconType: String? = null,
     val tags: List<String> = emptyList(),
     val lastOpenedMs: Long? = null,
+    val audioCount: Int = 0,
+    val missingAudioCount: Int = 0,
+    val firstAudioFileName: String? = null,
     private val explicitLastModifiedFormatted: String? = null,
     private val explicitSizeFormatted: String? = null,
     private val explicitFuzzyLastModified: String? = null
@@ -75,6 +78,9 @@ data class NoteDocument(
     )
 
     val fileType: NoteFileType = resolveFileType(file)
+
+    val hasAudio: Boolean
+        get() = fileType != NoteFileType.PDF && audioCount > 0
 
     val lastModifiedFormatted: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
         explicitLastModifiedFormatted ?: if (lastModifiedMs > 0L) FormatUtils.formatDateTimeMedium(lastModifiedMs) else ""

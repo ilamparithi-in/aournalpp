@@ -7,6 +7,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
@@ -35,6 +38,9 @@ fun NoteActionDropdown(
     onExportPdf: (() -> Unit)? = null,
     onSharePdf: (() -> Unit)? = null,
     onShareXopp: (() -> Unit)? = null,
+    onGoToAudio: (() -> Unit)? = null,
+    onViewRecordings: (() -> Unit)? = null,
+    onShareWithAudio: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
     onCopyMove: (() -> Unit)? = null,
@@ -103,6 +109,47 @@ fun NoteActionDropdown(
                 )
             }
         }
+        if (onGoToAudio != null || onViewRecordings != null || onShareWithAudio != null) {
+            AppMenuDefaults.InsetDivider()
+            if (onGoToAudio != null) {
+                AppDropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_go_to_audio)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Headphones,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    onClick = { onDismiss(); onGoToAudio() }
+                )
+            }
+            if (onViewRecordings != null) {
+                AppDropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_view_recordings)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    onClick = { onDismiss(); onViewRecordings() }
+                )
+            }
+            if (onShareWithAudio != null) {
+                AppDropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_share_note_with_audio)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.FolderZip,
+                            contentDescription = null
+                        )
+                    },
+                    onClick = { onDismiss(); onShareWithAudio() }
+                )
+            }
+        }
         if (onRename != null) {
             AppMenuDefaults.InsetDivider()
             AppDropdownMenuItem(
@@ -150,6 +197,9 @@ fun StandardNoteActionDropdown(
     onExportPdf: (() -> Unit)? = null,
     onSharePdf: (() -> Unit)? = null,
     onShareXopp: (() -> Unit)? = null,
+    onGoToAudio: (() -> Unit)? = null,
+    onViewRecordings: (() -> Unit)? = null,
+    onShareWithAudio: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
     onCopyMove: (() -> Unit)? = null,
@@ -164,6 +214,9 @@ fun StandardNoteActionDropdown(
     onExportPdf = onExportPdf,
     onSharePdf = onSharePdf,
     onShareXopp = onShareXopp,
+    onGoToAudio = onGoToAudio,
+    onViewRecordings = onViewRecordings,
+    onShareWithAudio = onShareWithAudio,
     onRename = onRename,
     onDuplicate = onDuplicate,
     onCopyMove = onCopyMove,

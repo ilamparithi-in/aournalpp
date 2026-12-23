@@ -743,6 +743,43 @@ fun DocumentHubScreen(
                             viewModel.loadContent()
                         } }
                         val handleShareExportNote: (NoteDocument) -> Unit = remember { { note -> shareExportNote = note } }
+                        val handleGoToAudioNote: (NoteDocument) -> Unit = remember(viewModel) {
+                            { note ->
+                                viewModel.navigateToAudioFolder(
+                                    focusFileName = note.firstAudioFileName,
+                                    filterQuery = null
+                                )
+                            }
+                        }
+                        val handleViewRecordingsNote: (NoteDocument) -> Unit = remember(viewModel) {
+                            { note ->
+                                viewModel.navigateToAudioFolder(
+                                    focusFileName = null,
+                                    filterQuery = note.title
+                                )
+                            }
+                        }
+                        val handleShareWithAudioNote: (NoteDocument) -> Unit = remember(context, repository) {
+                            { note ->
+                                scope.launch {
+                                    val res = repository.shareNoteWithAudioAsZip(context, note)
+                                    res.onSuccess { bundle ->
+                                        if (bundle.missingAudioFiles.isNotEmpty()) {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(
+                                                    R.string.msg_share_zip_missing_audio,
+                                                    bundle.missingAudioFiles.size
+                                                )
+                                            )
+                                        }
+                                    }.onFailure { err ->
+                                        snackbarHostState.showSnackbar(
+                                            "Failed to share audio bundle: ${err.message}"
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         val handleRenameNote: (NoteDocument) -> Unit = remember { { note ->
                             guardNoteOperation(note, ActiveNoteBlockedOperation.RENAME) {
                                 noteToRename = note
@@ -1037,6 +1074,9 @@ fun DocumentHubScreen(
                                         onOpenAs = handleOpenAsNote,
                                         onTogglePin = handleTogglePinNote,
                                         onShareExport = handleShareExportNote,
+                                        onGoToAudio = handleGoToAudioNote,
+                                        onViewRecordings = handleViewRecordingsNote,
+                                        onShareWithAudio = handleShareWithAudioNote,
                                         onRename = handleRenameNote,
                                         onDuplicate = handleDuplicateNote,
                                         onCopyMove = handleCopyMoveNote,

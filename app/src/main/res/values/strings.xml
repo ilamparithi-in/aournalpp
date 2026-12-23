@@ -1880,6 +1880,18 @@
     <string name="pref_audio_channels_stereo">Stereo</string>
     <!-- Toast shown when microphone permission is denied -->
     <string name="audio_permission_denied_toast">Microphone permission is required to record audio in Xournal++</string>
+    <!-- Note context menu: jump to Audio folder focused on the note's first .ogg -->
+    <string name="action_go_to_audio">Go to Audio</string>
+    <!-- Note context menu: open Audio folder filtered to the note's recordings -->
+    <string name="action_view_recordings">Recordings</string>
+    <!-- Note context menu: share note together with its .ogg recordings as a ZIP -->
+    <string name="action_share_note_with_audio">Share Note + Audio (.zip)</string>
+    <!-- TalkBack description for note audio badge -->
+    <string name="cd_note_has_audio">%1$d audio recording(s)</string>
+    <!-- TalkBack description for missing audio warning badge -->
+    <string name="cd_note_missing_audio">%1$d audio recording(s), %2$d missing</string>
+    <!-- Snackbar shown after sharing a ZIP bundle when some referenced audio files were missing -->
+    <string name="msg_share_zip_missing_audio">Shared ZIP, but %1$d linked audio file(s) were missing</string>
     <string name="audio_permission_settings_title">Microphone Permission Required</string>
     <string name="audio_permission_settings_desc">Microphone access is disabled for Aournal++. Open Android App Settings to allow microphone recording in Xournal++.</string>
     <string name="audio_permission_missing_banner_title">Microphone Access Needed</string>

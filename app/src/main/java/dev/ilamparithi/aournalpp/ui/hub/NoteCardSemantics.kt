@@ -91,7 +91,10 @@ data class NoteActionLabels(
     val deletePermanent: String,
     val restore: String,
     val details: String,
-    val restoreShort: String
+    val restoreShort: String,
+    val goToAudio: String,
+    val viewRecordings: String,
+    val shareWithAudio: String
 )
 
 @Composable
@@ -111,9 +114,13 @@ fun rememberNoteActionLabels(): NoteActionLabels {
     val restore = stringResource(R.string.action_restore_note)
     val details = stringResource(R.string.action_details)
     val restoreShort = stringResource(R.string.action_restore)
+    val goToAudio = stringResource(R.string.action_go_to_audio)
+    val viewRecordings = stringResource(R.string.action_view_recordings)
+    val shareWithAudio = stringResource(R.string.action_share_note_with_audio)
     return remember(
         open, openAs, pin, unpin, shareExport, exportPdf, share,
-        rename, duplicate, copyMove, moveToTrash, deletePermanent, restore, details, restoreShort
+        rename, duplicate, copyMove, moveToTrash, deletePermanent, restore, details, restoreShort,
+        goToAudio, viewRecordings, shareWithAudio
     ) {
         NoteActionLabels(
             open = open,
@@ -130,7 +137,10 @@ fun rememberNoteActionLabels(): NoteActionLabels {
             deletePermanent = deletePermanent,
             restore = restore,
             details = details,
-            restoreShort = restoreShort
+            restoreShort = restoreShort,
+            goToAudio = goToAudio,
+            viewRecordings = viewRecordings,
+            shareWithAudio = shareWithAudio
         )
     }
 }
@@ -200,7 +210,9 @@ fun rememberNoteCardSemantics(
             folderName = note.folder,
             lastModified = note.fuzzyLastModified,
             isPinned = note.isPinned,
-            isSelected = if (isSelectionMode) isSelected else null
+            isSelected = if (isSelectionMode) isSelected else null,
+            audioCount = note.audioCount,
+            missingAudioCount = note.missingAudioCount
         )
     }
     return remember(a11yDescription, customActionsList) {
@@ -221,6 +233,9 @@ data class NoteCardCallbacks(
     val onExportPdf: (() -> Unit)? = null,
     val onSharePdf: (() -> Unit)? = null,
     val onShareXopp: (() -> Unit)? = null,
+    val onGoToAudio: (() -> Unit)? = null,
+    val onViewRecordings: (() -> Unit)? = null,
+    val onShareWithAudio: (() -> Unit)? = null,
     val onRename: (() -> Unit)? = null,
     val onDuplicate: (() -> Unit)? = null,
     val onCopyMove: (() -> Unit)? = null,
@@ -264,6 +279,15 @@ fun rememberNoteAccessibilityActions(
                     callbacks.onShareXopp?.let { shareXopp ->
                         add(CustomAccessibilityAction(labels.share) { shareXopp(); true })
                     }
+                }
+                callbacks.onGoToAudio?.let { goToAudio ->
+                    add(CustomAccessibilityAction(labels.goToAudio) { goToAudio(); true })
+                }
+                callbacks.onViewRecordings?.let { viewRec ->
+                    add(CustomAccessibilityAction(labels.viewRecordings) { viewRec(); true })
+                }
+                callbacks.onShareWithAudio?.let { shareZip ->
+                    add(CustomAccessibilityAction(labels.shareWithAudio) { shareZip(); true })
                 }
                 callbacks.onRename?.let { rename ->
                     add(CustomAccessibilityAction(labels.rename) { rename(); true })

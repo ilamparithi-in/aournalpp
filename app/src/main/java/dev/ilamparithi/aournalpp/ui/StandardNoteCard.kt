@@ -114,6 +114,9 @@ fun StandardNoteCard(
     onExportPdf: (() -> Unit)? = null,
     onSharePdf: (() -> Unit)? = null,
     onShareXopp: (() -> Unit)? = null,
+    onGoToAudio: (() -> Unit)? = null,
+    onViewRecordings: (() -> Unit)? = null,
+    onShareWithAudio: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
     onCopyMove: (() -> Unit)? = null,
@@ -170,6 +173,9 @@ fun StandardNoteCard(
             onExportPdf = onExportPdf,
             onSharePdf = onSharePdf,
             onShareXopp = onShareXopp,
+            onGoToAudio = onGoToAudio.takeIf { note.hasAudio },
+            onViewRecordings = onViewRecordings.takeIf { note.hasAudio },
+            onShareWithAudio = onShareWithAudio.takeIf { note.hasAudio },
             onRename = onRename,
             onDuplicate = onDuplicate,
             onCopyMove = onCopyMove,
@@ -255,13 +261,22 @@ fun StandardNoteCard(
             )
         }
 
-        // 2. Top-Left: Standardized File Type Pill
-        FileTypePill(
-            fileType = note.fileType,
+        // 2. Top-Left: Standardized File Type Pill + Optional Audio Badge
+        Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(8.dp)
-        )
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FileTypePill(fileType = note.fileType)
+            if (note.hasAudio) {
+                NoteAudioBadge(
+                    audioCount = note.audioCount,
+                    missingAudioCount = note.missingAudioCount
+                )
+            }
+        }
 
         // 3. Top-Right: Leveled Action Bar (Pinned indicator, Selection badge, 3-dot options menu)
         Row(
@@ -315,6 +330,9 @@ fun StandardNoteCard(
                         onExportPdf = onExportPdf,
                         onSharePdf = onSharePdf,
                         onShareXopp = onShareXopp,
+                        onGoToAudio = onGoToAudio.takeIf { note.hasAudio },
+                        onViewRecordings = onViewRecordings.takeIf { note.hasAudio },
+                        onShareWithAudio = onShareWithAudio.takeIf { note.hasAudio },
                         onRename = onRename,
                         onDuplicate = onDuplicate,
                         onCopyMove = onCopyMove,

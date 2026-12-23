@@ -105,6 +105,32 @@ class DocumentHubViewModel @JvmOverloads constructor(
     private val _showAutoloadOverrideDialog = MutableStateFlow(false)
     val showAutoloadOverrideDialog: StateFlow<Boolean> = _showAutoloadOverrideDialog.asStateFlow()
 
+    private val _pendingFocusAudioFileName = MutableStateFlow<String?>(null)
+    val pendingFocusAudioFileName: StateFlow<String?> = _pendingFocusAudioFileName.asStateFlow()
+
+    fun navigateToAudioFolder(focusFileName: String? = null, filterQuery: String? = null) {
+        val audioDir = env.getAudioDirectory()
+        _isViewingTrash.value = false
+        _currentDirectory.value = audioDir
+        _pendingFocusAudioFileName.value = focusFileName
+        if (filterQuery != null) {
+            _searchQuery.value = filterQuery
+            _isSearchActive.value = filterQuery.isNotBlank()
+        } else {
+            _searchQuery.value = ""
+            _isSearchActive.value = false
+        }
+        loadContentNowAsync()
+    }
+
+    fun consumePendingFocusAudioFileName() {
+        _pendingFocusAudioFileName.value = null
+    }
+
+    private fun loadContentNowAsync() {
+        loadContent(delayMs = 0L)
+    }
+
     private val _enabledFileTypes = MutableStateFlow<Set<NoteFileType>>(loadEnabledFileTypes())
     val enabledFileTypes: StateFlow<Set<NoteFileType>> = _enabledFileTypes.asStateFlow()
 

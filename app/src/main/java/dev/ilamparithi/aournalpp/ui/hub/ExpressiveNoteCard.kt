@@ -60,6 +60,7 @@ import dev.ilamparithi.aournalpp.model.NoteFileType
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.ui.FileTypePill
 import dev.ilamparithi.aournalpp.ui.InteractiveMarqueeText
+import dev.ilamparithi.aournalpp.ui.NoteAudioBadge
 import dev.ilamparithi.aournalpp.utils.AccessibilityUtils
 import dev.ilamparithi.aournalpp.utils.minTouchTarget
 
@@ -79,6 +80,9 @@ fun ExpressiveNoteCard(
     onExportPdf: ((NoteDocument) -> Unit)? = null,
     onSharePdf: ((NoteDocument) -> Unit)? = null,
     onShareXopp: ((NoteDocument) -> Unit)? = null,
+    onGoToAudio: ((NoteDocument) -> Unit)? = null,
+    onViewRecordings: ((NoteDocument) -> Unit)? = null,
+    onShareWithAudio: ((NoteDocument) -> Unit)? = null,
     onRename: (NoteDocument) -> Unit = {},
     onDuplicate: (NoteDocument) -> Unit = {},
     onCopyMove: ((NoteDocument) -> Unit)? = null,
@@ -108,6 +112,15 @@ fun ExpressiveNoteCard(
     val handleExportPdf = remember(note, onExportPdf) { onExportPdf?.let { action -> { action(note) } } }
     val handleSharePdf = remember(note, onSharePdf) { onSharePdf?.let { action -> { action(note) } } }
     val handleShareXopp = remember(note, onShareXopp) { onShareXopp?.let { action -> { action(note) } } }
+    val handleGoToAudio = remember(note, onGoToAudio) {
+        if (note.hasAudio) onGoToAudio?.let { action -> { action(note) } } else null
+    }
+    val handleViewRecordings = remember(note, onViewRecordings) {
+        if (note.hasAudio) onViewRecordings?.let { action -> { action(note) } } else null
+    }
+    val handleShareWithAudio = remember(note, onShareWithAudio) {
+        if (note.hasAudio) onShareWithAudio?.let { action -> { action(note) } } else null
+    }
     val handleRename = remember(note, onRename) { { onRename(note) } }
     val handleDuplicate = remember(note, onDuplicate) { { onDuplicate(note) } }
     val handleCopyMove = remember(note, onCopyMove) { onCopyMove?.let { action -> { action(note) } } }
@@ -116,7 +129,8 @@ fun ExpressiveNoteCard(
 
     val callbacks = remember(
         handleCardClick, handleCardLongClick, handleOpenAs, handleTogglePin, handleShareExport, handleExportPdf,
-        handleSharePdf, handleShareXopp, handleRename, handleDuplicate, handleCopyMove, handleDelete, handleRestore
+        handleSharePdf, handleShareXopp, handleGoToAudio, handleViewRecordings, handleShareWithAudio,
+        handleRename, handleDuplicate, handleCopyMove, handleDelete, handleRestore
     ) {
         NoteCardCallbacks(
             onClick = handleCardClick,
@@ -127,6 +141,9 @@ fun ExpressiveNoteCard(
             onExportPdf = handleExportPdf,
             onSharePdf = handleSharePdf,
             onShareXopp = handleShareXopp,
+            onGoToAudio = handleGoToAudio,
+            onViewRecordings = handleViewRecordings,
+            onShareWithAudio = handleShareWithAudio,
             onRename = handleRename,
             onDuplicate = handleDuplicate,
             onCopyMove = handleCopyMove,
@@ -201,13 +218,22 @@ fun ExpressiveNoteCard(
                         )
                     }
 
-                    // Format Badge Overlay
-                    FileTypePill(
-                        fileType = note.fileType,
+                    // Format Badge Overlay + Optional Audio Badge
+                    Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(8.dp)
-                    )
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FileTypePill(fileType = note.fileType)
+                        if (note.hasAudio) {
+                            NoteAudioBadge(
+                                audioCount = note.audioCount,
+                                missingAudioCount = note.missingAudioCount
+                            )
+                        }
+                    }
 
                     // Pinned Badge Overlay (Top Right, when not selecting)
                     if (note.isPinned && !isSelectionMode) {
@@ -292,6 +318,9 @@ fun ExpressiveNoteCard(
                                     onExportPdf = handleExportPdf,
                                     onSharePdf = handleSharePdf,
                                     onShareXopp = handleShareXopp,
+                                    onGoToAudio = handleGoToAudio,
+                                    onViewRecordings = handleViewRecordings,
+                                    onShareWithAudio = handleShareWithAudio,
                                     onRename = handleRename,
                                     onDuplicate = handleDuplicate,
                                     onCopyMove = handleCopyMove,
@@ -388,6 +417,15 @@ fun ExpressiveNoteCard(
                             cornerRadius = 4.dp,
                             fontSize = 9f
                         )
+                        if (note.hasAudio) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            NoteAudioBadge(
+                                audioCount = note.audioCount,
+                                missingAudioCount = note.missingAudioCount,
+                                cornerRadius = 4.dp,
+                                compact = true
+                            )
+                        }
                         if (note.isPinned) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
@@ -459,6 +497,9 @@ fun ExpressiveNoteCard(
                             onExportPdf = handleExportPdf,
                             onSharePdf = handleSharePdf,
                             onShareXopp = handleShareXopp,
+                            onGoToAudio = handleGoToAudio,
+                            onViewRecordings = handleViewRecordings,
+                            onShareWithAudio = handleShareWithAudio,
                             onRename = handleRename,
                             onDuplicate = handleDuplicate,
                             onCopyMove = handleCopyMove,

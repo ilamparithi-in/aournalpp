@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import dev.ilamparithi.aournalpp.model.AutosaveInfo
 import dev.ilamparithi.aournalpp.model.FolderItem
 import dev.ilamparithi.aournalpp.model.NoteDocument
+import dev.ilamparithi.aournalpp.model.NoteFileType
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.R
@@ -782,9 +783,10 @@ class DocumentRepository internal constructor(
             }
         }
 
+        val enrichedNotes = enrichNotesWithAudioMeta(resultNotes.sortedByDescending { it.lastModifiedMs })
         val result = Pair(
             sortedFolders,
-            resultNotes.sortedByDescending { it.lastModifiedMs }
+            enrichedNotes
         )
         val extKey = enabledExtensions.sorted().joinToString(",")
         val cacheKey = "${targetDir.absolutePath}_${trimmedQuery}_${showHidden}_$extKey"
@@ -2091,6 +2093,58 @@ class DocumentRepository internal constructor(
         allNotes.distinctBy { it.path }
     }
 
+    /**
+     * Populates `audioCount`, `missingAudioCount`, and `firstAudioFileName` from the
+     * persistent Room `indexed_notes` cache off the main thread (ADR 0023 § 6).
+     * Chunks path queries to stay safely under SQLite's 999 bind-parameter limit.
+     * PDFs are strictly excluded.
+     */
+    suspend fun enrichNotesWithAudioMeta(notes: List<NoteDocument>): List<NoteDocument> {
+        if (notes.isEmpty()) return notes
+        val nonPdfNotes = notes.filter { it.fileType != NoteFileType.PDF }
+        if (nonPdfNotes.isEmpty()) return notes
+
+        val canonicalByNotePath = HashMap<String, String>(nonPdfNotes.size)
+        for (n in nonPdfNotes) {
+            canonicalByNotePath[n.path] = canonicalOf(n.file)
+        }
+        val uniqueCanonicals = canonicalByNotePath.values.distinct()
+        val metaByCanonical = HashMap<String, dev.ilamparithi.aournalpp.data.db.NoteAudioMetaTuple>(uniqueCanonicals.size)
+        try {
+            for (chunk in uniqueCanonicals.chunked(500)) {
+                val rows = noteIndexDao.getAudioMetaForPaths(chunk)
+                for (row in rows) {
+                    metaByCanonical[row.path] = row
+                }
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return notes
+        }
+        if (metaByCanonical.isEmpty()) return notes
+
+        return notes.map { note ->
+            if (note.fileType == NoteFileType.PDF) return@map note
+            val canonical = canonicalByNotePath[note.path] ?: return@map note
+            val meta = metaByCanonical[canonical] ?: return@map note
+            val firstFile = dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser
+                .decodeAudioFiles(meta.audioFilesCsv)
+                .firstOrNull()
+            if (note.audioCount == meta.audioCount &&
+                note.missingAudioCount == meta.missingAudioCount &&
+                note.firstAudioFileName == firstFile
+            ) {
+                note
+            } else {
+                note.copy(
+                    audioCount = meta.audioCount,
+                    missingAudioCount = meta.missingAudioCount,
+                    firstAudioFileName = firstFile
+                )
+            }
+        }
+    }
+
     private fun buildNoteDocument(file: File, cache: ScanCache): NoteDocument? {
         if (!file.exists() || !file.isFile || !isOpenableFile(file)) return null
         val filePath = file.absolutePath
@@ -2245,7 +2299,7 @@ class DocumentRepository internal constructor(
             }
         }
 
-        val res = result.take(limit)
+        val res = enrichNotesWithAudioMeta(result.take(limit))
         recentNotesCache[limit] = res
         res
     }
@@ -2337,7 +2391,7 @@ class DocumentRepository internal constructor(
             }
         }
 
-        val homeNotes = (pinnedDocs + dynamicDocs).take(limit)
+        val homeNotes = enrichNotesWithAudioMeta((pinnedDocs + dynamicDocs).take(limit))
         homeNotesCache[limit] = homeNotes
 
         HomeDataResult(

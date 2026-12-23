@@ -46,6 +46,39 @@ class AccessibilityUtilsTest {
     }
 
     @Test
+    fun testBuildNoteCardA11yDescription_audioAndMissingAudio() {
+        val withAudio = AccessibilityUtils.buildNoteCardA11yDescription(
+            title = "Lecture 4",
+            fileType = NoteFileType.XOPP,
+            folderName = "Physics",
+            lastModified = "Today",
+            audioCount = 2,
+            missingAudioCount = 0
+        )
+        assertEquals("Lecture 4, Xournal++ note, 2 audio recordings, in Physics, modified Today", withAudio)
+
+        val missing = AccessibilityUtils.buildNoteCardA11yDescription(
+            title = "Lecture 5",
+            fileType = NoteFileType.XOPP,
+            folderName = "Physics",
+            lastModified = "Today",
+            audioCount = 2,
+            missingAudioCount = 1
+        )
+        assertEquals("Lecture 5, Xournal++ note, 2 audio recordings, 1 missing, in Physics, modified Today", missing)
+
+        val pdfIgnored = AccessibilityUtils.buildNoteCardA11yDescription(
+            title = "Slides",
+            fileType = NoteFileType.PDF,
+            folderName = "Physics",
+            lastModified = "Today",
+            audioCount = 3,
+            missingAudioCount = 1
+        )
+        assertEquals("Slides, PDF document, in Physics, modified Today", pdfIgnored)
+    }
+
+    @Test
     fun testBuildFolderCardA11yDescription_standard() {
         val desc = AccessibilityUtils.buildFolderCardA11yDescription(
             folderName = "Sketches",

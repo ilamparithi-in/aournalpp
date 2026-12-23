@@ -26,7 +26,9 @@ object AccessibilityUtils {
         folderName: String,
         lastModified: String,
         isPinned: Boolean = false,
-        isSelected: Boolean? = null
+        isSelected: Boolean? = null,
+        audioCount: Int = 0,
+        missingAudioCount: Int = 0
     ): String {
         val typeLabel = fileType.a11yLabel
         val folderLabel = if (folderName.isBlank() || folderName == "Notes Home") "Notes Home" else folderName
@@ -40,6 +42,14 @@ object AccessibilityUtils {
         }
         parts.add(title)
         parts.add(typeLabel)
+        if (fileType != NoteFileType.PDF && audioCount > 0) {
+            parts.add(
+                if (audioCount == 1) "1 audio recording" else "$audioCount audio recordings"
+            )
+            if (missingAudioCount > 0) {
+                parts.add("$missingAudioCount missing")
+            }
+        }
         parts.add("in $folderLabel")
         if (lastModified.isNotBlank()) {
             parts.add("modified $lastModified")
