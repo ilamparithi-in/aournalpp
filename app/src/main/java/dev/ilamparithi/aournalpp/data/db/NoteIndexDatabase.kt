@@ -6,13 +6,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [IndexedNoteEntity::class],
-    version = 1,
+    entities = [IndexedNoteEntity::class, IndexedAudioEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class NoteIndexDatabase : RoomDatabase() {
 
     abstract fun noteIndexDao(): NoteIndexDao
+    abstract fun audioIndexDao(): AudioIndexDao
 
     companion object {
         @Volatile

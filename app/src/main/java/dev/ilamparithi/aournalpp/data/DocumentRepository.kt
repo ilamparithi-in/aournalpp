@@ -158,6 +158,156 @@ class DocumentRepository internal constructor(
         dao ?: NoteIndexDatabase.getInstance(context).noteIndexDao()
     }
 
+    val audioIndexDao: dev.ilamparithi.aournalpp.data.db.AudioIndexDao by lazy {
+        NoteIndexDatabase.getInstance(context).audioIndexDao()
+    }
+
+    fun isDesignatedAudioFolder(folder: File): Boolean =
+        dev.ilamparithi.aournalpp.data.audio.AudioFolderPolicy.isDesignatedAudioFolder(
+            candidateDir = folder,
+            designatedAudioDir = env.getAudioDirectory()
+        )
+
+    fun observeIndexedAudio(): kotlinx.coroutines.flow.Flow<List<dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity>> =
+        audioIndexDao.observeAll()
+
+    fun observeNotesWithAudio(): kotlinx.coroutines.flow.Flow<List<IndexedNoteEntity>> =
+        noteIndexDao.observeNotesWithAudio()
+
+    /**
+     * Incrementally reconciles `indexed_audio` with `.ogg` files in the designated
+     * Xournal++ `audioFolder` and refreshes `missingAudioCount` for notes with linked
+     * audio. All parsing happens asynchronously off the main thread (ADR 0023 § 6).
+     */
+    suspend fun syncAudioFolderIndex(): List<dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity> =
+        withContext(Dispatchers.IO) {
+            val audioDir = env.getAudioDirectory()
+            val oggFiles = if (audioDir.exists() && audioDir.isDirectory) {
+                audioDir.listFiles { f ->
+                    f.isFile && f.extension.equals("ogg", ignoreCase = true)
+                }?.toList() ?: emptyList()
+            } else {
+                emptyList()
+            }
+
+            val existingTimestamps = try {
+                audioIndexDao.getAllTimestamps().associate { it.path to it.lastModifiedMs }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                emptyMap()
+            }
+
+            val diskPaths = HashSet<String>(oggFiles.size)
+            val changed = mutableListOf<dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity>()
+            val existingNamesLower = HashSet<String>(oggFiles.size)
+
+            for (file in oggFiles) {
+                val canonical = canonicalOf(file)
+                val mtime = file.lastModified()
+                diskPaths.add(canonical)
+                existingNamesLower.add(file.name.lowercase())
+
+                if (existingTimestamps[canonical] != mtime) {
+                    val meta = dev.ilamparithi.aournalpp.data.audio.OggVorbisMetadataReader.readFile(file)
+                    changed.add(
+                        dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity(
+                            path = canonical,
+                            fileName = file.name,
+                            lastModifiedMs = mtime,
+                            sizeBytes = file.length(),
+                            durationMs = meta.durationMs,
+                            sampleRateHz = meta.sampleRateHz,
+                            channels = meta.channels,
+                            vorbisNoteRelPath = meta.vorbisNoteRelPath
+                        )
+                    )
+                }
+            }
+
+            try {
+                val stalePaths = existingTimestamps.keys.filter { it !in diskPaths }
+                if (stalePaths.isNotEmpty()) {
+                    audioIndexDao.deleteByPaths(stalePaths)
+                }
+                if (changed.isNotEmpty()) {
+                    audioIndexDao.upsertAll(changed)
+                }
+
+                // Refresh missingAudioCount only on notes that actually reference audio
+                val audioNotes = noteIndexDao.getNotesWithAudio()
+                for (note in audioNotes) {
+                    val refs = dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser.decodeAudioFiles(note.audioFilesCsv)
+                    val missing = dev.ilamparithi.aournalpp.data.audio.AudioFolderPolicy.computeMissingAudioCount(
+                        extension = note.extension,
+                        referencedFileNames = refs,
+                        existingAudioFileNamesLower = existingNamesLower
+                    )
+                    if (missing != note.missingAudioCount) {
+                        noteIndexDao.updateMissingAudioCount(note.path, missing)
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
+
+            try {
+                audioIndexDao.getAll()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                emptyList()
+            }
+        }
+
+    private fun buildIndexedNoteEntity(
+        file: File,
+        canonicalPath: String,
+        folderCanonical: String,
+        mtime: Long,
+        existingAudioNamesLower: Set<String>
+    ): IndexedNoteEntity {
+        val ext = file.extension.lowercase()
+        val audioRefs = if (dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser.supportsExtension(ext)) {
+            dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser.parseFile(file)
+        } else {
+            emptyList()
+        }
+        val missingCount = dev.ilamparithi.aournalpp.data.audio.AudioFolderPolicy.computeMissingAudioCount(
+            extension = ext,
+            referencedFileNames = audioRefs,
+            existingAudioFileNamesLower = existingAudioNamesLower
+        )
+        return IndexedNoteEntity(
+            path = canonicalPath,
+            title = file.nameWithoutExtension,
+            folderPath = folderCanonical,
+            extension = ext,
+            lastModifiedMs = mtime,
+            sizeBytes = file.length(),
+            audioFilesCsv = dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser.encodeAudioFiles(audioRefs),
+            audioCount = audioRefs.size,
+            missingAudioCount = missingCount
+        )
+    }
+
+    private suspend fun getCachedAudioFileNamesLower(): Set<String> = try {
+        val fromDb = audioIndexDao.getAllFileNames().map { it.lowercase() }.toSet()
+        if (fromDb.isNotEmpty()) {
+            fromDb
+        } else {
+            val audioDir = env.getAudioDirectory()
+            if (audioDir.exists() && audioDir.isDirectory) {
+                audioDir.listFiles { f -> f.isFile && f.extension.equals("ogg", ignoreCase = true) }
+                    ?.map { it.name.lowercase() }
+                    ?.toSet() ?: emptySet()
+            } else {
+                emptySet()
+            }
+        }
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        emptySet()
+    }
+
     private val env = LinuxEnvironment(context)
     private val prefs = AppPreferences.getDocumentHub(context)
 
@@ -469,19 +619,19 @@ class DocumentRepository internal constructor(
                     val folderCanonical = targetDir.canonicalPath
                     val existingByPath = noteIndexDao.getFolderTimestamps(folderCanonical)
                         .associate { it.path to it.lastModifiedMs }
+                    val existingAudioNames = getCachedAudioFileNamesLower()
                     val entities = mainFiles.mapNotNull { f ->
                         val canonical = f.canonicalPath
                         val mtime = f.lastModified()
                         if (existingByPath[canonical] == mtime) {
                             null
                         } else {
-                            IndexedNoteEntity(
-                                path = canonical,
-                                title = f.nameWithoutExtension,
-                                folderPath = folderCanonical,
-                                extension = f.extension.lowercase(),
-                                lastModifiedMs = mtime,
-                                sizeBytes = f.length()
+                            buildIndexedNoteEntity(
+                                file = f,
+                                canonicalPath = canonical,
+                                folderCanonical = folderCanonical,
+                                mtime = mtime,
+                                existingAudioNamesLower = existingAudioNames
                             )
                         }
                     }
@@ -718,9 +868,18 @@ class DocumentRepository internal constructor(
             try {
                 val existingByPath = noteIndexDao.getSubtreeTimestamps(folderPath, escapedFolderPrefix)
                     .associate { it.path to it.lastModifiedMs }
-                val changedEntities = discoveredEntities.filter {
-                    existingByPath[it.path] != it.lastModifiedMs
-                }
+                val existingAudioNames = getCachedAudioFileNamesLower()
+                val changedEntities = discoveredEntities
+                    .filter { existingByPath[it.path] != it.lastModifiedMs }
+                    .map { stale ->
+                        buildIndexedNoteEntity(
+                            file = File(stale.path),
+                            canonicalPath = stale.path,
+                            folderCanonical = stale.folderPath,
+                            mtime = stale.lastModifiedMs,
+                            existingAudioNamesLower = existingAudioNames
+                        )
+                    }
                 if (changedEntities.isNotEmpty()) {
                     noteIndexDao.upsertNotes(changedEntities)
                 }

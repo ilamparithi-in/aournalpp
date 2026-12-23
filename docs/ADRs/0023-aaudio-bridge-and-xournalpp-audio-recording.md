@@ -76,6 +76,32 @@ In alignment with [ADR 0020](0020-notifications-and-foreground-service-lifecycle
 - Extract pure protocol framing/validation, permission-to-FGS-type decision logic, and `settings.xml` `audioFolder` XML injection helpers into pure functions covered by host JVM unit tests (`:runtime-manager:testDebugUnitTest` and `:app:testArm64DebugUnitTest`).
 - Keep Android-specific `AAudio` stream checks and end-to-end record/playback verification on physical devices (automated tests must not rely on shadow implementations).
 
+### 6. Audio Folder UI, Persistent Note–Audio Cache, Badges & Sharing
+1. **Persistent, Async Room Cache (No In-Memory Recomputation on Open)**:
+   - Extend `NoteIndexDatabase` (v2) with audio reference fields on `IndexedNoteEntity` (`audioFilesCsv`, `audioCount`, `missingAudioCount`) and a dedicated `indexed_audio` cache table (`path`, `fileName`, `lastModifiedMs`, `sizeBytes`, `durationMs`, `sampleRate`, `channels`, `vorbisNoteRelPath`).
+   - All `.xopp`/`.xoj` `<audio>` / `<timestamp fn="..."/>` extraction and `.ogg` Vorbis comment/duration inspection run **asynchronously off the main thread**, gated by `lastModifiedMs` (consistent with [ADR 0022](0022-notes-hub-and-thumbnail-rendering-performance.md)).
+   - **PDFs cannot have linked audio**; `.pdf` notes (including PDFs exported from `.xopp` notes with audio) are excluded from audio reference parsing, headphone badges, and audio context menu actions.
+   - **Audio link resolution order** (Audio folder): (1) reverse lookup from cached `.xopp`/`.xoj` `audioFilesCsv` (authoritative); (2) fallback to cached `.ogg` Vorbis `TITLE`/`COMMENT` tags for unsaved/in-progress recordings. Clicking **Open Note** reports whether the target note exists on disk.
+2. **Cardless Section Layout & Navigation (Designated `audioFolder` Only)**:
+   - Detected via canonical path match against `settings.xml` `audioFolder` / `LinuxEnvironment.getAudioDirectory()`.
+   - **No separate top bar**: reuses the standard Notes Hub search bar (filtering by note title/path or `.ogg` filename) and global view-mode cycle button (extending the cycle sequence with **Grouped** view inside the Audio folder).
+   - **4th `OGG` file type toggle**: placed at the start of the **Notes in Audio Folder** section, styled identically to `NoteFileTypeFilterRow`'s `MultiSelectConnectedButtonGroup`, scoped locally to the Audio folder (never mutating global `PREF_VISIBLE_FILE_TYPES`).
+   - **Flat sections laid directly on the background** (no outer wrapper cards). Section headers appear across **all** view modes (Grouped, Grid, List) and are **hidden whenever empty**:
+     - **Linked Note Sections**: mini note thumbnail, file type pill (`.xopp`/`.xoj`), note title, homepage-style folder pill (folder icon/emoji + color tint, **no status dot**), icon buttons for **Open Note** (`Icons.AutoMirrored.Filled.OpenInNew` -> triggers standard PDF/XOPP chooser or "not found" message) and **Share ZIP** (`Icons.Default.Share`). Items below respect the active view mode.
+     - **Untagged Recordings Section**: includes a **double-confirmation** cleanup action (no "Link to a note" workflow) and displays the Audio folder summary stats (total recordings, linked notes, total duration, total size) at the end of the section.
+     - **Notes in Audio Folder Section**: houses the `XOPP / XOJ / PDF / OGG` filter group and any non-`.ogg` documents inside `audioFolder`.
+   - **No provenance badges** (`Linked in .xopp` / `Tagged only`) on audio items.
+3. **Standard Audio Player (`androidx.media3`)**:
+   - Do not build a custom audio player or waveform renderer from scratch. Use **AndroidX Media3** (`media3-exoplayer` with official Media3 UI components such as `media3-ui-compose` / `PlayerControlView`) for `.ogg` preview playback, seeking, duration display, and audio focus handling.
+4. **Notes Hub Headphone Badge & Context Menus**:
+   - `.xopp` / `.xoj` notes with cached audio display a Material vector **Headphones icon badge** (`Icons.Default.Headphones`) with clip count.
+   - If any referenced `.ogg` is missing from `audioFolder`, display the **Headphones icon with an exclamation mark** beside it in a distinct warning/error color.
+   - Note context menu additions (only when audio exists):
+     - **Go to Audio**: opens the Audio folder focused/scrolled to the note's first `.ogg` file.
+     - **Recordings**: opens the Audio folder filtered to that note.
+     - **Share Note + Audio (.zip)**: packages `<note>.xopp` (or `.xoj`), `Audio/<clips>.ogg`, and a `README.md` with desktop & Android playback instructions.
+5. **Deferred**: A Notes-Hub-wide **Sort** selector (in the same row as the view selector for all folders) is intentionally deferred to a separate change.
+
 ---
 
 ## Consequences

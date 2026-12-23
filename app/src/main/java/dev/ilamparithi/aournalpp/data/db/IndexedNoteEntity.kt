@@ -9,7 +9,8 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["folderPath"]),
         Index(value = ["extension"]),
-        Index(value = ["lastModifiedMs"])
+        Index(value = ["lastModifiedMs"]),
+        Index(value = ["audioCount"])
     ]
 )
 data class IndexedNoteEntity(
@@ -20,10 +21,20 @@ data class IndexedNoteEntity(
     val extension: String,
     val lastModifiedMs: Long,
     val sizeBytes: Long,
-    val tags: String = ""
+    val tags: String = "",
+    val audioFilesCsv: String = "",
+    val audioCount: Int = 0,
+    val missingAudioCount: Int = 0
 )
 
 data class PathTimestampTuple(
     val path: String,
     val lastModifiedMs: Long
+)
+
+data class NoteAudioMetaTuple(
+    val path: String,
+    val audioFilesCsv: String,
+    val audioCount: Int,
+    val missingAudioCount: Int
 )

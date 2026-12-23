@@ -3,6 +3,7 @@ package dev.ilamparithi.aournalpp.data.db
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NoteIndexDao {
@@ -41,6 +42,21 @@ interface NoteIndexDao {
 
     @Query("SELECT COUNT(*) FROM indexed_notes")
     suspend fun getCount(): Int
+
+    @Query("SELECT * FROM indexed_notes WHERE audioCount > 0 AND extension IN ('xopp', 'xoj') ORDER BY lastModifiedMs DESC")
+    suspend fun getNotesWithAudio(): List<IndexedNoteEntity>
+
+    @Query("SELECT * FROM indexed_notes WHERE audioCount > 0 AND extension IN ('xopp', 'xoj') ORDER BY lastModifiedMs DESC")
+    fun observeNotesWithAudio(): Flow<List<IndexedNoteEntity>>
+
+    @Query("SELECT * FROM indexed_notes WHERE extension IN ('xopp', 'xoj') ORDER BY lastModifiedMs DESC")
+    suspend fun getAllNonPdfNotes(): List<IndexedNoteEntity>
+
+    @Query("SELECT path, audioFilesCsv, audioCount, missingAudioCount FROM indexed_notes WHERE path IN (:paths)")
+    suspend fun getAudioMetaForPaths(paths: List<String>): List<NoteAudioMetaTuple>
+
+    @Query("UPDATE indexed_notes SET missingAudioCount = :missingCount WHERE path = :path")
+    suspend fun updateMissingAudioCount(path: String, missingCount: Int)
 
     @Query("DELETE FROM indexed_notes")
     suspend fun clearAll()

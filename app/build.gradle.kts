@@ -281,6 +281,10 @@ dependencies {
     // File Type & Magic Detection
     implementation(libs.simplemagic)
 
+    // Audio Preview Playback (Media3 ExoPlayer + Official UI, ADR 0023)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.ui)
+
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
     testImplementation(libs.kotlinx.coroutines.test)
