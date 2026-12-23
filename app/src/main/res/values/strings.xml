@@ -1927,6 +1927,39 @@
     </plurals>
     <!-- Content description for close audio player button -->
     <string name="cd_close_audio_player">Close audio player</string>
+    <!-- Content description for expanding audio player drawer -->
+    <string name="cd_expand_audio_player">Expand audio player</string>
+    <!-- Content description for collapsing audio player drawer -->
+    <string name="cd_collapse_audio_player">Collapse audio player</string>
+    <!-- Label to minimize expanded audio player drawer -->
+    <string name="audio_player_minimize">Minimize</string>
+    <!-- Queue toggle pill label in audio player drawer -->
+    <string name="audio_player_queue_count">Queue (%1$d)</string>
+    <!-- Action to hide queue section in audio player drawer -->
+    <string name="audio_player_hide_queue">Hide queue</string>
+    <!-- Banner shown in audio player drawer when recording is not linked to a note -->
+    <string name="audio_player_untagged_banner">Untagged recording · not linked to any note</string>
+    <!-- Subtitle shown in mini bar when recording is untagged -->
+    <string name="audio_player_untagged_subtitle">Untagged · %1$s / %2$s</string>
+    <!-- Queue header for linked note recordings -->
+    <string name="audio_player_queue_linked_title">Clips in this note (%1$d)</string>
+    <!-- Queue header for untagged recordings -->
+    <string name="audio_player_queue_untagged_title">Other untagged recordings (%1$d)</string>
+    <!-- Autoplay switch label in audio player drawer -->
+    <string name="audio_player_autoplay_label">Autoplay next clip</string>
+    <!-- Audio player transport content descriptions -->
+    <string name="cd_audio_player_play">Play</string>
+    <string name="cd_audio_player_pause">Pause</string>
+    <string name="cd_audio_player_prev">Previous clip</string>
+    <string name="cd_audio_player_next">Next clip</string>
+    <string name="cd_audio_player_rewind_10">Rewind 10 seconds</string>
+    <string name="cd_audio_player_forward_10">Forward 10 seconds</string>
+    <string name="cd_audio_player_speed">Change playback speed, current %1$s×</string>
+    <string name="cd_audio_player_seek">Playback position</string>
+    <string name="cd_audio_player_toggle_queue">Toggle clip queue</string>
+    <!-- Audio player channel labels -->
+    <string name="audio_player_mono">Mono</string>
+    <string name="audio_player_stereo">Stereo</string>
     <!-- Content description for play clip button -->
     <string name="cd_play_audio_clip">Play recording</string>
     <!-- Content description for open linked note icon button -->

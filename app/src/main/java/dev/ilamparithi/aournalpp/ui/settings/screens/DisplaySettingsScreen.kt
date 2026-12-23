@@ -357,9 +357,10 @@ fun DisplaySettingsScreen(
                             val rounded = (newVal * 20).roundToInt() / 20f // 0.05 increments
                             uiScaleFloat = rounded
                             val str = String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
-                            val formatted = if (str.contains('.')) str else "$str.0"
-                            selectedUiScale = formatted
-                            saveAournalString("pref_ui_scale", formatted)
+                            selectedUiScale = if (str.contains('.')) str else "$str.0"
+                        },
+                        onValueChangeFinished = {
+                            saveAournalString("pref_ui_scale", selectedUiScale)
                         },
                         valueRange = 0.5f..3.0f,
                         modifier = Modifier.fillMaxWidth()

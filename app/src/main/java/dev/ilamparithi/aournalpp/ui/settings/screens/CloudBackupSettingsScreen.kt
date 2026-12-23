@@ -396,9 +396,10 @@ fun CloudBackupSettingsScreen(
                         ExpressiveSlider(
                             value = maxDeletionCount.toFloat(),
                             onValueChange = {
-                                val intVal = it.toInt()
-                                maxDeletionCount = intVal
-                                backupPrefs.defaultMaxDeletionCount = intVal
+                                maxDeletionCount = it.toInt()
+                            },
+                            onValueChangeFinished = {
+                                backupPrefs.defaultMaxDeletionCount = maxDeletionCount
                             },
                             valueRange = BackupPreferences.CIRCUIT_BREAKER_MAX_FILES_RANGE.first.toFloat()..BackupPreferences.CIRCUIT_BREAKER_MAX_FILES_RANGE.last.toFloat(),
                             steps = 23,
@@ -431,9 +432,10 @@ fun CloudBackupSettingsScreen(
                         ExpressiveSlider(
                             value = maxDeletionPercentage.toFloat(),
                             onValueChange = {
-                                val intVal = it.toInt()
-                                maxDeletionPercentage = intVal
-                                backupPrefs.defaultMaxDeletionPercentage = intVal
+                                maxDeletionPercentage = it.toInt()
+                            },
+                            onValueChangeFinished = {
+                                backupPrefs.defaultMaxDeletionPercentage = maxDeletionPercentage
                             },
                             valueRange = BackupPreferences.CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE.first.toFloat()..BackupPreferences.CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE.last.toFloat(),
                             steps = 8,
@@ -693,10 +695,11 @@ fun CloudBackupSettingsScreen(
                         ExpressiveSlider(
                             value = concurrency.toFloat(),
                             onValueChange = {
-                                val updated = it.toInt()
-                                concurrency = updated
-                                backupPrefs.concurrencyWorkers = updated
-                                FileTransferQueueManager.setConcurrencyWorkers(updated)
+                                concurrency = it.toInt()
+                            },
+                            onValueChangeFinished = {
+                                backupPrefs.concurrencyWorkers = concurrency
+                                FileTransferQueueManager.setConcurrencyWorkers(concurrency)
                             },
                             valueRange = 1f..4f,
                             steps = 2,

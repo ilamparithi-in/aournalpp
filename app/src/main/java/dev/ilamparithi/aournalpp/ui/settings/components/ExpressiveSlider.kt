@@ -3,8 +3,8 @@ package dev.ilamparithi.aournalpp.ui.settings.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -120,39 +120,35 @@ fun ExpressiveSlider(
             .pointerInput(enabled, valueRange, steps, trackHeight) {
                 if (!enabled) return@pointerInput
                 val horizontalInset = (trackHeight / 2f).toPx()
-                detectTapGestures(
-                    onPress = { offset ->
-                        isDragging = true
-                        val newValue = calculateNewValue(offset.x, size.width.toFloat(), horizontalInset)
-                        updatedOnValueChange(newValue)
-                        tryAwaitRelease()
-                        isDragging = false
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    isDragging = true
+                    var lastValue = calculateNewValue(down.position.x, size.width.toFloat(), horizontalInset)
+                    updatedOnValueChange(lastValue)
+                    down.consume()
+
+                    var completed = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            completed = true
+                            break
+                        }
+                        if (change.position != change.previousPosition) {
+                            val newValue = calculateNewValue(change.position.x, size.width.toFloat(), horizontalInset)
+                            if (newValue != lastValue) {
+                                lastValue = newValue
+                                updatedOnValueChange(newValue)
+                            }
+                            change.consume()
+                        }
+                    }
+                    isDragging = false
+                    if (completed) {
                         updatedOnValueChangeFinished?.invoke()
                     }
-                )
-            }
-            .pointerInput(enabled, valueRange, steps, trackHeight) {
-                if (!enabled) return@pointerInput
-                val horizontalInset = (trackHeight / 2f).toPx()
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        val newValue = calculateNewValue(offset.x, size.width.toFloat(), horizontalInset)
-                        updatedOnValueChange(newValue)
-                    },
-                    onDragEnd = {
-                        isDragging = false
-                        updatedOnValueChangeFinished?.invoke()
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        val newValue = calculateNewValue(change.position.x, size.width.toFloat(), horizontalInset)
-                        updatedOnValueChange(newValue)
-                    }
-                )
+                }
             }
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {

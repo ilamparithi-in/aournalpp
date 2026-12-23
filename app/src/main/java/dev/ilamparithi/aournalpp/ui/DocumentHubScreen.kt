@@ -488,6 +488,12 @@ fun DocumentHubScreen(
         }
     }
 
+    LaunchedEffect(isAudioFolder, activeAudioClip) {
+        if (isAudioFolder && activeAudioClip != null && isFabExpanded) {
+            isFabExpanded = false
+        }
+    }
+
     val audioModel = remember(isAudioFolder, allIndexedNonPdfNotes, indexedAudio, searchQuery, rootDirectory) {
         if (!isAudioFolder) {
             dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderModel(
@@ -506,6 +512,49 @@ fun DocumentHubScreen(
                     Triple(meta.colorHex, meta.iconEmoji, meta.iconType)
                 }
             )
+        }
+    }
+
+    val openLinkedGroup: (dev.ilamparithi.aournalpp.ui.hub.audio.AudioNoteGroup) -> Unit = { group ->
+        val path = group.notePath
+        val noteFile = path?.let { File(it) }
+        if (noteFile != null && noteFile.isFile) {
+            noteForActionDialog = noteFile
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.audio_note_not_found, group.noteTitle)
+                )
+            }
+        }
+    }
+
+    val shareLinkedGroupZip: (dev.ilamparithi.aournalpp.ui.hub.audio.AudioNoteGroup) -> Unit = { group ->
+        val path = group.notePath
+        val noteFile = path?.let { File(it) }
+        if (noteFile != null && noteFile.isFile) {
+            val doc = NoteDocument(file = noteFile, title = group.noteTitle)
+            scope.launch {
+                val res = repository.shareNoteWithAudioAsZip(context, doc)
+                res.onSuccess { bundle ->
+                    if (bundle.missingAudioFiles.isNotEmpty()) {
+                        snackbarHostState.showSnackbar(
+                            context.getString(
+                                R.string.msg_share_zip_missing_audio,
+                                bundle.missingAudioFiles.size
+                            )
+                        )
+                    }
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar("Failed to share audio bundle: ${err.message}")
+                }
+            }
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.audio_note_not_found, group.noteTitle)
+                )
+            }
         }
     }
 
@@ -1189,49 +1238,6 @@ fun DocumentHubScreen(
                             if (targetIsAudioFolder) {
                                 val isClipGrid = audioViewMode == dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID
 
-                                val openLinkedGroup: (dev.ilamparithi.aournalpp.ui.hub.audio.AudioNoteGroup) -> Unit = { group ->
-                                    val path = group.notePath
-                                    val noteFile = path?.let { File(it) }
-                                    if (noteFile != null && noteFile.isFile) {
-                                        noteForActionDialog = noteFile
-                                    } else {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                context.getString(R.string.audio_note_not_found, group.noteTitle)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                val shareLinkedGroupZip: (dev.ilamparithi.aournalpp.ui.hub.audio.AudioNoteGroup) -> Unit = { group ->
-                                    val path = group.notePath
-                                    val noteFile = path?.let { File(it) }
-                                    if (noteFile != null && noteFile.isFile) {
-                                        val doc = NoteDocument(file = noteFile, title = group.noteTitle)
-                                        scope.launch {
-                                            val res = repository.shareNoteWithAudioAsZip(context, doc)
-                                            res.onSuccess { bundle ->
-                                                if (bundle.missingAudioFiles.isNotEmpty()) {
-                                                    snackbarHostState.showSnackbar(
-                                                        context.getString(
-                                                            R.string.msg_share_zip_missing_audio,
-                                                            bundle.missingAudioFiles.size
-                                                        )
-                                                    )
-                                                }
-                                            }.onFailure { err ->
-                                                snackbarHostState.showSnackbar("Failed to share audio bundle: ${err.message}")
-                                            }
-                                        }
-                                    } else {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                context.getString(R.string.audio_note_not_found, group.noteTitle)
-                                            )
-                                        }
-                                    }
-                                }
-
                                 val shareSingleOgg: (dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity) -> Unit = { clip ->
                                     try {
                                         val f = File(clip.path)
@@ -1525,10 +1531,22 @@ fun DocumentHubScreen(
                         }
                     }
 
-                    // Pinned Media3 Audio Preview Bar (inside Audio folder when a clip is playing)
-                    if (isAudioFolder && activeAudioClip != null && !isSelectionMode) {
+                    // Pinned Material 3 Expressive Audio Player Drawer (inside Audio folder when a clip is selected)
+                    val currentClip = activeAudioClip
+                    if (isAudioFolder && currentClip != null && !isSelectionMode) {
+                        val (linkedGroup, clipQueue) = remember(currentClip, audioModel) {
+                            dev.ilamparithi.aournalpp.ui.hub.audio.resolveAudioQueueAndGroup(
+                                activeClip = currentClip,
+                                audioModel = audioModel
+                            )
+                        }
                         dev.ilamparithi.aournalpp.ui.hub.audio.AudioClipPlayerBar(
-                            clip = activeAudioClip!!,
+                            clip = currentClip,
+                            queue = clipQueue,
+                            linkedGroup = linkedGroup,
+                            onSelectClip = { activeAudioClip = it },
+                            onOpenNote = openLinkedGroup,
+                            onShareZip = shareLinkedGroupZip,
                             onDismiss = { activeAudioClip = null }
                         )
                     }
@@ -1632,7 +1650,8 @@ fun DocumentHubScreen(
     }
 
     // Speed Dial FAB
-    if (!isViewingTrash && !isSelectionMode) {
+    val isAudioPlayerOpen = isAudioFolder && activeAudioClip != null
+    if (!isViewingTrash && !isSelectionMode && !isAudioPlayerOpen) {
         DocumentHubFab(
             isExpanded = isFabExpanded,
             onToggleExpanded = { isFabExpanded = !isFabExpanded },

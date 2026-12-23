@@ -78,6 +78,9 @@ import dev.ilamparithi.aournalpp.utils.FormatUtils
 import dev.ilamparithi.aournalpp.utils.a11yHeading
 import dev.ilamparithi.aournalpp.utils.minTouchTarget
 
+private val EXPAND_BUTTON_SIZE = 34.dp
+private val GROUP_RAIL_STROKE_WIDTH = 2.dp
+
 @Composable
 private fun rememberFolderAccent(colorHex: String?): Color {
     val defaultAccent = MaterialTheme.colorScheme.primary
@@ -241,7 +244,7 @@ fun AudioNoteGroupHeader(
             if (collapsible && onToggleExpand != null) {
                 IconButton(
                     onClick = onToggleExpand,
-                    modifier = Modifier.size(34.dp).minTouchTarget()
+                    modifier = Modifier.size(EXPAND_BUTTON_SIZE).minTouchTarget()
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -398,9 +401,9 @@ fun AudioCollapsibleNoteGroup(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 18.dp, top = 6.dp, bottom = 6.dp)
+                    .padding(start = (EXPAND_BUTTON_SIZE - GROUP_RAIL_STROKE_WIDTH) / 2f, top = 6.dp, bottom = 6.dp)
                     .drawBehind {
-                        val strokeWidth = 2.dp.toPx()
+                        val strokeWidth = GROUP_RAIL_STROKE_WIDTH.toPx()
                         drawLine(
                             color = railColor,
                             start = Offset(strokeWidth / 2f, 0f),
@@ -408,7 +411,7 @@ fun AudioCollapsibleNoteGroup(
                             strokeWidth = strokeWidth
                         )
                     }
-                    .padding(start = 14.dp),
+                    .padding(start = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 group.clips.forEach { clip ->
