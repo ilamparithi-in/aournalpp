@@ -195,16 +195,80 @@ class CanvasActivity : ComponentActivity() {
     internal val preferenceUpdateVersionState = mutableIntStateOf(0)
     internal val isSyncRunningState = mutableStateOf(false)
 
+    @Volatile
+    private var lastMicPermissionPromptMs = 0L
+    @Volatile
+    private var isMicSettingsDialogShowing = false
+
     private val recordAudioPermissionLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (!granted) {
-            android.widget.Toast.makeText(
-                this,
-                R.string.audio_permission_denied_toast,
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            val shouldShowRationale = shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO)
+            if (!shouldShowRationale) {
+                showMicPermissionSettingsDialog()
+            } else {
+                android.widget.Toast.makeText(
+                    this,
+                    R.string.audio_permission_denied_toast,
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
         }
+    }
+
+    private fun handleAudioPermissionRequired() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (isMicSettingsDialogShowing || now - lastMicPermissionPromptMs < 1500L) return
+        lastMicPermissionPromptMs = now
+
+        val hasPerm = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val appPrefs = dev.ilamparithi.aournalpp.runtime.AppPreferences(this)
+        val wasRequested = appPrefs.wasMicPermissionRequested()
+        val shouldShowRationale = shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO)
+
+        when (
+            dev.ilamparithi.aournalpp.runtime.AudioBridgePolicy.decideMicPermissionAction(
+                hasPermission = hasPerm,
+                wasRequestedBefore = wasRequested,
+                shouldShowRationale = shouldShowRationale
+            )
+        ) {
+            dev.ilamparithi.aournalpp.runtime.AudioBridgePolicy.MicPermissionAction.ALLOW -> Unit
+            dev.ilamparithi.aournalpp.runtime.AudioBridgePolicy.MicPermissionAction.REQUEST_RUNTIME -> {
+                appPrefs.setMicPermissionRequested(true)
+                recordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            }
+            dev.ilamparithi.aournalpp.runtime.AudioBridgePolicy.MicPermissionAction.OPEN_APP_SETTINGS -> {
+                showMicPermissionSettingsDialog()
+            }
+        }
+    }
+
+    private fun showMicPermissionSettingsDialog() {
+        if (isFinishing || isDestroyed || isMicSettingsDialogShowing) return
+        isMicSettingsDialogShowing = true
+        android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.audio_permission_settings_title)
+            .setMessage(R.string.audio_permission_settings_desc)
+            .setPositiveButton(R.string.action_open_settings) { _, _ ->
+                isMicSettingsDialogShowing = false
+                try {
+                    val intent = Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                } catch (_: Exception) {}
+            }
+            .setNegativeButton(R.string.action_cancel) { _, _ ->
+                isMicSettingsDialogShowing = false
+            }
+            .setOnDismissListener {
+                isMicSettingsDialogShowing = false
+            }
+            .show()
     }
 
     fun applyFullscreenMode(isFullscreen: Boolean) {
@@ -258,9 +322,13 @@ class CanvasActivity : ComponentActivity() {
                 "tapToMove", "invertScrolling", "scaleTouchpad", "stylusIsMouse", "stylusButtonContactModifierMode" -> {
                     inputHandler?.reloadPreferences(prefs)
                 }
-                dev.ilamparithi.aournalpp.runtime.AppPreferences.PREF_KEY_AUDIO_INPUT_CHANNELS -> {
-                    val channels = dev.ilamparithi.aournalpp.runtime.AppPreferences(this).getAudioInputChannels()
-                    sessionManager.updateAudioInputChannels(channels)
+                dev.ilamparithi.aournalpp.runtime.AppPreferences.PREF_KEY_AUDIO_INPUT_CHANNELS,
+                dev.ilamparithi.aournalpp.runtime.AppPreferences.PREF_KEY_AUDIO_INPUT_DEVICE_MODE -> {
+                    sessionManager.refreshAudioInputRouting()
+                }
+                dev.ilamparithi.aournalpp.runtime.AppPreferences.PREF_KEY_AUDIO_BITRATE_KBPS -> {
+                    val kbps = dev.ilamparithi.aournalpp.runtime.AppPreferences(this).getAudioBitrateKbps()
+                    dev.ilamparithi.aournalpp.runtime.AudioBridgeServer.writeAudioQuality(this, kbps)
                 }
                 else -> {
                     if (key.startsWith("lenovo_pen_") || key.startsWith("pref_lenovo_pen_")) {
@@ -450,7 +518,7 @@ class CanvasActivity : ComponentActivity() {
         sessionManager.onAudioPermissionRequired = {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
-                    recordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                    handleAudioPermissionRequired()
                 }
             }
         }

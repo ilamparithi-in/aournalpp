@@ -236,9 +236,10 @@ fun OnboardingScreen(
         restoringStatusText = msg
     }
 
-    // Live storage and notification permission states with lifecycle resume observer
+    // Live storage, notification, and microphone permission states with lifecycle resume observer
     var isPermissionGranted by remember { mutableStateOf(checkStoragePermissionGranted(context)) }
     var isNotificationPermissionGranted by remember { mutableStateOf(checkNotificationPermissionGranted(context)) }
+    var isMicPermissionGranted by remember { mutableStateOf(checkMicPermissionGranted(context)) }
 
     val legacyPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -252,12 +253,44 @@ fun OnboardingScreen(
         isNotificationPermissionGranted = checkNotificationPermissionGranted(context)
     }
 
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        isMicPermissionGranted = checkMicPermissionGranted(context)
+    }
+
+    fun requestMicPermissionForOnboarding() {
+        val hasPerm = checkMicPermissionGranted(context)
+        val runtimePrefs = dev.ilamparithi.aournalpp.runtime.AppPreferences(context)
+        val shouldShowRationale = context.findActivity()
+            ?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
+        when (
+            dev.ilamparithi.aournalpp.runtime.AudioBridgePolicy.decideMicPermissionAction(
+                hasPermission = hasPerm,
+                wasRequestedBefore = runtimePrefs.wasMicPermissionRequested(),
+                shouldShowRationale = shouldShowRationale
+            )
+        ) {
+            dev.ilamparithi.aournalpp.runtime.AudioBridgePolicy.MicPermissionAction.ALLOW -> {
+                isMicPermissionGranted = true
+            }
+            dev.ilamparithi.aournalpp.runtime.AudioBridgePolicy.MicPermissionAction.REQUEST_RUNTIME -> {
+                runtimePrefs.setMicPermissionRequested(true)
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            dev.ilamparithi.aournalpp.runtime.AudioBridgePolicy.MicPermissionAction.OPEN_APP_SETTINGS -> {
+                launchAppSettings(context)
+            }
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isPermissionGranted = checkStoragePermissionGranted(context)
                 isNotificationPermissionGranted = checkNotificationPermissionGranted(context)
+                isMicPermissionGranted = checkMicPermissionGranted(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1041,6 +1074,8 @@ fun OnboardingScreen(
                             )
                             3 -> OnboardingSettingsPage(
                                 context = context,
+                                isMicPermissionGranted = isMicPermissionGranted,
+                                onRequestMicPermission = { requestMicPermissionForOnboarding() },
                                 onContinue = {
                                     scope.launch { pagerState.animateScrollToPage(4) }
                                 }

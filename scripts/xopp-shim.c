@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <math.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/socket.h>
@@ -843,11 +844,43 @@ int connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {
 #define AOURNAL_SF_STR_TITLE    0x01
 #define AOURNAL_SF_STR_SOFTWARE 0x03
 #define AOURNAL_SF_STR_COMMENT  0x05
+#define AOURNAL_SFC_SET_VBR_ENCODING_QUALITY 0x1300
 
 typedef void *(*real_sf_open_t)(const char *, int, void *);
 typedef int (*real_sf_set_string_t)(void *, int, const char *);
+typedef int (*real_sf_command_t)(void *, int, void *, int);
 static real_sf_open_t sys_sf_open = NULL;
 static real_sf_set_string_t sys_sf_set_string = NULL;
+static real_sf_command_t sys_sf_command = NULL;
+
+static int parse_audio_quality(const char *raw, double *out_quality) {
+    if (!raw || !*raw || !out_quality) return 0;
+    char *end = NULL;
+    double val = strtod(raw, &end);
+    if (end == raw || !isfinite(val)) return 0;
+    if (val < 0.0) val = 0.0;
+    if (val > 1.0) val = 1.0;
+    *out_quality = val;
+    return 1;
+}
+
+static int read_configured_audio_quality(double *out_quality) {
+    char buf[64];
+    const char *q_file = getenv("AOURNALPP_AUDIO_QUALITY_FILE");
+    if (q_file && *q_file) {
+        int fd = open(q_file, O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            ssize_t n = read(fd, buf, sizeof(buf) - 1);
+            close(fd);
+            if (n > 0) {
+                buf[n] = '\0';
+                if (parse_audio_quality(buf, out_quality)) return 1;
+            }
+        }
+    }
+    const char *q_env = getenv("AOURNALPP_AUDIO_QUALITY");
+    return parse_audio_quality(q_env, out_quality);
+}
 
 static int has_ogg_extension(const char *path) {
     if (!path) return 0;
@@ -902,6 +935,16 @@ void *sf_open(const char *path, int mode, void *sfinfo) {
     }
 
     if (mode == AOURNAL_SFM_WRITE && has_ogg_extension(path)) {
+        double vbr_quality = 0.0;
+        if (read_configured_audio_quality(&vbr_quality)) {
+            if (!sys_sf_command) {
+                sys_sf_command = (real_sf_command_t)dlsym(RTLD_NEXT, "sf_command");
+            }
+            if (sys_sf_command) {
+                sys_sf_command(sf, AOURNAL_SFC_SET_VBR_ENCODING_QUALITY, &vbr_quality, (int)sizeof(vbr_quality));
+            }
+        }
+
         if (!sys_sf_set_string) {
             sys_sf_set_string = (real_sf_set_string_t)dlsym(RTLD_NEXT, "sf_set_string");
         }

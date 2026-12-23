@@ -82,6 +82,7 @@ fun ExpressiveSlider(
     val inactiveTrackColor = if (enabled) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     val thumbColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     val stopDotColor = if (enabled) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+    val activeTickColor = if (enabled) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
 
     val activePath = remember { Path() }
     val inactivePath = remember { Path() }
@@ -225,15 +226,46 @@ fun ExpressiveSlider(
                 )
                 drawPath(path = inactivePath, color = inactiveTrackColor)
 
-                // 3. Stop indicator dot near the right end of the inactive track
-                val stopDotRadius = 2.dp.toPx()
-                val stopDotX = trackRight - outsideCornerRadius
-                if (inactiveTrackStart < stopDotX - stopDotRadius - 2.dp.toPx()) {
-                    drawCircle(
-                        color = stopDotColor,
-                        radius = stopDotRadius,
-                        center = Offset(stopDotX, centerY)
-                    )
+                // 3. Discrete tick dots when steps > 0, or end stop indicator dot for continuous sliders
+                val dotRadius = 2.dp.toPx()
+                if (steps > 0) {
+                    val totalIntervals = steps + 1
+                    for (i in 0..totalIntervals) {
+                        val frac = i.toFloat() / totalIntervals.toFloat()
+                        val dotX = outsideCornerRadius + frac * usableWidth
+                        val isOverThumb = dotX >= (thumbX - thumbHalfWidth - gapPx - dotRadius) &&
+                            dotX <= (thumbX + thumbHalfWidth + gapPx + dotRadius)
+                        if (!isOverThumb) {
+                            drawCircle(
+                                color = if (dotX < thumbX) activeTickColor else stopDotColor,
+                                radius = dotRadius,
+                                center = Offset(dotX, centerY)
+                            )
+                        }
+                    }
+                } else {
+                    val stopDotX = trackRight - outsideCornerRadius
+                    if (inactiveTrackStart < stopDotX - dotRadius - 2.dp.toPx()) {
+                        drawCircle(
+                            color = stopDotColor,
+                            radius = dotRadius,
+                            center = Offset(stopDotX, centerY)
+                        )
+                    }
+                }
+            } else if (steps > 0) {
+                val dotRadius = 2.dp.toPx()
+                val totalIntervals = steps + 1
+                for (i in 0..totalIntervals) {
+                    val frac = i.toFloat() / totalIntervals.toFloat()
+                    val dotX = outsideCornerRadius + frac * usableWidth
+                    if (dotX < thumbX - thumbHalfWidth - gapPx - dotRadius) {
+                        drawCircle(
+                            color = activeTickColor,
+                            radius = dotRadius,
+                            center = Offset(dotX, centerY)
+                        )
+                    }
                 }
             }
 

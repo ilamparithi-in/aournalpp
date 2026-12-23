@@ -1867,6 +1867,9 @@
     <string name="cd_folder_audio">Audio Folder</string>
     <!-- Audio recording settings section title -->
     <string name="pref_audio_section_title">Audio Recording</string>
+    <string name="pref_audio_enabled_title">Enable Audio</string>
+    <string name="pref_audio_enabled_desc">Enable or disable Xournal++\'s audio recording and playback subsystem (synced with disableAudio in settings.xml; restart required)</string>
+    <string name="pref_audio_disabled_mic_still_granted">Microphone permission is still granted to Aournal++. Disabling audio here does not revoke it; you can manage it anytime in Android App Settings.</string>
     <!-- Audio recording channel setting title -->
     <string name="pref_audio_channels_title">Recording Channels</string>
     <!-- Audio recording channel setting description -->
@@ -1877,6 +1880,47 @@
     <string name="pref_audio_channels_stereo">Stereo</string>
     <!-- Toast shown when microphone permission is denied -->
     <string name="audio_permission_denied_toast">Microphone permission is required to record audio in Xournal++</string>
+    <string name="audio_permission_settings_title">Microphone Permission Required</string>
+    <string name="audio_permission_settings_desc">Microphone access is disabled for Aournal++. Open Android App Settings to allow microphone recording in Xournal++.</string>
+    <string name="audio_permission_missing_banner_title">Microphone Access Needed</string>
+    <string name="audio_permission_missing_banner_desc">Grant microphone permission to record audio inside Xournal++.</string>
+    <string name="onboarding_audio_title">Audio Recording</string>
+    <string name="onboarding_audio_desc">Opt in to record voice notes linked to your strokes. More configuration (mic source, channels, sample rate, gain, seek time) is available in Settings → Input &amp; Stylus.</string>
+    <string name="onboarding_audio_granted_desc">Microphone permission granted. More audio options are available in Settings → Input &amp; Stylus.</string>
+    <string name="onboarding_audio_permission_needed">Microphone permission not granted yet. Tap to grant or open settings.</string>
+    <string name="action_grant_mic_permission">Grant Mic Permission</string>
+    <string name="pref_audio_device_title">Microphone Source</string>
+    <string name="pref_audio_device_desc">Choose whether to prefer wired/wireless headset microphones or always use the built-in device microphone. Output routing is managed by Android.</string>
+    <string name="pref_audio_device_headset">Headset Preferred</string>
+    <string name="pref_audio_device_builtin">Device Mic Only</string>
+    <string name="pref_audio_active_device">Active mic: %1$s</string>
+    <string name="pref_audio_stereo_unsupported">Stereo is not supported by %1$s. Using mono capture instead.</string>
+    <string name="pref_audio_sample_rate_title">Sample Rate</string>
+    <string name="pref_audio_sample_rate_desc">48000 Hz matches most Android hardware natively (avoids resampling). Synced with Xournal++ preferences.</string>
+    <string name="pref_audio_sample_rate_note">Note: Xournal++\'s desktop dropdown lists 16k, 44.1k, 96k, and 192k Hz. Any rate from 8000 to 192000 Hz works with Aournal++.</string>
+    <string name="pref_audio_gain_title">Recording Gain</string>
+    <string name="pref_audio_gain_desc">Volume multiplier applied during recording (0.00–10.00×). Synced with Xournal++.</string>
+    <string name="pref_audio_gain_error">Enter a value between 0.00 and 10.00</string>
+    <string name="pref_audio_seek_time_title">Default Seek Time</string>
+    <string name="pref_audio_seek_time_desc">How many seconds Xournal++ jumps when seeking backward or forward during audio playback (1–90 s). Synced with Xournal++.</string>
+    <string name="pref_audio_seek_time_error">Enter a whole number between 1 and 90 seconds</string>
+    <string name="pref_audio_folder_label">Audio storage folder: %1$s</string>
+    <string name="pref_audio_folder_title">Audio Storage Folder</string>
+    <string name="pref_audio_folder_change_action">Change</string>
+    <string name="pref_audio_folder_invalid">Selected folder is not accessible on device storage.</string>
+    <string name="pref_audio_folder_move_title">Move Existing Audio Files?</string>
+    <string name="pref_audio_folder_move_desc">Found %1$d audio file(s) in the current folder. Would you like to move them to %2$s?</string>
+    <string name="pref_audio_folder_move_empty_desc">Switch audio storage folder to %1$s?</string>
+    <string name="pref_audio_folder_move_confirm">Move Files</string>
+    <string name="pref_audio_folder_switch_only">Switch Only</string>
+    <string name="pref_audio_folder_moved_summary">Moved %1$d audio file(s) to %2$s</string>
+    <string name="pref_audio_folder_moved_partial">Moved %1$d, skipped %2$d existing, failed %3$d</string>
+    <string name="pref_audio_bitrate_limit">Bitrate must be between 64 and 256 kbps</string>
+    <string name="pref_audio_bitrate_title">Bitrate (Ogg Vorbis VBR)</string>
+    <string name="pref_audio_bitrate_desc">Target nominal bitrate for new recordings (64–256 kbps, stereo reference). Mono voice notes typically use less.</string>
+    <string name="pref_audio_bitrate_note">Uses Ogg Vorbis variable bitrate via libsndfile (q0–q8). Applied by Aournal++ on new recordings without needing to restart Xournal++.</string>
+    <string name="pref_audio_sync_note">Sample rate, gain, and seek time sync automatically with Xournal++ settings.xml. Changes apply to newly launched sessions.</string>
+    <string name="pref_audio_reset_default">Reset to default</string>
     <!-- Accessibility content description: Pinned folder indicator -->
     <string name="cd_folder_pinned">Pinned Folder</string>
     <!-- Accessibility content description: Folder excluded from recents indicator -->

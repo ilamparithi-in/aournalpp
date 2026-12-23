@@ -74,6 +74,45 @@ class AudioBridgeServer(
         }
 
         /**
+         * Resolves the app-private metadata file read by `xopp-shim.c` (`sf_open` hook)
+         * to apply the configured Ogg Vorbis VBR encoding quality on new `.ogg` recordings.
+         */
+        fun resolveAudioQualityFile(context: Context): File {
+            val ipcDir = File(context.cacheDir, AudioBridgePolicy.SOCKET_DIR_NAME)
+            if (!ipcDir.exists()) {
+                ipcDir.mkdirs()
+            }
+            try {
+                Os.chmod(ipcDir.absolutePath, 448) // 0700
+            } catch (_: Exception) {
+            }
+            return File(ipcDir, AudioBridgePolicy.AUDIO_QUALITY_FILE_NAME)
+        }
+
+        /**
+         * Atomically writes the Vorbis VBR encoding quality (`0.000`–`1.000`) read by
+         * `libxopp_shim.so` when Xournal++ creates a new `.ogg` recording.
+         */
+        fun writeAudioQuality(context: Context, bitrateKbps: Int) {
+            try {
+                val target = resolveAudioQualityFile(context)
+                val tmp = File(target.parentFile, "${target.name}.tmp")
+                val formatted = AudioBridgePolicy.formatVorbisQualityEnv(bitrateKbps)
+                tmp.writeText(formatted, Charsets.UTF_8)
+                try {
+                    Os.chmod(tmp.absolutePath, 384) // 0600
+                } catch (_: Exception) {
+                }
+                if (!tmp.renameTo(target)) {
+                    target.writeText(formatted, Charsets.UTF_8)
+                    tmp.delete()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to update audio quality file", e)
+            }
+        }
+
+        /**
          * Atomically updates the active relative note path file read by `libxopp_shim.so`.
          * Writes an empty file when no saved note is active (e.g. untitled canvas).
          */
@@ -115,12 +154,13 @@ class AudioBridgeServer(
             return false
         }
 
-        val inputChannels = AppPreferences(context).getAudioInputChannels()
+        val resolvedInput = AudioDeviceCapabilityHelper.resolveInputDevice(context)
+        val inputChannels = resolvedInput.effectiveChannels
         return try {
             val ok = nativeStartServer(path, inputChannels)
             if (ok) {
                 running = true
-                Log.i(TAG, "AAudio bridge server listening at $path (inputChannels=$inputChannels)")
+                Log.i(TAG, "AAudio bridge server listening at $path (inputDevice=${resolvedInput.deviceName}[${resolvedInput.deviceId}], effectiveChannels=$inputChannels, supportsStereo=${resolvedInput.supportsStereo})")
             } else {
                 Log.w(TAG, "AAudio bridge nativeStartServer returned false for $path")
             }
@@ -132,12 +172,24 @@ class AudioBridgeServer(
     }
 
     fun updateInputChannels(channels: Int) {
-        val clamped = AudioBridgePolicy.clampInputChannels(channels)
+        val resolved = AudioDeviceCapabilityHelper.resolveInputDevice(context, requestedChannels = channels)
         if (running && nativeLoaded) {
             try {
-                nativeSetInputChannels(clamped)
+                nativeSetInputChannels(resolved.effectiveChannels)
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to update audio input channels", e)
+            }
+        }
+    }
+
+    fun refreshInputRouting() {
+        val resolved = AudioDeviceCapabilityHelper.resolveInputDevice(context)
+        if (running && nativeLoaded) {
+            try {
+                nativeSetInputChannels(resolved.effectiveChannels)
+                Log.i(TAG, "Refreshed audio input routing: device=${resolved.deviceName}[${resolved.deviceId}], effectiveChannels=${resolved.effectiveChannels}, supportsStereo=${resolved.supportsStereo}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to refresh audio input routing", e)
             }
         }
     }
@@ -176,6 +228,37 @@ class AudioBridgeServer(
             onPermissionRequired()
         }
         return granted
+    }
+
+    /**
+     * Invoked from native code immediately before opening an `AAUDIO_DIRECTION_INPUT` stream
+     * (including on route-change reopens) to resolve the preferred Android input device id.
+     * Returns `0` (`AAUDIO_UNSPECIFIED`) when no specific device should be pinned.
+     */
+    @Suppress("unused")
+    fun onResolveInputDeviceId(): Int {
+        return try {
+            val resolved = AudioDeviceCapabilityHelper.resolveInputDevice(context)
+            Log.i(TAG, "Resolved input device: ${resolved.deviceName} (id=${resolved.deviceId}, external=${resolved.isExternalMic}, supportsStereo=${resolved.supportsStereo})")
+            resolved.deviceId
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to resolve input device id; falling back to system default", e)
+            0
+        }
+    }
+
+    /**
+     * Invoked from native code on `HELLO_ACK` and before opening an input stream so stereo
+     * is never attempted on mono-only microphones.
+     */
+    @Suppress("unused")
+    fun onResolveInputChannels(): Int {
+        return try {
+            AudioDeviceCapabilityHelper.resolveInputDevice(context).effectiveChannels
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to resolve effective input channels; defaulting to mono", e)
+            AudioBridgePolicy.DEFAULT_INPUT_CHANNELS
+        }
     }
 
     /**

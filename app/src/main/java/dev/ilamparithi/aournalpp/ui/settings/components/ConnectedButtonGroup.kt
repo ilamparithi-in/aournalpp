@@ -52,7 +52,8 @@ import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
 data class ConnectedButtonItem<T>(
     val value: T,
     val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+    val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    val enabled: Boolean = true
 )
 
 /**
@@ -170,10 +171,10 @@ fun <T> ConnectedButtonGroup(
             }
 
             // Spring animated container colors matching M3 Expressive
-            val targetContainerColor = if (isSelected) {
-                MaterialTheme.colorScheme.secondary
-            } else {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+            val targetContainerColor = when {
+                !item.enabled -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f)
+                isSelected -> MaterialTheme.colorScheme.secondary
+                else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
             }
             val animatedContainerColor by animateColorAsState(
                 targetValue = targetContainerColor,
@@ -181,10 +182,10 @@ fun <T> ConnectedButtonGroup(
                 label = "ConnectedButtonContainerColor_$index"
             )
 
-            val targetContentColor = if (isSelected) {
-                MaterialTheme.colorScheme.onSecondary
-            } else {
-                MaterialTheme.colorScheme.onSecondaryContainer
+            val targetContentColor = when {
+                !item.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                isSelected -> MaterialTheme.colorScheme.onSecondary
+                else -> MaterialTheme.colorScheme.onSecondaryContainer
             }
             val animatedContentColor by animateColorAsState(
                 targetValue = targetContentColor,
@@ -194,7 +195,7 @@ fun <T> ConnectedButtonGroup(
 
             // Tactile press scale with spring recoil
             val animatedScale by animateFloatAsState(
-                targetValue = if (isPressed) 0.93f else 1.0f,
+                targetValue = if (isPressed && item.enabled) 0.93f else 1.0f,
                 animationSpec = pressScaleSpec,
                 label = "ConnectedButtonScale_$index"
             )
@@ -207,10 +208,11 @@ fun <T> ConnectedButtonGroup(
                 .background(animatedContainerColor, shape)
                 .selectable(
                     selected = isSelected,
+                    enabled = item.enabled,
                     interactionSource = interactionSource,
-                    indication = ripple(),
+                    indication = if (item.enabled) ripple() else null,
                     role = Role.RadioButton,
-                    onClick = { onItemSelected(item.value) }
+                    onClick = { if (item.enabled) onItemSelected(item.value) }
                 )
 
             val itemModifier = if (isScrollable) {

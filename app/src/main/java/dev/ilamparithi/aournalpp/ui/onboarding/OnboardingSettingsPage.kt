@@ -25,10 +25,13 @@ import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 @Composable
 fun OnboardingSettingsPage(
     context: Context,
+    isMicPermissionGranted: Boolean = false,
+    onRequestMicPermission: () -> Unit = {},
     onContinue: () -> Unit
 ) {
     val aournalPrefs = remember { AppPreferences.getGeneral(context) }
     val x11Prefs = remember { X11Preferences.getPrefs(context) }
+    val runtimePrefs = remember { dev.ilamparithi.aournalpp.runtime.AppPreferences(context) }
 
     // 1. Intelligent Session Recovery
     var intelligentRecovery by remember {
@@ -43,6 +46,17 @@ fun OnboardingSettingsPage(
     // 3. Reduce Animations
     var reduceAnimations by remember {
         mutableStateOf(aournalPrefs.getBoolean(LinuxEnvironment.PREF_KEY_REDUCE_ANIMATIONS, false))
+    }
+
+    // 4. Audio Recording Opt-in
+    var audioOptIn by remember {
+        mutableStateOf(runtimePrefs.isAudioOptIn() || isMicPermissionGranted)
+    }
+    LaunchedEffect(isMicPermissionGranted) {
+        if (isMicPermissionGranted) {
+            audioOptIn = true
+            runtimePrefs.setAudioOptIn(true)
+        }
     }
 
     // 3. Screen Idle Timeout
@@ -243,6 +257,72 @@ fun OnboardingSettingsPage(
                                 reduceAnimations = it
                                 aournalPrefs.edit().putBoolean(LinuxEnvironment.PREF_KEY_REDUCE_ANIMATIONS, it).apply()
                                 dev.ilamparithi.aournalpp.data.AppPreferences.notifyChanged(context, LinuxEnvironment.PREF_KEY_REDUCE_ANIMATIONS)
+                            }
+                        )
+                    }
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+
+                // Setting 5: Audio Recording Opt-In
+                ListItem(
+                    leadingContent = {
+                        Icon(
+                            imageVector = if (isMicPermissionGranted) Icons.Default.Mic else Icons.Default.MicOff,
+                            contentDescription = null,
+                            tint = if (audioOptIn && !isMicPermissionGranted) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                    },
+                    headlineContent = {
+                        Text(
+                            text = androidx.compose.ui.res.stringResource(R.string.onboarding_audio_title),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = when {
+                                    isMicPermissionGranted -> androidx.compose.ui.res.stringResource(R.string.onboarding_audio_granted_desc)
+                                    audioOptIn -> androidx.compose.ui.res.stringResource(R.string.onboarding_audio_permission_needed)
+                                    else -> androidx.compose.ui.res.stringResource(R.string.onboarding_audio_desc)
+                                }
+                            )
+                            if (audioOptIn && !isMicPermissionGranted) {
+                                FilledTonalButton(
+                                    onClick = onRequestMicPermission,
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Mic,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = androidx.compose.ui.res.stringResource(R.string.action_grant_mic_permission),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = audioOptIn,
+                            onCheckedChange = { enabled ->
+                                audioOptIn = enabled
+                                runtimePrefs.setAudioOptIn(enabled)
+                                dev.ilamparithi.aournalpp.runtime.LinuxEnvironment(context)
+                                    .applyAudioSettingsToXournalXml(audioEnabled = enabled)
+                                if (enabled && !isMicPermissionGranted) {
+                                    onRequestMicPermission()
+                                }
                             }
                         )
                     }

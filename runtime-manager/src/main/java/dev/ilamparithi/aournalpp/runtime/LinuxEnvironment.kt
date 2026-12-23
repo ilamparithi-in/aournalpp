@@ -807,14 +807,110 @@ class LinuxEnvironment(private val context: Context) {
         return false
     }
 
+    /**
+     * Synchronizes valid `disableAudio`, `audioSampleRate`, `audioGain`, and `defaultSeekTime`
+     * values from Xournal++ `settings.xml` into Aournal++ preferences so edits made inside
+     * Xournal++ stay in sync with Aournal++'s Input & Stylus audio settings.
+     */
+    fun syncAudioSettingsFromXml(): AudioBridgePolicy.XournalAudioSettings {
+        val appPrefs = AppPreferences(context)
+        val fallback = AudioBridgePolicy.XournalAudioSettings(
+            audioEnabled = appPrefs.isAudioEnabled(),
+            sampleRateHz = appPrefs.getAudioSampleRateHz(),
+            gain = appPrefs.getAudioGain(),
+            seekTimeSeconds = appPrefs.getAudioSeekTimeSeconds()
+        )
+        return try {
+            val settingsFile = File(xournalConfigDir, "settings.xml")
+            if (!settingsFile.exists()) return fallback
+            val parsed = AudioBridgePolicy.parseAudioSettingsFromXml(settingsFile.readText())
+            parsed.audioEnabled?.let { appPrefs.setAudioEnabled(it) }
+            parsed.sampleRateHz?.let { appPrefs.setAudioSampleRateHz(it) }
+            parsed.gain?.let { appPrefs.setAudioGain(it) }
+            parsed.seekTimeSeconds?.let { appPrefs.setAudioSeekTimeSeconds(it) }
+            AudioBridgePolicy.XournalAudioSettings(
+                audioEnabled = parsed.audioEnabled ?: fallback.audioEnabled,
+                sampleRateHz = parsed.sampleRateHz ?: fallback.sampleRateHz,
+                gain = parsed.gain ?: fallback.gain,
+                seekTimeSeconds = parsed.seekTimeSeconds ?: fallback.seekTimeSeconds
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to sync audio settings from settings.xml", e)
+            fallback
+        }
+    }
+
+    /**
+     * Persists validated Aournal++ audio settings into both Android preferences and
+     * Xournal++ `settings.xml` so the two never desync.
+     */
+    fun applyAudioSettingsToXournalXml(
+        audioEnabled: Boolean? = null,
+        sampleRateHz: Int? = null,
+        gain: Double? = null,
+        seekTimeSeconds: Int? = null
+    ): Boolean {
+        val appPrefs = AppPreferences(context)
+        val validRate = sampleRateHz?.let { AudioBridgePolicy.validateSampleRate(it) }
+        val validGain = gain?.let { AudioBridgePolicy.validateGain(it) }
+        val validSeek = seekTimeSeconds?.let { AudioBridgePolicy.validateSeekTimeSeconds(it) }
+
+        if (audioEnabled != null) appPrefs.setAudioEnabled(audioEnabled)
+        if (validRate != null) appPrefs.setAudioSampleRateHz(validRate)
+        if (validGain != null) appPrefs.setAudioGain(validGain)
+        if (validSeek != null) appPrefs.setAudioSeekTimeSeconds(validSeek)
+
+        return try {
+            val settingsFile = File(xournalConfigDir, "settings.xml")
+            if (!settingsFile.exists()) {
+                ensureXournalppSettings()
+            }
+            if (!settingsFile.exists()) return false
+            val original = settingsFile.readText()
+            var updated = AudioBridgePolicy.applyAudioSettingsToXml(
+                xml = original,
+                audioEnabled = audioEnabled,
+                sampleRateHz = validRate,
+                gain = validGain,
+                seekTimeSeconds = validSeek
+            )
+            updated = AudioBridgePolicy.ensureAudioSettingsInXml(
+                xml = updated,
+                audioFolderPath = getAudioDirectory().absolutePath,
+                defaultAudioEnabled = appPrefs.isAudioEnabled(),
+                defaultSampleRate = AudioBridgePolicy.formatSampleRateXml(appPrefs.getAudioSampleRateHz()),
+                defaultGain = appPrefs.getAudioGain(),
+                defaultSeekTimeSeconds = appPrefs.getAudioSeekTimeSeconds()
+            )
+            if (updated != original) {
+                val tmp = File(settingsFile.parentFile, "${settingsFile.name}.tmp")
+                tmp.writeText(updated)
+                if (!tmp.renameTo(settingsFile)) {
+                    settingsFile.writeText(updated)
+                    tmp.delete()
+                }
+                Log.i(TAG, "Applied audio settings to settings.xml (enabled=$audioEnabled, rate=$validRate, gain=$validGain, seek=$validSeek)")
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to apply audio settings to settings.xml", e)
+            false
+        }
+    }
+
     fun ensureXournalppSettings() {
         try {
             val settingsFile = File(xournalConfigDir, "settings.xml")
             val defaultNotesPath = sharedDocumentsNotesDir.absolutePath
+            val audioFolderDir = getAudioDirectory()
+            if (!audioFolderDir.exists()) {
+                audioFolderDir.mkdirs()
+            }
+            val audioFolderPath = audioFolderDir.absolutePath
+            val appPrefs = AppPreferences(context)
 
             if (!settingsFile.exists()) {
                 xournalConfigDir.mkdirs()
-                val audioFolderPath = getAudioDirectory().absolutePath
                 val initialXml = AudioBridgePolicy.ensureAudioSettingsInXml(
                     xml = """
                         <?xml version="1.0" encoding="UTF-8"?>
@@ -825,10 +921,14 @@ class LinuxEnvironment(private val context: Context) {
                           <property name="autoloadMostRecent" value="false"/>
                         </settings>
                     """.trimIndent(),
-                    audioFolderPath = audioFolderPath
+                    audioFolderPath = audioFolderPath,
+                    defaultAudioEnabled = appPrefs.isAudioEnabled(),
+                    defaultSampleRate = AudioBridgePolicy.formatSampleRateXml(appPrefs.getAudioSampleRateHz()),
+                    defaultGain = appPrefs.getAudioGain(),
+                    defaultSeekTimeSeconds = appPrefs.getAudioSeekTimeSeconds()
                 )
                 settingsFile.writeText(initialXml)
-                Log.i(TAG, "Provisioned initial settings.xml with defaultSaveDir=$defaultNotesPath, audioFolder=$audioFolderPath, audioSampleRate=${AudioBridgePolicy.DEFAULT_SAMPLE_RATE}, and autoloadMostRecent=false")
+                Log.i(TAG, "Provisioned initial settings.xml with defaultSaveDir=$defaultNotesPath, audioFolder=$audioFolderPath, disableAudio=${!appPrefs.isAudioEnabled()}, audioSampleRate=${appPrefs.getAudioSampleRateHz()}, and autoloadMostRecent=false")
             } else {
                 val originalContent = settingsFile.readText()
                 var content = originalContent
@@ -907,11 +1007,20 @@ class LinuxEnvironment(private val context: Context) {
                 val (autoloadUpdated, overridden) = overrideAutoloadInXml(content)
                 content = autoloadUpdated
 
-                val audioFolderPath = getAudioDirectory().absolutePath
+                // Sync existing valid audio preferences from Xournal++ into Aournal++ before enforcing invariants
+                val parsedAudio = AudioBridgePolicy.parseAudioSettingsFromXml(content)
+                parsedAudio.audioEnabled?.let { appPrefs.setAudioEnabled(it) }
+                parsedAudio.sampleRateHz?.let { appPrefs.setAudioSampleRateHz(it) }
+                parsedAudio.gain?.let { appPrefs.setAudioGain(it) }
+                parsedAudio.seekTimeSeconds?.let { appPrefs.setAudioSeekTimeSeconds(it) }
+
                 content = AudioBridgePolicy.ensureAudioSettingsInXml(
                     xml = content,
                     audioFolderPath = audioFolderPath,
-                    isValidFolder = { path -> File(path).isDirectory }
+                    defaultAudioEnabled = appPrefs.isAudioEnabled(),
+                    defaultSampleRate = AudioBridgePolicy.formatSampleRateXml(appPrefs.getAudioSampleRateHz()),
+                    defaultGain = appPrefs.getAudioGain(),
+                    defaultSeekTimeSeconds = appPrefs.getAudioSeekTimeSeconds()
                 )
 
                 // Sync preferredLocale bidirectionally between Xournal++ and Android preferences
@@ -1036,9 +1145,15 @@ class LinuxEnvironment(private val context: Context) {
 
         try {
             val audioSocketFile = AudioBridgeServer.resolveSocketFile(context)
+            val appPrefs = AppPreferences(context)
+            val resolvedInput = AudioDeviceCapabilityHelper.resolveInputDevice(context)
+            val bitrateKbps = appPrefs.getAudioBitrateKbps()
+            AudioBridgeServer.writeAudioQuality(context, bitrateKbps)
             envMap["AOURNAL_AUDIO_SOCKET"] = audioSocketFile.absolutePath
-            envMap["AOURNAL_AUDIO_INPUT_CHANNELS"] =
-                AppPreferences(context).getAudioInputChannels().toString()
+            envMap["AOURNAL_AUDIO_INPUT_CHANNELS"] = resolvedInput.effectiveChannels.toString()
+            envMap["AOURNALPP_AUDIO_QUALITY"] = AudioBridgePolicy.formatVorbisQualityEnv(bitrateKbps)
+            envMap["AOURNALPP_AUDIO_QUALITY_FILE"] =
+                AudioBridgeServer.resolveAudioQualityFile(context).absolutePath
             envMap["AOURNALPP_ACTIVE_NOTE_FILE"] =
                 AudioBridgeServer.resolveActiveNoteTagFile(context).absolutePath
         } catch (e: Exception) {

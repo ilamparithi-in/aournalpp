@@ -111,6 +111,8 @@ static JavaVM* g_jvm = NULL;
 static jobject g_server_obj = NULL;
 static jmethodID g_mid_check_perm = NULL;
 static jmethodID g_mid_rec_state = NULL;
+static jmethodID g_mid_resolve_input_device = NULL;
+static jmethodID g_mid_resolve_input_channels = NULL;
 
 static pthread_mutex_t g_state_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_listen_fd = -1;
@@ -166,6 +168,36 @@ static void jni_notify_recording_state(bool recording) {
         (*env)->ExceptionClear(env);
     }
     detach_jni(did_attach);
+}
+
+static int32_t jni_resolve_input_device_id(void) {
+    if (!g_server_obj || !g_mid_resolve_input_device) return AAUDIO_UNSPECIFIED;
+    bool did_attach = false;
+    JNIEnv* env = attach_jni(&did_attach);
+    if (!env) return AAUDIO_UNSPECIFIED;
+    jint dev_id = (*env)->CallIntMethod(env, g_server_obj, g_mid_resolve_input_device);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        dev_id = AAUDIO_UNSPECIFIED;
+    }
+    detach_jni(did_attach);
+    return (dev_id > 0) ? (int32_t)dev_id : AAUDIO_UNSPECIFIED;
+}
+
+static uint32_t jni_resolve_input_channels(void) {
+    uint32_t fallback = (uint32_t)atomic_load(&g_input_channels);
+    if (fallback != 2u) fallback = 1u;
+    if (!g_server_obj || !g_mid_resolve_input_channels) return fallback;
+    bool did_attach = false;
+    JNIEnv* env = attach_jni(&did_attach);
+    if (!env) return fallback;
+    jint ch = (*env)->CallIntMethod(env, g_server_obj, g_mid_resolve_input_channels);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        ch = (jint)fallback;
+    }
+    detach_jni(did_attach);
+    return (ch == 2) ? 2u : 1u;
 }
 
 static void inc_active_recording(void) {
@@ -370,10 +402,25 @@ static bool open_aaudio_stream(AudioSession* s) {
         ? AAUDIO_DIRECTION_INPUT
         : AAUDIO_DIRECTION_OUTPUT;
 
+    int32_t hw_channels = (int32_t)s->client_channels;
+    int32_t selected_dev_id = AAUDIO_UNSPECIFIED;
+    if (dir == AAUDIO_DIRECTION_INPUT) {
+        selected_dev_id = jni_resolve_input_device_id();
+        uint32_t effective_ch = jni_resolve_input_channels();
+        if (hw_channels > (int32_t)effective_ch) {
+            LOGI("Clamping input hardware channels from %d to %u for selected mic capabilities",
+                 hw_channels, effective_ch);
+            hw_channels = (int32_t)effective_ch;
+        }
+        if (selected_dev_id > 0) {
+            AAudioStreamBuilder_setDeviceId(builder, selected_dev_id);
+        }
+    }
+
     AAudioStreamBuilder_setDirection(builder, dir);
     AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
     AAudioStreamBuilder_setSampleRate(builder, (int32_t)s->client_rate);
-    AAudioStreamBuilder_setChannelCount(builder, (int32_t)s->client_channels);
+    AAudioStreamBuilder_setChannelCount(builder, hw_channels);
     AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
     AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setDataCallback(builder, aaudio_data_cb, s);
@@ -423,8 +470,9 @@ static bool open_aaudio_stream(AudioSession* s) {
     s->resample_prev[1] = 0.0f;
     s->resample_has_prev = false;
 
-    LOGI("Opened AAudio stream: dir=%s req=%uHz/%uch dev=%uHz/%uch fmt=%d burst=%d",
+    LOGI("Opened AAudio stream: dir=%s devId=%d req=%uHz/%uch dev=%uHz/%uch fmt=%d burst=%d",
          dir == AAUDIO_DIRECTION_INPUT ? "IN" : "OUT",
+         selected_dev_id,
          s->client_rate, s->client_channels,
          s->dev_rate, s->dev_channels, s->dev_format, burst);
     return true;
@@ -815,9 +863,8 @@ static void handle_client_connection(int client_fd) {
         return;
     }
 
-    uint32_t in_ch = (uint32_t)atomic_load(&g_input_channels);
-    if (in_ch < 1) in_ch = 1;
-    if (in_ch > 2) in_ch = 2;
+    uint32_t in_ch = jni_resolve_input_channels();
+    atomic_store(&g_input_channels, (int)in_ch);
 
     AournalAudioHelloAck ack;
     ack.version = AOURNAL_AUDIO_PROTOCOL_VERSION;
@@ -1037,6 +1084,8 @@ Java_dev_ilamparithi_aournalpp_runtime_AudioBridgeServer_nativeStartServer(
     jclass cls = (*env)->GetObjectClass(env, thiz);
     g_mid_check_perm = (*env)->GetMethodID(env, cls, "onCheckRecordPermission", "()Z");
     g_mid_rec_state = (*env)->GetMethodID(env, cls, "onRecordingStateChanged", "(Z)V");
+    g_mid_resolve_input_device = (*env)->GetMethodID(env, cls, "onResolveInputDeviceId", "()I");
+    g_mid_resolve_input_channels = (*env)->GetMethodID(env, cls, "onResolveInputChannels", "()I");
 
     atomic_store(&g_input_channels, (inputChannels == 2) ? 2 : 1);
     unlink(path);

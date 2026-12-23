@@ -1,7 +1,9 @@
 package dev.ilamparithi.aournalpp.ui.onboarding
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -60,6 +62,18 @@ fun checkNotificationPermissionGranted(context: Context): Boolean {
     } else {
         true
     }
+}
+
+fun checkMicPermissionGranted(context: Context): Boolean {
+    return ContextCompat.checkSelfPermission(
+        context, Manifest.permission.RECORD_AUDIO
+    ) == PackageManager.PERMISSION_GRANTED
+}
+
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 fun launchNotificationSettings(context: Context) {

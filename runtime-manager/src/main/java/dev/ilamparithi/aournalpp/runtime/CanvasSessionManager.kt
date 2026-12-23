@@ -151,10 +151,15 @@ class CanvasSessionManager @JvmOverloads constructor(
                 // 4. Start GTK IME Focus Bridge server early so socket is ready on Xournal++ init
                 startImeBridgeServer(lorieView)
 
-                // 4b. Start Android AAudio bridge server so libportaudio.so.2 can connect immediately
+                // 4b. Guarantee audio folder exists and Xournal++ settings.xml has audio enabled
+                // with Aournal++'s authoritative audioFolder before launching Xournal++.
+                env.ensureWorkspaceDirectories()
+                env.ensureXournalppSettings()
+
+                // 4c. Start Android AAudio bridge server so libportaudio.so.2 can connect immediately
                 startAudioBridgeServer()
 
-                // 4c. Seed active note tag file before Xournal++ launches so initial recordings are tagged
+                // 4d. Seed active note tag file before Xournal++ launches so initial recordings are tagged
                 val notesDir = env.getNotesDirectory()
                 val knownNotePaths = java.util.Collections.synchronizedSet(mutableSetOf<String>())
                 if (!targetFilePath.isNullOrBlank()) {
@@ -400,6 +405,10 @@ class CanvasSessionManager @JvmOverloads constructor(
 
     fun updateAudioInputChannels(channels: Int) {
         audioBridgeServer?.updateInputChannels(channels)
+    }
+
+    fun refreshAudioInputRouting() {
+        audioBridgeServer?.refreshInputRouting()
     }
 
     fun isAudioRecordingActive(): Boolean = audioBridgeServer?.isRecording?.value == true
