@@ -108,6 +108,30 @@ class DocumentHubViewModel @JvmOverloads constructor(
     private val _pendingFocusAudioFileName = MutableStateFlow<String?>(null)
     val pendingFocusAudioFileName: StateFlow<String?> = _pendingFocusAudioFileName.asStateFlow()
 
+    private val _audioFolderViewMode = MutableStateFlow(
+        dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED
+    )
+    val audioFolderViewMode: StateFlow<dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode> =
+        _audioFolderViewMode.asStateFlow()
+
+    private val _hasAnyNotesInAudioFolder = MutableStateFlow(false)
+    val hasAnyNotesInAudioFolder: StateFlow<Boolean> = _hasAnyNotesInAudioFolder.asStateFlow()
+
+    private val _indexedAudio = MutableStateFlow<List<dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity>>(emptyList())
+    val indexedAudio: StateFlow<List<dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity>> = _indexedAudio.asStateFlow()
+
+    private val _allIndexedNonPdfNotes = MutableStateFlow<List<dev.ilamparithi.aournalpp.data.db.IndexedNoteEntity>>(emptyList())
+    val allIndexedNonPdfNotes: StateFlow<List<dev.ilamparithi.aournalpp.data.db.IndexedNoteEntity>> =
+        _allIndexedNonPdfNotes.asStateFlow()
+
+    fun cycleViewMode(isAudioFolder: Boolean) {
+        if (isAudioFolder) {
+            _audioFolderViewMode.value = _audioFolderViewMode.value.next()
+        } else {
+            toggleGridView()
+        }
+    }
+
     fun navigateToAudioFolder(focusFileName: String? = null, filterQuery: String? = null) {
         val audioDir = env.getAudioDirectory()
         _isViewingTrash.value = false
@@ -122,6 +146,36 @@ class DocumentHubViewModel @JvmOverloads constructor(
         }
         loadContentNowAsync()
     }
+
+    suspend fun deleteAudioFiles(audioItems: List<dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity>): Int =
+        withContext(ioDispatcher) {
+            var deleted = 0
+            val deletedPaths = mutableListOf<String>()
+            for (item in audioItems) {
+                val file = File(item.path)
+                val ok = !file.exists() || file.delete()
+                if (ok) {
+                    deleted++
+                    deletedPaths.add(item.path)
+                }
+            }
+            if (deletedPaths.isNotEmpty()) {
+                for (chunk in deletedPaths.chunked(500)) {
+                    try {
+                        repository.audioIndexDao.deleteByPaths(chunk)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            val synced = repository.syncAudioFolderIndex()
+            _indexedAudio.value = synced
+            _allIndexedNonPdfNotes.value = try {
+                repository.noteIndexDao.getAllNonPdfNotes()
+            } catch (_: Exception) {
+                emptyList()
+            }
+            deleted
+        }
 
     fun consumePendingFocusAudioFileName() {
         _pendingFocusAudioFileName.value = null
@@ -240,14 +294,36 @@ class DocumentHubViewModel @JvmOverloads constructor(
         if (_isViewingTrash.value) {
             _trashedNotes.value = repository.scanTrash()
         } else {
+            val isAudioDir = repository.isDesignatedAudioFolder(_currentDirectory.value)
+            val activeExts = _enabledFileTypes.value.map { it.extension }.toSet()
             val (fList, nList) = repository.scanDirectory(
                 targetDir = _currentDirectory.value,
                 query = _searchQuery.value,
                 showHidden = _showHiddenFiles.value,
-                enabledExtensions = _enabledFileTypes.value.map { it.extension }.toSet()
+                enabledExtensions = activeExts
             )
             _folders.value = fList
             _notes.value = nList
+
+            if (isAudioDir) {
+                _hasAnyNotesInAudioFolder.value = withContext(ioDispatcher) {
+                    val dir = _currentDirectory.value
+                    dir.listFiles { f ->
+                        f.isFile && !f.name.startsWith(".") &&
+                            f.extension.lowercase() in DocumentRepository.SUPPORTED_EXTENSIONS
+                    }?.isNotEmpty() == true
+                }
+                _indexedAudio.value = repository.syncAudioFolderIndex()
+                _allIndexedNonPdfNotes.value = withContext(ioDispatcher) {
+                    try {
+                        repository.noteIndexDao.getAllNonPdfNotes()
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            } else {
+                _hasAnyNotesInAudioFolder.value = false
+            }
 
             if (repository.isRootNotesDirectory(_currentDirectory.value)) {
                 val recents = repository.getAllRecentNotes(10)

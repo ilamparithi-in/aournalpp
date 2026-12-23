@@ -65,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -200,6 +201,11 @@ fun DocumentHubScreen(
     val recentNotes by viewModel.recentNotes.collectAsState()
     val isViewingTrash by viewModel.isViewingTrash.collectAsState()
     val isGridView by viewModel.isGridView.collectAsState()
+    val audioViewMode by viewModel.audioFolderViewMode.collectAsState()
+    val hasAnyNotesInAudioFolder by viewModel.hasAnyNotesInAudioFolder.collectAsState()
+    val indexedAudio by viewModel.indexedAudio.collectAsState()
+    val allIndexedNonPdfNotes by viewModel.allIndexedNonPdfNotes.collectAsState()
+    val pendingFocusAudioFileName by viewModel.pendingFocusAudioFileName.collectAsState()
     val showHiddenFiles by viewModel.showHiddenFiles.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val isSearchActive by viewModel.isSearchActive.collectAsState()
@@ -464,6 +470,45 @@ fun DocumentHubScreen(
     val isRootDirectory = remember(currentDirCanonicalPath, rootCanonicalPath) {
         currentDirCanonicalPath == rootCanonicalPath
     }
+    val isAudioFolder = remember(currentDirCanonicalPath, isViewingTrash) {
+        !isViewingTrash && repository.isDesignatedAudioFolder(currentDirectory)
+    }
+    var activeAudioClip by remember { mutableStateOf<dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity?>(null) }
+    var highlightedAudioFileName by remember { mutableStateOf<String?>(null) }
+    var expandedAudioGroupKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var cleanupConfirmStep by remember { mutableIntStateOf(0) }
+    var singleClipToDelete by remember { mutableStateOf<dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity?>(null) }
+
+    LaunchedEffect(isAudioFolder) {
+        if (!isAudioFolder) {
+            activeAudioClip = null
+            highlightedAudioFileName = null
+            expandedAudioGroupKeys = emptySet()
+            cleanupConfirmStep = 0
+        }
+    }
+
+    val audioModel = remember(isAudioFolder, allIndexedNonPdfNotes, indexedAudio, searchQuery, rootDirectory) {
+        if (!isAudioFolder) {
+            dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderModel(
+                groups = emptyList(),
+                untagged = emptyList(),
+                stats = dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderStats(0, 0, 0, 0L, 0L)
+            )
+        } else {
+            dev.ilamparithi.aournalpp.ui.hub.audio.buildAudioFolderModel(
+                notesRootDir = rootDirectory,
+                indexedNotes = allIndexedNonPdfNotes,
+                indexedAudio = indexedAudio,
+                query = searchQuery,
+                folderMetaLookup = { dir ->
+                    val meta = repository.getFolderItem(dir)
+                    Triple(meta.colorHex, meta.iconEmoji, meta.iconType)
+                }
+            )
+        }
+    }
+
     val currentFolderItem = remember(currentDirectory, isRootDirectory) {
         if (!isRootDirectory) repository.getFolderItem(currentDirectory) else null
     }
@@ -504,6 +549,8 @@ fun DocumentHubScreen(
                 searchQuery = searchQuery,
                 isGridView = isGridView,
                 showHiddenFiles = showHiddenFiles,
+                isAudioFolder = isAudioFolder,
+                audioViewMode = audioViewMode,
                 enabledFileTypes = enabledFileTypes,
                 onToggleFileType = onToggleFileTypeStable,
                 currentDirectory = currentDirectory,
@@ -541,7 +588,26 @@ fun DocumentHubScreen(
                     }
                 },
                 onOpenSearch = { viewModel.setSearchActive(true) },
-                onToggleGridView = { viewModel.toggleGridView() },
+                onToggleGridView = {
+                    val labelRes = if (isAudioFolder) {
+                        val nextMode = audioViewMode.next()
+                        viewModel.cycleViewMode(true)
+                        when (nextMode) {
+                            dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED -> R.string.hub_view_grouped
+                            dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID -> R.string.hub_view_grid
+                            dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.LIST -> R.string.hub_view_list
+                        }
+                    } else {
+                        val nextIsGrid = !isGridView
+                        viewModel.cycleViewMode(false)
+                        if (nextIsGrid) R.string.hub_view_grid else R.string.hub_view_list
+                    }
+                    android.widget.Toast.makeText(
+                        context,
+                        context.getString(labelRes),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                },
                 onOpenTrash = {
                     viewModel.setViewingTrash(true)
                     viewModel.loadContent()
@@ -668,6 +734,84 @@ fun DocumentHubScreen(
                         val pageGridState = rememberSaveable(targetPath, saver = LazyGridState.Saver) { LazyGridState() }
                         val recentsCarouselState = rememberCarouselState { recentNotes.size }
                         val isPageRoot = targetPath == rootCanonicalPath
+                        val targetIsAudioFolder = !targetIsTrash &&
+                            repository.isDesignatedAudioFolder(File(targetPath))
+                        val effectiveGridColumns = if (targetIsAudioFolder) {
+                            audioViewMode == dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID
+                        } else {
+                            isGridView
+                        }
+                        val effectiveNoteGridCards = effectiveGridColumns
+
+                        // Auto-expand owning group, scroll, and briefly highlight target .ogg clip via "Go to Audio"
+                        LaunchedEffect(targetIsAudioFolder, pendingFocusAudioFileName, audioModel, audioViewMode) {
+                            val targetFileName = pendingFocusAudioFileName ?: return@LaunchedEffect
+                            if (!targetIsAudioFolder) return@LaunchedEffect
+                            var flatIndex = if (displayFolders.isNotEmpty()) displayFolders.size + 1 else 0
+                            var foundIndex = -1
+                            var owningGroupKey: String? = null
+                            when (audioViewMode) {
+                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED -> {
+                                    for (g in audioModel.groups) {
+                                        if (g.clips.any { it.fileName.equals(targetFileName, ignoreCase = true) }) {
+                                            owningGroupKey = g.key
+                                            foundIndex = flatIndex
+                                            break
+                                        }
+                                        flatIndex++
+                                    }
+                                }
+                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID -> {
+                                    for (g in audioModel.groups) {
+                                        flatIndex++ // group header
+                                        for (c in g.clips) {
+                                            if (c.fileName.equals(targetFileName, ignoreCase = true)) {
+                                                foundIndex = flatIndex
+                                                break
+                                            }
+                                            flatIndex++
+                                        }
+                                        if (foundIndex >= 0) break
+                                    }
+                                }
+                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.LIST -> {
+                                    val linkedEntries = audioModel.allLinkedEntries
+                                    if (linkedEntries.isNotEmpty()) {
+                                        flatIndex++ // "Linked Recordings" header
+                                        val idx = linkedEntries.indexOfFirst {
+                                            it.clip.fileName.equals(targetFileName, ignoreCase = true)
+                                        }
+                                        if (idx >= 0) {
+                                            foundIndex = flatIndex + idx
+                                        } else {
+                                            flatIndex += linkedEntries.size
+                                        }
+                                    }
+                                }
+                            }
+                            if (foundIndex < 0 && audioModel.untagged.isNotEmpty()) {
+                                flatIndex++ // untagged header
+                                for (c in audioModel.untagged) {
+                                    if (c.fileName.equals(targetFileName, ignoreCase = true)) {
+                                        foundIndex = flatIndex
+                                        break
+                                    }
+                                    flatIndex++
+                                }
+                            }
+                            if (owningGroupKey != null) {
+                                expandedAudioGroupKeys = expandedAudioGroupKeys + owningGroupKey
+                            }
+                            if (foundIndex >= 0) {
+                                pageGridState.animateScrollToItem(foundIndex)
+                                highlightedAudioFileName = targetFileName
+                                viewModel.consumePendingFocusAudioFileName()
+                                delay(3200.milliseconds)
+                                if (highlightedAudioFileName.equals(targetFileName, ignoreCase = true)) {
+                                    highlightedAudioFileName = null
+                                }
+                            }
+                        }
 
                         // Defer background thumbnail prefetching until scrolling stops so scroll frames stay uncontended
                         LaunchedEffect(pageGridState, displayNotes, displayFolders.size, targetIsTrash) {
@@ -912,10 +1056,11 @@ fun DocumentHubScreen(
                             }
                         } }
 
+                        val bottomListPadding = if (targetIsAudioFolder && activeAudioClip != null) 180.dp else 100.dp
                         LazyVerticalGrid(
                             state = pageGridState,
-                            columns = if (isGridView) GridCells.Adaptive(minSize = 200.dp) else GridCells.Fixed(1),
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 100.dp),
+                            columns = if (effectiveGridColumns) GridCells.Adaptive(minSize = 200.dp) else GridCells.Fixed(1),
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = bottomListPadding),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
@@ -1040,8 +1185,266 @@ fun DocumentHubScreen(
                                 }
                             }
 
-                            // Notes Section Header
-                            if (displayFolders.isNotEmpty() && !targetIsTrash) {
+                            // Audio Folder Cardless Sections (ADR 0023 § 6)
+                            if (targetIsAudioFolder) {
+                                val isClipGrid = audioViewMode == dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID
+
+                                val openLinkedGroup: (dev.ilamparithi.aournalpp.ui.hub.audio.AudioNoteGroup) -> Unit = { group ->
+                                    val path = group.notePath
+                                    val noteFile = path?.let { File(it) }
+                                    if (noteFile != null && noteFile.isFile) {
+                                        noteForActionDialog = noteFile
+                                    } else {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.audio_note_not_found, group.noteTitle)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                val shareLinkedGroupZip: (dev.ilamparithi.aournalpp.ui.hub.audio.AudioNoteGroup) -> Unit = { group ->
+                                    val path = group.notePath
+                                    val noteFile = path?.let { File(it) }
+                                    if (noteFile != null && noteFile.isFile) {
+                                        val doc = NoteDocument(file = noteFile, title = group.noteTitle)
+                                        scope.launch {
+                                            val res = repository.shareNoteWithAudioAsZip(context, doc)
+                                            res.onSuccess { bundle ->
+                                                if (bundle.missingAudioFiles.isNotEmpty()) {
+                                                    snackbarHostState.showSnackbar(
+                                                        context.getString(
+                                                            R.string.msg_share_zip_missing_audio,
+                                                            bundle.missingAudioFiles.size
+                                                        )
+                                                    )
+                                                }
+                                            }.onFailure { err ->
+                                                snackbarHostState.showSnackbar("Failed to share audio bundle: ${err.message}")
+                                            }
+                                        }
+                                    } else {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.audio_note_not_found, group.noteTitle)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                val shareSingleOgg: (dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity) -> Unit = { clip ->
+                                    try {
+                                        val f = File(clip.path)
+                                        if (f.isFile) {
+                                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.fileprovider",
+                                                f
+                                            )
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "audio/ogg"
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                putExtra(Intent.EXTRA_SUBJECT, f.nameWithoutExtension)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, clip.fileName))
+                                        }
+                                    } catch (e: Exception) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Failed to share audio: ${e.message}")
+                                        }
+                                    }
+                                }
+
+                                when (audioViewMode) {
+                                    dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED -> {
+                                        // Collapsible cardless groups (collapsed by default) with M3 Expressive spring animation
+                                        audioModel.groups.forEach { group ->
+                                            val isExpanded = expandedAudioGroupKeys.contains(group.key)
+                                            item(
+                                                span = { GridItemSpan(maxLineSpan) },
+                                                key = "audio_group_${group.key}",
+                                                contentType = "audio_group"
+                                            ) {
+                                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioCollapsibleNoteGroup(
+                                                    group = group,
+                                                    isExpanded = isExpanded,
+                                                    playingClipPath = activeAudioClip?.path,
+                                                    highlightedFileName = highlightedAudioFileName,
+                                                    onToggleExpand = {
+                                                        expandedAudioGroupKeys = if (expandedAudioGroupKeys.contains(group.key)) {
+                                                            expandedAudioGroupKeys - group.key
+                                                        } else {
+                                                            expandedAudioGroupKeys + group.key
+                                                        }
+                                                    },
+                                                    onOpenNote = { openLinkedGroup(group) },
+                                                    onShareZip = { shareLinkedGroupZip(group) },
+                                                    onPlayClip = { activeAudioClip = it },
+                                                    onShareOgg = shareSingleOgg,
+                                                    onDeleteClip = { singleClipToDelete = it }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID -> {
+                                        // Section headers stay visible in Grid view with clips laid out in grid columns
+                                        audioModel.groups.forEach { group ->
+                                            item(
+                                                span = { GridItemSpan(maxLineSpan) },
+                                                key = "audio_group_${group.key}",
+                                                contentType = "audio_group_header"
+                                            ) {
+                                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioNoteGroupHeader(
+                                                    group = group,
+                                                    onOpenNote = { openLinkedGroup(group) },
+                                                    onShareZip = { shareLinkedGroupZip(group) }
+                                                )
+                                            }
+
+                                            items(
+                                                items = group.clips,
+                                                key = { "audio_clip_${it.path}" },
+                                                contentType = { "audio_clip" }
+                                            ) { clip ->
+                                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioClipItem(
+                                                    clip = clip,
+                                                    isGridMode = true,
+                                                    isPlaying = activeAudioClip?.path == clip.path,
+                                                    isHighlighted = highlightedAudioFileName.equals(clip.fileName, ignoreCase = true),
+                                                    onPlayClick = { activeAudioClip = clip },
+                                                    onOpenNoteClick = { openLinkedGroup(group) },
+                                                    onShareZipClick = { shareLinkedGroupZip(group) },
+                                                    onShareOggClick = { shareSingleOgg(clip) },
+                                                    onDeleteClick = { singleClipToDelete = clip }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.LIST -> {
+                                        // Ungrouped List view: each clip shows its linked note's relative path tinted by parent folder color
+                                        val linkedEntries = audioModel.allLinkedEntries
+                                        if (linkedEntries.isNotEmpty()) {
+                                            item(
+                                                span = { GridItemSpan(maxLineSpan) },
+                                                key = "audio_linked_flat_header",
+                                                contentType = "audio_section_header"
+                                            ) {
+                                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFlatSectionHeader(
+                                                    title = stringResource(R.string.audio_section_linked)
+                                                )
+                                            }
+
+                                            items(
+                                                items = linkedEntries,
+                                                key = { "audio_clip_${it.clip.path}" },
+                                                contentType = { "audio_clip" }
+                                            ) { entry ->
+                                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioClipItem(
+                                                    clip = entry.clip,
+                                                    isGridMode = false,
+                                                    isPlaying = activeAudioClip?.path == entry.clip.path,
+                                                    isHighlighted = highlightedAudioFileName.equals(entry.clip.fileName, ignoreCase = true),
+                                                    linkedNoteRelPath = entry.group.noteRelPath,
+                                                    linkedFolderColorHex = entry.group.folderColorHex,
+                                                    onPlayClick = { activeAudioClip = entry.clip },
+                                                    onOpenNoteClick = { openLinkedGroup(entry.group) },
+                                                    onShareZipClick = { shareLinkedGroupZip(entry.group) },
+                                                    onShareOggClick = { shareSingleOgg(entry.clip) },
+                                                    onDeleteClick = { singleClipToDelete = entry.clip }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (audioModel.untagged.isNotEmpty()) {
+                                    item(
+                                        span = { GridItemSpan(maxLineSpan) },
+                                        key = "audio_untagged_header",
+                                        contentType = "audio_section_header"
+                                    ) {
+                                        dev.ilamparithi.aournalpp.ui.hub.audio.AudioUntaggedSectionHeader(
+                                            count = audioModel.untagged.size,
+                                            totalBytes = audioModel.untagged.sumOf { it.sizeBytes },
+                                            onCleanupClick = { cleanupConfirmStep = 1 }
+                                        )
+                                    }
+
+                                    items(
+                                        items = audioModel.untagged,
+                                        key = { "audio_clip_${it.path}" },
+                                        contentType = { "audio_clip" }
+                                    ) { clip ->
+                                        dev.ilamparithi.aournalpp.ui.hub.audio.AudioClipItem(
+                                            clip = clip,
+                                            isGridMode = isClipGrid,
+                                            isPlaying = activeAudioClip?.path == clip.path,
+                                            isHighlighted = highlightedAudioFileName.equals(clip.fileName, ignoreCase = true),
+                                            onPlayClick = { activeAudioClip = clip },
+                                            onOpenNoteClick = null,
+                                            onShareZipClick = null,
+                                            onShareOggClick = { shareSingleOgg(clip) },
+                                            onDeleteClick = { singleClipToDelete = clip }
+                                        )
+                                    }
+                                }
+
+                                if (audioModel.stats.totalRecordings > 0 &&
+                                    (audioModel.groups.isNotEmpty() || audioModel.untagged.isNotEmpty())
+                                ) {
+                                    item(
+                                        span = { GridItemSpan(maxLineSpan) },
+                                        key = "audio_stats_footer",
+                                        contentType = "audio_stats_footer"
+                                    ) {
+                                        dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderStatsFooter(
+                                            stats = audioModel.stats
+                                        )
+                                    }
+                                }
+
+                                // Standard 3-pill XOPP/XOJ/PDF filter row scoped ONLY to "Notes in Audio Folder",
+                                // hidden completely when there are no .xopp/.xoj/.pdf files in the audio folder.
+                                if (hasAnyNotesInAudioFolder) {
+                                    item(
+                                        span = { GridItemSpan(maxLineSpan) },
+                                        key = "audio_notes_filter_row",
+                                        contentType = "audio_filter_row"
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 12.dp, bottom = 4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                dev.ilamparithi.aournalpp.ui.common.NoteFileTypeFilterRow(
+                                                    enabledFileTypes = enabledFileTypes,
+                                                    onToggleFileType = onToggleFileTypeStable
+                                                )
+                                            }
+                                            if (displayNotes.isNotEmpty()) {
+                                                Text(
+                                                    text = stringResource(R.string.audio_section_notes_in_folder),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.a11yHeading()
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Notes Section Header (regular folders only; Audio folder renders its own header above)
+                            if (!targetIsAudioFolder && displayFolders.isNotEmpty() && !targetIsTrash) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "notes_header_section", contentType = "section_header") {
                                     Text(
                                         text = pluralStringResource(R.plurals.hub_section_notes_count, displayNotes.size, displayNotes.size),
@@ -1064,7 +1467,7 @@ fun DocumentHubScreen(
 
                                     ExpressiveNoteCard(
                                         note = note,
-                                        isGridView = isGridView,
+                                        isGridView = effectiveNoteGridCards,
                                         isSelected = isSelected,
                                         isSelectionMode = isSelectionMode,
                                         isTrashMode = isViewingTrash,
@@ -1085,7 +1488,7 @@ fun DocumentHubScreen(
                                         actionLabels = noteActionLabels
                                     )
                                 }
-                            } else if (displayFolders.isEmpty()) {
+                            } else if (displayFolders.isEmpty() && (!targetIsAudioFolder || (audioModel.groups.isEmpty() && audioModel.untagged.isEmpty()))) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "empty_state", contentType = "empty_state") {
                                     Box(
                                         modifier = Modifier
@@ -1120,6 +1523,14 @@ fun DocumentHubScreen(
                                 }
                             }
                         }
+                    }
+
+                    // Pinned Media3 Audio Preview Bar (inside Audio folder when a clip is playing)
+                    if (isAudioFolder && activeAudioClip != null && !isSelectionMode) {
+                        dev.ilamparithi.aournalpp.ui.hub.audio.AudioClipPlayerBar(
+                            clip = activeAudioClip!!,
+                            onDismiss = { activeAudioClip = null }
+                        )
                     }
 
                     // Selection Floating Bottom Bar
@@ -1877,5 +2288,59 @@ fun DocumentHubScreen(
             } else {
                 showBatchShareExportDialog = false
             }
+        }
+
+        // Double-confirmation gate for cleaning up untagged recordings (ADR 0023 § 6)
+        if (cleanupConfirmStep > 0 && audioModel.untagged.isNotEmpty()) {
+            val targets = audioModel.untagged
+            dev.ilamparithi.aournalpp.ui.hub.audio.UntaggedCleanupDoubleConfirmDialogs(
+                step = cleanupConfirmStep,
+                count = targets.size,
+                totalBytes = targets.sumOf { it.sizeBytes },
+                onDismiss = { cleanupConfirmStep = 0 },
+                onProceedToStep2 = { cleanupConfirmStep = 2 },
+                onConfirmDelete = {
+                    cleanupConfirmStep = 0
+                    if (activeAudioClip != null && targets.any { it.path == activeAudioClip?.path }) {
+                        activeAudioClip = null
+                    }
+                    scope.launch {
+                        val deleted = viewModel.deleteAudioFiles(targets)
+                        snackbarHostState.showSnackbar("Deleted $deleted untagged recording(s)")
+                    }
+                }
+            )
+        }
+
+        singleClipToDelete?.let { clip ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { singleClipToDelete = null },
+                title = { Text(stringResource(R.string.audio_action_delete_clip)) },
+                text = { Text("Delete \"${clip.fileName}\" permanently? This cannot be undone.") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            singleClipToDelete = null
+                            if (activeAudioClip?.path == clip.path) {
+                                activeAudioClip = null
+                            }
+                            scope.launch {
+                                viewModel.deleteAudioFiles(listOf(clip))
+                                snackbarHostState.showSnackbar("Deleted \"${clip.fileName}\"")
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_delete_permanent),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { singleClipToDelete = null }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                }
+            )
         }
     }

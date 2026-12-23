@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenu
@@ -73,6 +74,8 @@ fun DocumentHubTopBar(
     searchQuery: String,
     isGridView: Boolean,
     showHiddenFiles: Boolean,
+    isAudioFolder: Boolean = false,
+    audioViewMode: dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode = dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED,
     onSearchQueryChange: (String) -> Unit,
     onCloseSelection: () -> Unit,
     onSelectAllToggle: () -> Unit,
@@ -301,14 +304,35 @@ fun DocumentHubTopBar(
                         }
                     },
                     actions = {
-                        val viewModeLabel = if (isGridView) stringResource(R.string.hub_view_list)
-                        else stringResource(R.string.hub_view_grid)
+                        // Display the CURRENTLY SELECTED view mode (not the next mode in line)
+                        val viewModeLabel = if (isAudioFolder) {
+                            when (audioViewMode) {
+                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED -> stringResource(R.string.hub_view_grouped)
+                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID -> stringResource(R.string.hub_view_grid)
+                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.LIST -> stringResource(R.string.hub_view_list)
+                            }
+                        } else if (isGridView) {
+                            stringResource(R.string.hub_view_grid)
+                        } else {
+                            stringResource(R.string.hub_view_list)
+                        }
+                        val viewModeIcon = if (isAudioFolder) {
+                            when (audioViewMode) {
+                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED -> Icons.Default.ViewAgenda
+                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID -> Icons.Default.GridView
+                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.LIST -> Icons.AutoMirrored.Filled.ViewList
+                            }
+                        } else if (isGridView) {
+                            Icons.Default.GridView
+                        } else {
+                            Icons.AutoMirrored.Filled.ViewList
+                        }
                         AppIconButton(
                             onClick = onToggleGridView,
                             tooltip = viewModeLabel
                         ) {
                             Icon(
-                                imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                                imageVector = viewModeIcon,
                                 contentDescription = viewModeLabel
                             )
                         }
@@ -471,7 +495,9 @@ fun DocumentHubTopBar(
                         AppSearchBar(
                             query = searchQuery,
                             onQueryChange = onSearchQueryChange,
-                            placeholderText = stringResource(R.string.hub_search_hint),
+                            placeholderText = stringResource(
+                                if (isAudioFolder) R.string.audio_search_hint else R.string.hub_search_hint
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 640.dp)
@@ -479,8 +505,9 @@ fun DocumentHubTopBar(
                     }
                 }
 
-                // Line 3: In-place file type filter row for all folders in notes home
-                if (enabledFileTypes.isNotEmpty()) {
+                // Line 3: In-place file type filter row for regular folders (inside Audio folder
+                // it moves into the "Notes in Audio Folder" section and hides when no note files exist).
+                if (enabledFileTypes.isNotEmpty() && !isAudioFolder) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

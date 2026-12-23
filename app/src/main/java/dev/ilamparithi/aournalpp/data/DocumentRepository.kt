@@ -163,6 +163,11 @@ class DocumentRepository internal constructor(
         NoteIndexDatabase.getInstance(context).audioIndexDao()
     }
 
+    private fun countAudioFilesInDir(dir: File): Int =
+        dir.list { _, name ->
+            !name.startsWith(".") && name.endsWith(".ogg", ignoreCase = true)
+        }?.size ?: 0
+
     fun isDesignatedAudioFolder(folder: File): Boolean =
         dev.ilamparithi.aournalpp.data.audio.AudioFolderPolicy.isDesignatedAudioFolder(
             candidateDir = folder,
@@ -659,6 +664,7 @@ class DocumentRepository internal constructor(
             val itemCount = dir.list { _, name ->
                 !name.startsWith(".") && enabledExtensions.contains(File(name).extension.lowercase())
             }?.size ?: 0
+            val audioFileCount = if (role == "audio" || isDesignatedAudioFolder(dir)) countAudioFilesInDir(dir) else 0
 
             folderItems.add(
                 FolderItem(
@@ -672,6 +678,7 @@ class DocumentRepository internal constructor(
                     role = role,
                     isExcludedFromRecents = meta.excludeFromRecents,
                     itemCount = itemCount,
+                    audioFileCount = audioFileCount,
                     lastModifiedMs = dir.lastModified(),
                     isHidden = isHidden
                 )
@@ -834,6 +841,7 @@ class DocumentRepository internal constructor(
                             itemCount = dir.list { _, name ->
                                 !name.startsWith(".") && enabledExtensions.contains(File(name).extension.lowercase())
                             }?.size ?: 0,
+                            audioFileCount = if (meta.role == "audio" || isDesignatedAudioFolder(dir)) countAudioFilesInDir(dir) else 0,
                             lastModifiedMs = dir.lastModified(),
                             isHidden = dir.name.startsWith(".")
                         )
@@ -1134,6 +1142,7 @@ class DocumentRepository internal constructor(
         val role = meta.role
         val isPinned = meta.isPinned
         val count = dir.listFiles { f -> f.isFile && isOpenableFile(f) && !f.name.startsWith(".") }?.size ?: 0
+        val audioFileCount = if (role == "audio" || isDesignatedAudioFolder(dir)) countAudioFilesInDir(dir) else 0
         return FolderItem(
             file = dir,
             name = dir.name,
@@ -1145,6 +1154,7 @@ class DocumentRepository internal constructor(
             role = role,
             isExcludedFromRecents = meta.excludeFromRecents,
             itemCount = count,
+            audioFileCount = audioFileCount,
             lastModifiedMs = dir.lastModified(),
             isHidden = dir.name.startsWith(".")
         )
@@ -1161,6 +1171,7 @@ class DocumentRepository internal constructor(
                 val role = meta.role
                 val isPinned = meta.isPinned
                 val count = sub.listFiles { f -> f.isFile && isOpenableFile(f) && !f.name.startsWith(".") }?.size ?: 0
+                val audioFileCount = if (role == "audio" || isDesignatedAudioFolder(sub)) countAudioFilesInDir(sub) else 0
                 list.add(
                     FolderItem(
                         file = sub,
@@ -1173,6 +1184,7 @@ class DocumentRepository internal constructor(
                         role = role,
                         isExcludedFromRecents = meta.excludeFromRecents,
                         itemCount = count,
+                        audioFileCount = audioFileCount,
                         lastModifiedMs = sub.lastModified()
                     )
                 )

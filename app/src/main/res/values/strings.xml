@@ -1892,6 +1892,51 @@
     <string name="cd_note_missing_audio">%1$d audio recording(s), %2$d missing</string>
     <!-- Snackbar shown after sharing a ZIP bundle when some referenced audio files were missing -->
     <string name="msg_share_zip_missing_audio">Shared ZIP, but %1$d linked audio file(s) were missing</string>
+    <!-- Search bar hint inside the designated Audio folder -->
+    <string name="audio_search_hint">Filter by note or filename…</string>
+    <!-- View cycle tooltip: switch to grouped view in Audio folder -->
+    <string name="hub_view_grouped">Grouped view</string>
+    <!-- Section header for linked audio recordings in ungrouped List view -->
+    <string name="audio_section_linked">Linked Recordings</string>
+    <!-- Section header for untagged/orphaned audio recordings -->
+    <string name="audio_section_untagged">Untagged Recordings</string>
+    <!-- Section header for non-audio documents stored inside Audio folder -->
+    <string name="audio_section_notes_in_folder">Notes in Audio Folder</string>
+    <!-- Clean up untagged audio button label -->
+    <string name="audio_cleanup_action">Clean Up</string>
+    <!-- Double confirmation step 1 title -->
+    <string name="audio_cleanup_confirm_title_1">Clean up untagged recordings?</string>
+    <!-- Double confirmation step 1 body -->
+    <string name="audio_cleanup_confirm_body_1">This will select %1$d untagged recording(s) (%2$s) that are not linked to any note.</string>
+    <!-- Double confirmation step 2 title -->
+    <string name="audio_cleanup_confirm_title_2">Permanently delete recordings?</string>
+    <!-- Double confirmation step 2 body -->
+    <string name="audio_cleanup_confirm_body_2">Delete %1$d audio file(s) (%2$s) permanently? This cannot be undone.</string>
+    <!-- Button to continue to second confirmation -->
+    <string name="audio_cleanup_continue">Continue</string>
+    <!-- Snackbar when target note file is missing on disk -->
+    <string name="audio_note_not_found">Note not found on device: %1$s</string>
+    <!-- Button/action to share only the .ogg file -->
+    <string name="audio_action_share_ogg">Share .ogg only</string>
+    <!-- Button/action to delete a single audio recording -->
+    <string name="audio_action_delete_clip">Delete recording</string>
+    <!-- Audio folder card audio file count -->
+    <plurals name="hub_folder_audio_files_count">
+        <item quantity="one">%1$d audio file</item>
+        <item quantity="other">%1$d audio files</item>
+    </plurals>
+    <!-- Content description for close audio player button -->
+    <string name="cd_close_audio_player">Close audio player</string>
+    <!-- Content description for play clip button -->
+    <string name="cd_play_audio_clip">Play recording</string>
+    <!-- Content description for open linked note icon button -->
+    <string name="cd_open_linked_note">Open linked note</string>
+    <!-- Content description for share note with audio zip icon button -->
+    <string name="cd_share_note_audio_zip">Share note and audio as ZIP</string>
+    <!-- Content description for expanding a collapsed audio note group -->
+    <string name="cd_expand_audio_group">Expand recordings for %1$s</string>
+    <!-- Content description for collapsing an expanded audio note group -->
+    <string name="cd_collapse_audio_group">Collapse recordings for %1$s</string>
     <string name="audio_permission_settings_title">Microphone Permission Required</string>
     <string name="audio_permission_settings_desc">Microphone access is disabled for Aournal++. Open Android App Settings to allow microphone recording in Xournal++.</string>
     <string name="audio_permission_missing_banner_title">Microphone Access Needed</string>

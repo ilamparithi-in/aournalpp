@@ -15,6 +15,7 @@ data class FolderItem(
     val role: String? = null,
     val isExcludedFromRecents: Boolean = false,
     val itemCount: Int = 0,
+    val audioFileCount: Int = 0,
     val lastModifiedMs: Long = 0L,
     val isHidden: Boolean = false
 )

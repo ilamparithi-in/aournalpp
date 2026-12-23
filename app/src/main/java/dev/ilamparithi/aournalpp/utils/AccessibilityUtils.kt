@@ -66,7 +66,8 @@ object AccessibilityUtils {
         noteCount: Int,
         isPinned: Boolean = false,
         isExcludedFromRecents: Boolean = false,
-        role: String? = null
+        role: String? = null,
+        audioCount: Int = 0
     ): String {
         val parts = mutableListOf<String>()
         if (isPinned) {
@@ -82,7 +83,16 @@ object AccessibilityUtils {
             else -> "Folder"
         }
         parts.add("$folderName, $typeLabel")
-        parts.add(if (noteCount == 1) "1 note" else "$noteCount notes")
+        if (role == "audio") {
+            if (noteCount > 0) {
+                parts.add(if (noteCount == 1) "1 note" else "$noteCount notes")
+            }
+            if (audioCount > 0 || noteCount == 0) {
+                parts.add(if (audioCount == 1) "1 audio file" else "$audioCount audio files")
+            }
+        } else {
+            parts.add(if (noteCount == 1) "1 note" else "$noteCount notes")
+        }
         return parts.joinToString(", ")
     }
 

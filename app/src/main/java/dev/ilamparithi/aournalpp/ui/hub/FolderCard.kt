@@ -95,7 +95,8 @@ fun FolderCard(
             noteCount = folder.itemCount,
             isPinned = folder.isPinned,
             isExcludedFromRecents = folder.isExcludedFromRecents,
-            role = folder.role ?: folder.iconType
+            role = folder.role ?: folder.iconType,
+            audioCount = folder.audioFileCount
         )
     }
 
@@ -232,12 +233,24 @@ fun FolderCard(
                             )
                         }
                     }
-                    Text(
-                        text = pluralStringResource(
+                    val subtitleText = if (folder.role == "audio" || folder.iconType == "audio") {
+                        when {
+                            folder.itemCount > 0 && folder.audioFileCount > 0 ->
+                                "${pluralStringResource(R.plurals.hub_folder_notes_count, folder.itemCount, folder.itemCount)} · ${pluralStringResource(R.plurals.hub_folder_audio_files_count, folder.audioFileCount, folder.audioFileCount)}"
+                            folder.itemCount > 0 ->
+                                pluralStringResource(R.plurals.hub_folder_notes_count, folder.itemCount, folder.itemCount)
+                            else ->
+                                pluralStringResource(R.plurals.hub_folder_audio_files_count, folder.audioFileCount, folder.audioFileCount)
+                        }
+                    } else {
+                        pluralStringResource(
                             R.plurals.hub_folder_notes_count,
                             folder.itemCount,
                             folder.itemCount
-                        ),
+                        )
+                    }
+                    Text(
+                        text = subtitleText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

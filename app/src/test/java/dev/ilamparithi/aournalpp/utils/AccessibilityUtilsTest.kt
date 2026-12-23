@@ -126,9 +126,26 @@ class AccessibilityUtilsTest {
         val audioDesc = AccessibilityUtils.buildFolderCardA11yDescription(
             folderName = "Voice Memos",
             noteCount = 3,
-            role = "audio"
+            role = "audio",
+            audioCount = 2
         )
-        assertEquals("Voice Memos, Audio folder, 3 notes", audioDesc)
+        assertEquals("Voice Memos, Audio folder, 3 notes, 2 audio files", audioDesc)
+
+        val audioOnlyDesc = AccessibilityUtils.buildFolderCardA11yDescription(
+            folderName = "Audio",
+            noteCount = 0,
+            role = "audio",
+            audioCount = 5
+        )
+        assertEquals("Audio, Audio folder, 5 audio files", audioOnlyDesc)
+
+        val audioEmptyDesc = AccessibilityUtils.buildFolderCardA11yDescription(
+            folderName = "Audio",
+            noteCount = 0,
+            role = "audio",
+            audioCount = 0
+        )
+        assertEquals("Audio, Audio folder, 0 audio files", audioEmptyDesc)
     }
 
     @Test
