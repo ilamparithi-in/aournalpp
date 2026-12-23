@@ -1478,6 +1478,72 @@ class DocumentRepository internal constructor(
     }
 
     // Sharing Actions
+    /**
+     * Builds a `.zip` bundle containing [doc], its linked `.ogg` recordings from the
+     * currently configured `audioFolder`, and a `README.md` with playback instructions
+     * inside `cacheDir/shared_notes/` (already exposed via `file_paths.xml`).
+     */
+    suspend fun buildNoteAudioZipBundle(
+        cacheDir: File,
+        doc: NoteDocument,
+        customName: String? = null
+    ): Result<dev.ilamparithi.aournalpp.data.audio.AudioBundleResult> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val canonicalNote = canonicalOf(doc.file)
+                val cachedRefs = try {
+                    noteIndexDao.getAudioMetaForPaths(listOf(canonicalNote))
+                        .firstOrNull()
+                        ?.audioFilesCsv
+                        ?.let { dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser.decodeAudioFiles(it) }
+                        ?.takeIf { it.isNotEmpty() }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    null
+                }
+                val stagingDir = File(
+                    cacheDir,
+                    dev.ilamparithi.aournalpp.data.audio.NoteAudioBundleExporter.SHARE_STAGING_SUBDIR
+                )
+                dev.ilamparithi.aournalpp.data.audio.NoteAudioBundleExporter.exportBundle(
+                    noteFile = doc.file,
+                    audioDir = env.getAudioDirectory(),
+                    outputDir = stagingDir,
+                    audioFileNames = cachedRefs,
+                    customBundleName = customName ?: doc.title
+                )
+            }
+        }
+
+    /**
+     * Exports [doc] with all linked `.ogg` recordings and `README.md` as a `.zip`
+     * archive and opens the Android share sheet.
+     */
+    suspend fun shareNoteWithAudioAsZip(
+        context: Context,
+        doc: NoteDocument,
+        customName: String? = null
+    ): Result<dev.ilamparithi.aournalpp.data.audio.AudioBundleResult> {
+        val result = buildNoteAudioZipBundle(context.cacheDir, doc, customName)
+        result.onSuccess { bundle ->
+            withContext(Dispatchers.Main) {
+                val zipUri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    bundle.zipFile
+                )
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_STREAM, zipUri)
+                    putExtra(Intent.EXTRA_SUBJECT, bundle.zipFile.nameWithoutExtension)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "Share Note with Audio"))
+            }
+        }
+        return result
+    }
+
     fun shareNoteAsXopp(context: Context, doc: NoteDocument, customName: String? = null) {
         if (!customName.isNullOrBlank() && customName != doc.title) {
             val shareStagingDir = File(context.cacheDir, "shared_notes").apply { mkdirs() }
