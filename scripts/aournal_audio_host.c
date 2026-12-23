@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <jni.h>
 #include <math.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -263,6 +264,14 @@ typedef struct AudioSession {
     float resample_prev[2];
     bool resample_has_prev;
 
+    /* Output jitter buffer & credit-based pacing state */
+    atomic_ullong out_consumed_frames; /* Real device frames consumed by AAudio callback */
+    uint64_t out_credited_client_frames;
+    uint32_t out_target_client_frames;
+    uint32_t out_prefill_dev_frames;
+    uint32_t out_target_dev_frames;
+    bool out_stream_started;
+
     pthread_t ctrl_thread;
 } AudioSession;
 
@@ -296,12 +305,18 @@ static aaudio_data_callback_result_t aaudio_data_cb(
         if (s->dev_format == AAUDIO_FORMAT_PCM_FLOAT) {
             float* dst = (float*)audio_data;
             uint32_t got = ring_read(&s->ring, dst, samples);
+            if (got > 0u && ch > 0u) {
+                atomic_fetch_add_explicit(&s->out_consumed_frames, (unsigned long long)(got / ch), memory_order_release);
+            }
             if (got < samples) {
                 memset(dst + got, 0, (samples - got) * sizeof(float));
             }
         } else if (s->dev_format == AAUDIO_FORMAT_PCM_I16 && s->cb_scratch) {
             uint32_t n = samples <= s->cb_scratch_floats ? samples : s->cb_scratch_floats;
             uint32_t got = ring_read(&s->ring, s->cb_scratch, n);
+            if (got > 0u && ch > 0u) {
+                atomic_fetch_add_explicit(&s->out_consumed_frames, (unsigned long long)(got / ch), memory_order_release);
+            }
             int16_t* dst = (int16_t*)audio_data;
             for (uint32_t i = 0; i < got; ++i) {
                 float v = s->cb_scratch[i];
@@ -415,6 +430,78 @@ static bool open_aaudio_stream(AudioSession* s) {
     return true;
 }
 
+static void compute_output_buffer_params(AudioSession* s) {
+    uint32_t dev_ch = s->dev_channels > 0 ? s->dev_channels : 1u;
+    uint32_t max_dev_frames = RING_CAPACITY / dev_ch;
+    /* Keep jitter buffer tight (~160 ms) and leave headroom for brief bursts */
+    uint32_t cap_dev_frames = max_dev_frames / 2u;
+    if (cap_dev_frames == 0u) cap_dev_frames = 1u;
+
+    uint32_t target_dev = (uint32_t)(((uint64_t)s->dev_rate * AOURNAL_AUDIO_OUTPUT_TARGET_MS) / 1000u);
+    if (target_dev < 2048u) target_dev = 2048u;
+    if (target_dev > cap_dev_frames) target_dev = cap_dev_frames;
+
+    uint32_t prefill_dev = (uint32_t)(((uint64_t)s->dev_rate * AOURNAL_AUDIO_OUTPUT_PREFILL_MS) / 1000u);
+    if (prefill_dev < 512u) prefill_dev = 512u;
+    if (prefill_dev > target_dev / 2u) prefill_dev = target_dev / 2u;
+
+    uint32_t target_client = (uint32_t)(((uint64_t)target_dev * s->client_rate) / (s->dev_rate > 0 ? s->dev_rate : s->client_rate));
+    uint32_t min_client = s->frames_per_buf > 0 ? s->frames_per_buf * 2u : 512u;
+    if (target_client < min_client) target_client = min_client;
+    if (target_client > max_dev_frames) target_client = max_dev_frames;
+
+    s->out_target_dev_frames = target_dev;
+    s->out_prefill_dev_frames = prefill_dev;
+    s->out_target_client_frames = target_client;
+    LOGI("Output pacing configured: target=%u dev frames (%ums), prefill=%u dev frames (%ums), initial credit=%u client frames",
+         s->out_target_dev_frames, AOURNAL_AUDIO_OUTPUT_TARGET_MS,
+         s->out_prefill_dev_frames, AOURNAL_AUDIO_OUTPUT_PREFILL_MS,
+         s->out_target_client_frames);
+}
+
+static void maybe_start_output_stream(AudioSession* s) {
+    if (!atomic_load(&s->stream_active) || s->out_stream_started || !s->stream) return;
+    uint32_t ch = s->dev_channels > 0 ? s->dev_channels : 1u;
+    uint32_t queued_frames = ring_read_avail(&s->ring) / ch;
+    bool ended = atomic_load(&s->stream_ended);
+    if (queued_frames >= s->out_prefill_dev_frames || (ended && queued_frames > 0u)) {
+        aaudio_result_t r = AAudioStream_requestStart(s->stream);
+        if (r == AAUDIO_OK) {
+            s->out_stream_started = true;
+            LOGI("Started output AAudio stream after prefill of %u frames (ended=%d)",
+                 queued_frames, ended ? 1 : 0);
+        } else {
+            LOGE("Deferred output AAudioStream_requestStart failed: %s", AAudio_convertResultToText(r));
+            AournalAudioStatusMsg st = { AOURNAL_AUDIO_ERR_UNAVAILABLE };
+            send_msg(s->client_fd, AOURNAL_MSG_STATUS, s->stream_id, &st, sizeof(st));
+            atomic_store(&s->stream_active, false);
+            atomic_store(&s->stop_requested, true);
+        }
+    }
+}
+
+static bool flush_output_credit(AudioSession* s) {
+    if (!atomic_load(&s->stream_active) || s->dev_rate == 0u) return true;
+    uint64_t consumed_dev = (uint64_t)atomic_load_explicit(&s->out_consumed_frames, memory_order_acquire);
+    uint64_t consumed_client = (uint64_t)((double)consumed_dev * (double)s->client_rate / (double)s->dev_rate);
+    if (consumed_client <= s->out_credited_client_frames) return true;
+    uint64_t owed = consumed_client - s->out_credited_client_frames;
+    uint32_t min_grant = 256u;
+    if (s->frames_per_buf > 0u && s->frames_per_buf < min_grant) {
+        min_grant = s->frames_per_buf;
+    }
+    if (owed < min_grant) return true;
+    if (owed > s->out_target_client_frames) {
+        owed = s->out_target_client_frames;
+    }
+    AournalAudioCreditMsg msg = { (uint32_t)owed };
+    if (!send_msg(s->client_fd, AOURNAL_MSG_OUTPUT_CREDIT, s->stream_id, &msg, sizeof(msg))) {
+        return false;
+    }
+    s->out_credited_client_frames += owed;
+    return true;
+}
+
 /* Convert interleaved channel count between src_ch and dst_ch */
 static uint32_t convert_channels(
     const float* src,
@@ -516,6 +603,49 @@ static void* output_ctrl_thread(void* arg) {
     }
 
     while (!atomic_load(&s->stop_requested) && atomic_load(&g_running)) {
+        if (atomic_load(&s->stream_active)) {
+            if (atomic_exchange(&s->needs_reopen, false)) {
+                uint32_t ch = s->dev_channels > 0 ? s->dev_channels : 1u;
+                uint32_t dropped = ring_read_avail(&s->ring) / ch;
+                ring_init(&s->ring);
+                if (dropped > 0u) {
+                    atomic_fetch_add_explicit(&s->out_consumed_frames, (unsigned long long)dropped, memory_order_release);
+                }
+                close_aaudio_stream(s);
+                s->out_stream_started = false;
+                if (open_aaudio_stream(s) && s->stream) {
+                    compute_output_buffer_params(s);
+                    maybe_start_output_stream(s);
+                } else {
+                    atomic_store(&s->stop_requested, true);
+                    break;
+                }
+            }
+            maybe_start_output_stream(s);
+            if (!flush_output_credit(s)) {
+                atomic_store(&s->stop_requested, true);
+                break;
+            }
+        }
+
+        struct pollfd pfd;
+        pfd.fd = s->client_fd;
+        pfd.events = POLLIN;
+        pfd.revents = 0;
+        int pr = poll(&pfd, 1, 5);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            atomic_store(&s->stop_requested, true);
+            break;
+        }
+        if (pr == 0) {
+            continue;
+        }
+        if ((pfd.revents & (POLLERR | POLLNVAL)) != 0 || ((pfd.revents & POLLHUP) != 0 && (pfd.revents & POLLIN) == 0)) {
+            atomic_store(&s->stop_requested, true);
+            break;
+        }
+
         AournalAudioHeader hdr;
         if (!recv_header(s->client_fd, &hdr)) {
             atomic_store(&s->stop_requested, true);
@@ -540,14 +670,27 @@ static void* output_ctrl_thread(void* arg) {
             uint32_t written = 0;
             while (written < total_samples && !atomic_load(&s->stop_requested) && atomic_load(&s->stream_active)) {
                 if (atomic_exchange(&s->needs_reopen, false)) {
+                    uint32_t ch = s->dev_channels > 0 ? s->dev_channels : 1u;
+                    uint32_t dropped = ring_read_avail(&s->ring) / ch;
+                    ring_init(&s->ring);
+                    if (dropped > 0u) {
+                        atomic_fetch_add_explicit(&s->out_consumed_frames, (unsigned long long)dropped, memory_order_release);
+                    }
                     close_aaudio_stream(s);
+                    s->out_stream_started = false;
                     if (open_aaudio_stream(s) && s->stream) {
-                        AAudioStream_requestStart(s->stream);
+                        compute_output_buffer_params(s);
+                        maybe_start_output_stream(s);
                     }
                     break; /* Drop stale partial frame built for old route */
                 }
                 uint32_t w = ring_write(&s->ring, out_buf + written, total_samples - written);
                 written += w;
+                maybe_start_output_stream(s);
+                if (!flush_output_credit(s)) {
+                    atomic_store(&s->stop_requested, true);
+                    break;
+                }
                 if (written < total_samples) {
                     usleep(2000);
                 }
@@ -562,10 +705,25 @@ static void* output_ctrl_thread(void* arg) {
             }
             if (hdr.type == AOURNAL_MSG_START) {
                 if (s->stream) {
-                    aaudio_result_t r = AAudioStream_requestStart(s->stream);
-                    AournalAudioStatusMsg st = { r == AAUDIO_OK ? AOURNAL_AUDIO_OK : AOURNAL_AUDIO_ERR_UNAVAILABLE };
-                    send_msg(s->client_fd, AOURNAL_MSG_STATUS, s->stream_id, &st, sizeof(st));
-                    if (r == AAUDIO_OK) atomic_store(&s->stream_active, true);
+                    ring_init(&s->ring);
+                    atomic_store_explicit(&s->out_consumed_frames, 0ull, memory_order_relaxed);
+                    s->out_credited_client_frames = 0ull;
+                    s->out_stream_started = false;
+                    atomic_store(&s->stream_ended, false);
+                    compute_output_buffer_params(s);
+
+                    AournalAudioStatusMsg st = { AOURNAL_AUDIO_OK };
+                    if (!send_msg(s->client_fd, AOURNAL_MSG_STATUS, s->stream_id, &st, sizeof(st))) {
+                        atomic_store(&s->stop_requested, true);
+                        break;
+                    }
+                    atomic_store(&s->stream_active, true);
+
+                    AournalAudioCreditMsg credit = { s->out_target_client_frames };
+                    if (!send_msg(s->client_fd, AOURNAL_MSG_OUTPUT_CREDIT, s->stream_id, &credit, sizeof(credit))) {
+                        atomic_store(&s->stop_requested, true);
+                        break;
+                    }
                 }
             } else if (hdr.type == AOURNAL_MSG_STOP || hdr.type == AOURNAL_MSG_ABORT) {
                 atomic_store(&s->stream_active, false);
@@ -578,6 +736,7 @@ static void* output_ctrl_thread(void* arg) {
                 break;
             } else if (hdr.type == AOURNAL_MSG_STREAM_ENDED) {
                 atomic_store(&s->stream_ended, true);
+                maybe_start_output_stream(s);
             }
         }
     }

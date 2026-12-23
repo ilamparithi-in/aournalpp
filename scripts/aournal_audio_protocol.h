@@ -17,6 +17,8 @@ extern "C" {
 #define AOURNAL_AUDIO_DEFAULT_INPUT_CHANNELS 1u
 #define AOURNAL_AUDIO_DEFAULT_OUTPUT_CHANNELS 2u
 #define AOURNAL_AUDIO_MAX_PAYLOAD_BYTES (128u * 1024u)
+#define AOURNAL_AUDIO_OUTPUT_TARGET_MS 160u
+#define AOURNAL_AUDIO_OUTPUT_PREFILL_MS 60u
 
 typedef enum AournalAudioMsgType {
     AOURNAL_MSG_HELLO        = 1,
@@ -28,8 +30,9 @@ typedef enum AournalAudioMsgType {
     AOURNAL_MSG_ABORT        = 7,
     AOURNAL_MSG_CLOSE        = 8,
     AOURNAL_MSG_STATUS       = 9,
-    AOURNAL_MSG_PCM_DATA     = 10,
-    AOURNAL_MSG_STREAM_ENDED = 11
+    AOURNAL_MSG_PCM_DATA      = 10,
+    AOURNAL_MSG_STREAM_ENDED  = 11,
+    AOURNAL_MSG_OUTPUT_CREDIT = 12
 } AournalAudioMsgType;
 
 typedef enum AournalAudioStatus {
@@ -76,6 +79,10 @@ typedef struct __attribute__((packed)) AournalAudioOpenAck {
 typedef struct __attribute__((packed)) AournalAudioStatusMsg {
     int32_t status;
 } AournalAudioStatusMsg;
+
+typedef struct __attribute__((packed)) AournalAudioCreditMsg {
+    uint32_t frames; /* Additional output frames (in client sample rate) the client may send */
+} AournalAudioCreditMsg;
 
 #ifdef __cplusplus
 }

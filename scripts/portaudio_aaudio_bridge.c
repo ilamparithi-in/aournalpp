@@ -138,6 +138,7 @@ typedef struct BridgeStream {
     PaStreamInfo info;
 
     pthread_t thread;
+    pthread_mutex_t send_lock;
     bool thread_started;
     atomic_bool active;
     atomic_bool stopped;
@@ -188,6 +189,19 @@ static double monotonic_sec(void) {
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
+static void sleep_until_sec(double target_sec, const atomic_bool *abort_flag) {
+    while (!atomic_load(abort_flag)) {
+        double rem = target_sec - monotonic_sec();
+        if (rem <= 0.0) break;
+        if (rem > 0.005) rem = 0.005; /* Stay responsive to stop/abort */
+        struct timespec ts;
+        ts.tv_sec = (time_t)rem;
+        ts.tv_nsec = (long)((rem - (double)ts.tv_sec) * 1e9);
+        if (ts.tv_nsec < 0) ts.tv_nsec = 0;
+        nanosleep(&ts, NULL);
+    }
+}
+
 static bool send_all(int fd, const void *buf, size_t len) {
     const uint8_t *p = (const uint8_t *)buf;
     size_t sent = 0;
@@ -230,6 +244,13 @@ static bool send_msg(int fd, uint16_t type, uint32_t stream_id, const void *payl
         if (!send_all(fd, payload, len)) return false;
     }
     return true;
+}
+
+static bool stream_send_msg(BridgeStream *s, uint16_t type, const void *payload, uint32_t len) {
+    pthread_mutex_lock(&s->send_lock);
+    bool ok = (s->sock_fd >= 0) && send_msg(s->sock_fd, type, s->stream_id, payload, len);
+    pthread_mutex_unlock(&s->send_lock);
+    return ok;
 }
 
 static bool recv_header(int fd, AournalAudioHeader *hdr) {
@@ -348,7 +369,7 @@ static void *input_pump_thread(void *arg) {
                     acc_len = 0;
                     if (cb_res != paContinue) {
                         atomic_store(&s->abort_flag, true);
-                        send_msg(s->sock_fd, AOURNAL_MSG_STOP, s->stream_id, NULL, 0);
+                        stream_send_msg(s, AOURNAL_MSG_STOP, NULL, 0);
                         break;
                     }
                 }
@@ -382,29 +403,84 @@ static void *output_pump_thread(void *arg) {
     BridgeStream *s = (BridgeStream *)arg;
     size_t frame_bytes = (size_t)s->channels * sizeof(float);
     size_t cb_frames = s->frames_per_buf > 0 ? s->frames_per_buf : 64u;
-    size_t batch_slices = 8u; /* 8 * 64 = 512 frames (~10.6ms @ 48kHz) */
-    if (cb_frames * batch_slices > 2048u) {
-        batch_slices = 2048u / cb_frames;
-        if (batch_slices == 0u) batch_slices = 1u;
-    }
-    size_t batch_bytes = cb_frames * batch_slices * frame_bytes;
+    /* Keep callback batches tight (~512 frames = ~11.6ms @ 44.1kHz) for smooth pacing */
+    size_t batch_slices = 512u / cb_frames;
+    if (batch_slices == 0u) batch_slices = 1u;
+    size_t batch_frames = cb_frames * batch_slices;
+    size_t batch_bytes = batch_frames * frame_bytes;
     uint8_t *batch_buf = (uint8_t *)malloc(batch_bytes);
+    uint8_t discard_buf[2048];
     if (!batch_buf) {
         atomic_store(&s->active, false);
         atomic_store(&s->stopped, true);
         return NULL;
     }
 
+    double sample_rate = s->sample_rate > 0.0 ? s->sample_rate : (double)AOURNAL_AUDIO_DEFAULT_SAMPLE_RATE;
+    uint64_t prefill_frames = (uint64_t)(sample_rate * (double)AOURNAL_AUDIO_OUTPUT_PREFILL_MS / 1000.0);
+    uint64_t credit_frames = 0u;
+    uint64_t sent_frames = 0u;
+    double next_deadline = monotonic_sec();
+
     bool ended = false;
     while (!atomic_load(&s->abort_flag) && !ended) {
+        /* 1. Wait for host-granted credit (ties long-term rate to actual AAudio DAC clock) */
+        while (credit_frames < batch_frames && !atomic_load(&s->abort_flag)) {
+            AournalAudioHeader hdr;
+            if (!recv_header(s->sock_fd, &hdr)) {
+                atomic_store(&s->abort_flag, true);
+                break;
+            }
+            if (hdr.type == AOURNAL_MSG_OUTPUT_CREDIT && hdr.payload_len == sizeof(AournalAudioCreditMsg)) {
+                AournalAudioCreditMsg credit;
+                if (!recv_all(s->sock_fd, &credit, sizeof(credit))) {
+                    atomic_store(&s->abort_flag, true);
+                    break;
+                }
+                credit_frames += credit.frames;
+            } else if (hdr.type == AOURNAL_MSG_STATUS && hdr.payload_len == sizeof(AournalAudioStatusMsg)) {
+                AournalAudioStatusMsg st;
+                if (!recv_all(s->sock_fd, &st, sizeof(st))) {
+                    atomic_store(&s->abort_flag, true);
+                    break;
+                }
+                if (st.status != AOURNAL_AUDIO_OK) {
+                    set_host_error(st.status, "Audio host reported output stream error");
+                    atomic_store(&s->abort_flag, true);
+                    break;
+                }
+            } else {
+                uint32_t rem = hdr.payload_len;
+                while (rem > 0u) {
+                    uint32_t chunk = rem > sizeof(discard_buf) ? (uint32_t)sizeof(discard_buf) : rem;
+                    if (!recv_all(s->sock_fd, discard_buf, chunk)) {
+                        atomic_store(&s->abort_flag, true);
+                        break;
+                    }
+                    rem -= chunk;
+                }
+            }
+        }
+        if (atomic_load(&s->abort_flag)) break;
+
+        /* 2. Pace callback invocations smoothly so Xournal++'s VorbisProducer is never burst-drained */
+        double now = monotonic_sec();
+        if (now < next_deadline) {
+            sleep_until_sec(next_deadline, &s->abort_flag);
+            if (atomic_load(&s->abort_flag)) break;
+        } else if (now - next_deadline > 0.050) {
+            /* Clamp after stall so we don't fire a burst of callbacks to catch up */
+            next_deadline = now;
+        }
+
         size_t filled_bytes = 0;
         for (size_t i = 0; i < batch_slices && !atomic_load(&s->abort_flag); ++i) {
             uint8_t *slot = batch_buf + filled_bytes;
             PaStreamCallbackTimeInfo ti;
-            double now = monotonic_sec() - s->start_time;
+            double rel_now = monotonic_sec() - s->start_time;
             ti.inputBufferAdcTime = 0.0;
-            ti.currentTime = now;
-            ti.outputBufferDacTime = now + s->info.outputLatency;
+            ti.currentTime = rel_now;
+            ti.outputBufferDacTime = rel_now + s->info.outputLatency;
 
             int cb_res = s->callback(NULL, slot, (unsigned long)cb_frames, &ti, 0, s->user_data);
             filled_bytes += cb_frames * frame_bytes;
@@ -420,14 +496,27 @@ static void *output_pump_thread(void *arg) {
         }
 
         if (filled_bytes > 0 && !atomic_load(&s->abort_flag)) {
-            if (!send_msg(s->sock_fd, AOURNAL_MSG_PCM_DATA, s->stream_id, batch_buf, (uint32_t)filled_bytes)) {
+            if (!stream_send_msg(s, AOURNAL_MSG_PCM_DATA, batch_buf, (uint32_t)filled_bytes)) {
                 break;
             }
+            size_t produced_frames = filled_bytes / frame_bytes;
+            if (produced_frames <= credit_frames) {
+                credit_frames -= produced_frames;
+            } else {
+                credit_frames = 0u;
+            }
+            sent_frames += produced_frames;
+
+            double batch_dur = (double)produced_frames / sample_rate;
+            /* Fill initial prefill smoothly at ~2x real-time, then cruise slightly under 1x
+               so host credit remains the authoritative drift-free rate limiter. */
+            double step_scale = (sent_frames < prefill_frames) ? 0.50 : 0.92;
+            next_deadline += batch_dur * step_scale;
         }
     }
 
     if (ended && !atomic_load(&s->abort_flag)) {
-        send_msg(s->sock_fd, AOURNAL_MSG_STREAM_ENDED, s->stream_id, NULL, 0);
+        stream_send_msg(s, AOURNAL_MSG_STREAM_ENDED, NULL, 0);
     }
 
     free(batch_buf);
@@ -612,8 +701,9 @@ PaError Pa_OpenStream(
     s->user_data = userData;
     s->info.structVersion = 1;
     s->info.inputLatency = has_in ? 0.020 : 0.0;
-    s->info.outputLatency = has_out ? 0.020 : 0.0;
+    s->info.outputLatency = has_out ? ((double)AOURNAL_AUDIO_OUTPUT_TARGET_MS / 1000.0) : 0.0;
     s->info.sampleRate = s->sample_rate;
+    pthread_mutex_init(&s->send_lock, NULL);
     atomic_store(&s->active, false);
     atomic_store(&s->stopped, true);
     atomic_store(&s->abort_flag, false);
@@ -701,10 +791,8 @@ static PaError stop_stream_internal(PaStream *stream, bool is_abort) {
 
     atomic_store(&s->abort_flag, true);
     if (s->sock_fd >= 0) {
-        send_msg(s->sock_fd, is_abort ? AOURNAL_MSG_ABORT : AOURNAL_MSG_STOP, s->stream_id, NULL, 0);
-        if (s->direction == AOURNAL_AUDIO_DIR_INPUT) {
-            shutdown(s->sock_fd, SHUT_RD);
-        }
+        stream_send_msg(s, is_abort ? AOURNAL_MSG_ABORT : AOURNAL_MSG_STOP, NULL, 0);
+        shutdown(s->sock_fd, SHUT_RD);
     }
     if (s->thread_started) {
         pthread_join(s->thread, NULL);
@@ -723,10 +811,11 @@ PaError Pa_CloseStream(PaStream *stream) {
     if (!s) return paInvalidDevice;
     stop_stream_internal(s, true);
     if (s->sock_fd >= 0) {
-        send_msg(s->sock_fd, AOURNAL_MSG_CLOSE, s->stream_id, NULL, 0);
+        stream_send_msg(s, AOURNAL_MSG_CLOSE, NULL, 0);
         close(s->sock_fd);
         s->sock_fd = -1;
     }
+    pthread_mutex_destroy(&s->send_lock);
     free(s);
     return paNoError;
 }
