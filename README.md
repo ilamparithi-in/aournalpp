@@ -164,8 +164,8 @@ Build and install the ARM64 debug APK (standard for Android tablets and phones):
 ```bash
 ./gradlew assembleArm64Debug
 
-# Install directly to a connected device over ADB
-./gradlew :app:installArm64Debug
+# Install directly to connected device(s) over ADB (auto-detects ARM64 / x86_64 per device)
+./gradlew :app:installDebug
 ```
 
 Build for x86_64 emulators or tablets:

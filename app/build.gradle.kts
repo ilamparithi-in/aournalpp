@@ -1,5 +1,13 @@
 import java.util.Properties
 import java.io.File
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
 
 plugins {
     alias(libs.plugins.android.application)
@@ -417,4 +425,164 @@ androidComponents.onVariants { variant ->
             dependsOn(compileShimsTask)
         }
     }
+}
+
+// -----------------------------------------------------------------------------
+// Dynamic Multi-Architecture Debug Installer (installDebug / :app:installDebug)
+// -----------------------------------------------------------------------------
+abstract class InstallDebugTask : DefaultTask() {
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @get:Input
+    abstract val adbExecutable: Property<String>
+
+    @get:Input
+    abstract val deviceFlavors: MapProperty<String, String>
+
+    @get:Input
+    abstract val apkPaths: MapProperty<String, String>
+
+    @TaskAction
+    fun install() {
+        val targets = deviceFlavors.get()
+        if (targets.isEmpty()) {
+            throw GradleException(
+                "No connected Android devices found via adb. Connect a device or start an emulator and try again."
+            )
+        }
+        val adb = adbExecutable.get()
+        val apks = apkPaths.get()
+        val failures = mutableListOf<String>()
+
+        for ((serial, flavor) in targets) {
+            val apkPath = apks[flavor]
+                ?: throw GradleException("No APK path configured for flavor '$flavor' (device $serial).")
+            val apkFile = File(apkPath)
+            if (!apkFile.exists()) {
+                throw GradleException("Expected APK not found for flavor '$flavor': ${apkFile.absolutePath}")
+            }
+            logger.lifecycle("Installing $flavor debug APK on $serial (${apkFile.name})...")
+            val result = execOperations.exec {
+                commandLine(adb, "-s", serial, "install", "-r", "-t", apkFile.absolutePath)
+                isIgnoreExitValue = true
+            }
+            if (result.exitValue != 0) {
+                failures.add("$serial ($flavor)")
+            }
+        }
+
+        if (failures.isNotEmpty()) {
+            throw GradleException("Failed to install debug APK on: ${failures.joinToString(", ")}")
+        }
+    }
+}
+
+fun resolveAdbExecutable(): String {
+    val sdkDirPath = localProperties.getProperty("sdk.dir")
+        ?: System.getenv("ANDROID_HOME")
+        ?: System.getenv("ANDROID_SDK_ROOT")
+    if (!sdkDirPath.isNullOrBlank()) {
+        val adbName = if (System.getProperty("os.name").lowercase().contains("win")) "adb.exe" else "adb"
+        val candidate = File(sdkDirPath, "platform-tools/$adbName")
+        if (candidate.exists() && candidate.canExecute()) {
+            return candidate.absolutePath
+        }
+    }
+    return "adb"
+}
+
+val installDebugRequested = gradle.startParameter.taskNames.any {
+    it == "installDebug" || it == ":app:installDebug"
+}
+
+tasks.register<InstallDebugTask>("installDebug") {
+    group = "install"
+    description = "Detects connected device ABI(s) via adb, builds only needed flavor(s), and installs the matching debug APK on each device."
+    notCompatibleWithConfigurationCache("Detects connected ADB devices and ABIs dynamically on each run.")
+
+    val adb = resolveAdbExecutable()
+    adbExecutable.set(adb)
+    apkPaths.set(
+        mapOf(
+            "arm64" to layout.buildDirectory.file("outputs/apk/arm64/debug/app-arm64-debug.apk").get().asFile.absolutePath,
+            "x86_64" to layout.buildDirectory.file("outputs/apk/x86_64/debug/app-x86_64-debug.apk").get().asFile.absolutePath
+        )
+    )
+
+    val detected = linkedMapOf<String, String>()
+    if (installDebugRequested) {
+        val devicesExec = providers.exec {
+            commandLine(adb, "devices")
+            isIgnoreExitValue = true
+        }
+        val devicesExitCode = devicesExec.result.get().exitValue
+        if (devicesExitCode != 0) {
+            val err = devicesExec.standardError.asText.get().trim()
+            throw GradleException("adb devices failed (exit $devicesExitCode): $err")
+        }
+        val devicesOutput = devicesExec.standardOutput.asText.get()
+
+        val serials = devicesOutput.lineSequence()
+            .dropWhile { !it.trim().startsWith("List of devices attached") }
+            .drop(1)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("*") }
+            .mapNotNull { line ->
+                val parts = line.split(Regex("\\s+"))
+                when {
+                    parts.size >= 2 && parts[1] == "device" -> parts[0]
+                    parts.size >= 2 -> {
+                        logger.warn("Skipping device ${parts[0]} in state '${parts[1]}'")
+                        null
+                    }
+                    else -> null
+                }
+            }
+            .toList()
+
+        for (serial in serials) {
+            // Match Android's Build.SUPPORTED_ABIS contract (ro.product.cpu.abilist is ordered most-preferred first),
+            // falling back to ro.product.cpu.abi on older/minimal builds.
+            val abiListExec = providers.exec {
+                commandLine(adb, "-s", serial, "shell", "getprop", "ro.product.cpu.abilist")
+                isIgnoreExitValue = true
+            }
+            val abiList = if (abiListExec.result.get().exitValue == 0) {
+                abiListExec.standardOutput.asText.get().trim()
+            } else {
+                ""
+            }
+
+            val effectiveAbis = abiList.ifBlank {
+                val primaryExec = providers.exec {
+                    commandLine(adb, "-s", serial, "shell", "getprop", "ro.product.cpu.abi")
+                    isIgnoreExitValue = true
+                }
+                if (primaryExec.result.get().exitValue != 0) {
+                    val err = primaryExec.standardError.asText.get().trim()
+                    throw GradleException("Failed to query ABI for device $serial via adb: $err")
+                }
+                primaryExec.standardOutput.asText.get().trim()
+            }
+
+            val abis = effectiveAbis.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val flavor = abis.firstNotNullOfOrNull { abi ->
+                when (abi) {
+                    "arm64-v8a" -> "arm64"
+                    "x86_64" -> "x86_64"
+                    else -> null
+                }
+            } ?: throw GradleException(
+                "Unsupported ABI(s) '$effectiveAbis' on device $serial. Supported ABIs: arm64-v8a, x86_64."
+            )
+            detected[serial] = flavor
+        }
+
+        val neededFlavors = detected.values.toSet()
+        if ("arm64" in neededFlavors) dependsOn("assembleArm64Debug")
+        if ("x86_64" in neededFlavors) dependsOn("assembleX86_64Debug")
+    }
+
+    deviceFlavors.set(detected)
 }

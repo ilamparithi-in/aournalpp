@@ -50,7 +50,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -85,7 +84,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Random
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -399,21 +397,31 @@ object OrganicCollageEngine {
 }
 
 /**
- * Global application-level memory cache for the organic collage layout.
- * Ensures the geometric placement calculation only executes when the window size or orientation changes,
- * or on cold startup. It is never recalculated during tab navigation.
+ * Bounded LRU memory cache for the organic collage layout.
+ * Ensures the geometric placement calculation only executes when the window size, orientation,
+ * notes signature, or explicit refresh seed changes, and prevents unbounded heap growth.
  */
 object CollageLayoutMemoryCache {
-    private val layoutCache = ConcurrentHashMap<String, CollageLayoutResult>()
+    private const val MAX_ENTRIES = 16
+    private val lock = Any()
+    private val layoutCache = object : LinkedHashMap<String, CollageLayoutResult>(MAX_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CollageLayoutResult>?): Boolean {
+            return size > MAX_ENTRIES
+        }
+    }
 
-    fun getLayout(widthKey: Int, notesSignature: Int): CollageLayoutResult? = layoutCache["$widthKey:$notesSignature"]
+    private fun keyFor(widthKey: Int, notesSignature: Int, seed: Long): String =
+        "$widthKey:$notesSignature:$seed"
 
-    fun putLayout(widthKey: Int, notesSignature: Int, layout: CollageLayoutResult) {
-        layoutCache["$widthKey:$notesSignature"] = layout
+    fun getLayout(widthKey: Int, notesSignature: Int, seed: Long = 0L): CollageLayoutResult? =
+        synchronized(lock) { layoutCache[keyFor(widthKey, notesSignature, seed)] }
+
+    fun putLayout(widthKey: Int, notesSignature: Int, layout: CollageLayoutResult, seed: Long = 0L) {
+        synchronized(lock) { layoutCache[keyFor(widthKey, notesSignature, seed)] = layout }
     }
 
     fun clear() {
-        layoutCache.clear()
+        synchronized(lock) { layoutCache.clear() }
     }
 }
 
@@ -459,18 +467,18 @@ fun OrganicCollageView(
             notes.map { "${it.path}:${it.lastModifiedMs}" }.hashCode()
         }
 
-        val initialLayout = remember(widthKey, notesSignature) {
-            CollageLayoutMemoryCache.getLayout(widthKey, notesSignature)
+        val initialLayout = remember(widthKey, notesSignature, refreshSeed) {
+            CollageLayoutMemoryCache.getLayout(widthKey, notesSignature, refreshSeed)
         }
 
-        // Layout algorithm only runs when window size / orientation or notes list changes
+        // Layout algorithm only runs when window size / orientation, notes list, or refresh seed changes
         val layoutState by produceState<CollageLayoutResult?>(
             initialValue = initialLayout,
             key1 = widthKey,
             key2 = notesSignature,
             key3 = refreshSeed
         ) {
-            val cached = CollageLayoutMemoryCache.getLayout(widthKey, notesSignature)
+            val cached = CollageLayoutMemoryCache.getLayout(widthKey, notesSignature, refreshSeed)
             if (cached != null) {
                 value = cached
             } else {
@@ -481,7 +489,7 @@ fun OrganicCollageView(
                         seed = refreshSeed
                     )
                 }
-                CollageLayoutMemoryCache.putLayout(widthKey, notesSignature, computed)
+                CollageLayoutMemoryCache.putLayout(widthKey, notesSignature, computed, refreshSeed)
                 value = computed
             }
         }
@@ -730,77 +738,6 @@ fun Material3ExpressiveLoadingScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-        }
-    }
-}
-
-/**
- * Material 3 Expressive Pull-To-Refresh Indicator.
- * Displays rotating & morphing expressive shapes that expand as user pulls and bounce when refreshing.
- */
-@Composable
-fun ExpressivePullRefreshIndicator(
-    state: PullToRefreshState,
-    isRefreshing: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val infiniteTransition = rememberAppInfiniteTransition(label = "pullInfinite")
-    val spinRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pullSpin"
-    )
-    val bounceScale by infiniteTransition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pullBounce"
-    )
-
-    val pullFraction = state.distanceFraction.coerceIn(0f, 1f)
-    val displayRotation = if (isRefreshing) spinRotation else pullFraction * 180f
-    val displayScale = if (isRefreshing) bounceScale else pullFraction.coerceAtLeast(0.4f)
-
-    if (pullFraction > 0.05f || isRefreshing) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shadowElevation = 8.dp,
-            border = androidx.compose.foundation.BorderStroke(
-                1.5.dp,
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            ),
-            modifier = modifier
-                .padding(top = 12.dp)
-                .scale(displayScale)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .rotate(displayRotation)
-                        .clip(if (isRefreshing) SunnyShape(vertices = 8, roundness = 0.25f) else CloverShape())
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-
-                Text(
-                    text = if (isRefreshing) "Refreshing studio..." else "Pull to refresh",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
             }
         }
     }

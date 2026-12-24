@@ -2,24 +2,25 @@ package dev.ilamparithi.aournalpp.ui.preview
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -149,28 +150,73 @@ fun Modifier.floatingPreviewLongPress(
     initialCornerRadiusDp: Float = 16f,
     onClick: () -> Unit,
     onLongPressFallback: (() -> Unit)? = null
-): Modifier = composed {
-    val controller = LocalFloatingPreviewController.current
-    val haptics = LocalHapticFeedback.current
-    val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
-    val coordsHolder = remember { object { var coords: androidx.compose.ui.layout.LayoutCoordinates? = null } }
+): Modifier = this.then(
+    FloatingPreviewLongPressElement(
+        note = note,
+        thumbnailFile = thumbnailFile,
+        folderColor = folderColor,
+        initialCornerRadiusDp = initialCornerRadiusDp,
+        onClick = onClick,
+        onLongPressFallback = onLongPressFallback
+    )
+)
 
-    val screenWidthPx = remember(configuration.screenWidthDp, density) {
-        with(density) { configuration.screenWidthDp.dp.toPx() }
-    }
-    val screenHeightPx = remember(configuration.screenHeightDp, density) {
-        with(density) { configuration.screenHeightDp.dp.toPx() }
-    }
-    val isLandscape = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
-        configuration.screenWidthDp >= configuration.screenHeightDp
-    }
+private data class FloatingPreviewLongPressElement(
+    val note: NoteDocument,
+    val thumbnailFile: File?,
+    val folderColor: Color,
+    val initialCornerRadiusDp: Float,
+    val onClick: () -> Unit,
+    val onLongPressFallback: (() -> Unit)?
+) : ModifierNodeElement<FloatingPreviewLongPressNode>() {
+    override fun create(): FloatingPreviewLongPressNode = FloatingPreviewLongPressNode(
+        note = note,
+        thumbnailFile = thumbnailFile,
+        folderColor = folderColor,
+        initialCornerRadiusDp = initialCornerRadiusDp,
+        onClick = onClick,
+        onLongPressFallback = onLongPressFallback
+    )
 
-    this
-        .onGloballyPositioned { coordinates ->
-            coordsHolder.coords = coordinates
+    override fun update(node: FloatingPreviewLongPressNode) {
+        val shouldResetPointer =
+            node.note.path != note.path ||
+                node.note.lastModifiedMs != note.lastModifiedMs ||
+                node.thumbnailFile?.absolutePath != thumbnailFile?.absolutePath
+        node.note = note
+        node.thumbnailFile = thumbnailFile
+        node.folderColor = folderColor
+        node.initialCornerRadiusDp = initialCornerRadiusDp
+        node.onClick = onClick
+        node.onLongPressFallback = onLongPressFallback
+        if (shouldResetPointer) {
+            node.resetPointerInput()
         }
-        .pointerInput(note.path, thumbnailFile?.lastModified()) {
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "floatingPreviewLongPress"
+        properties["notePath"] = note.path
+        properties["thumbnailPath"] = thumbnailFile?.absolutePath
+        properties["initialCornerRadiusDp"] = initialCornerRadiusDp
+    }
+}
+
+private class FloatingPreviewLongPressNode(
+    var note: NoteDocument,
+    var thumbnailFile: File?,
+    var folderColor: Color,
+    var initialCornerRadiusDp: Float,
+    var onClick: () -> Unit,
+    var onLongPressFallback: (() -> Unit)?
+) : DelegatingNode(),
+    GlobalPositionAwareModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private var coords: LayoutCoordinates? = null
+
+    private val pointerInputNode = delegate(
+        SuspendingPointerInputModifierNode {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val downPos = down.position
@@ -193,36 +239,21 @@ fun Modifier.floatingPreviewLongPress(
                 var previousAction = DragActionTarget.NONE
 
                 // Detect long press timeout or cancellation from early movement / child consumption.
-                //
-                // IMPORTANT: Use PointerEventPass.Final (not Main) for MOVE events.
-                //
-                // Compose dispatches pointer events in three passes:
-                //   Initial: parent → child
-                //   Main:    child → parent   ← our card runs BEFORE the carousel scroll detector
-                //   Final:   parent → child   ← our card runs AFTER the carousel scroll detector
-                //
-                // If we read at Main, change.isConsumed is always false on MOVE events because
-                // the parent carousel hasn't had its turn yet. Switching to Final means we see
-                // isConsumed=true on any MOVE that the carousel scroll gesture consumed,
-                // so we CANCEL reliably for both finger and stylus swipes.
+                // Use PointerEventPass.Final so parent scroll detectors have already consumed MOVEs.
                 val gesturePhase = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Final)
                         val change = event.changes.firstOrNull { it.id == down.id }
                         if (change == null || !change.pressed) {
-                            // UP event: if the parent scroll detector consumed it, or if this is a
-                            // swipe that accumulated displacement beyond swipeRejectionSlop, treat as a scroll cancel.
                             val isScrollSwipe = change != null && (change.isConsumed || maxDist > swipeRejectionSlop)
                             if (isScrollSwipe) {
                                 return@withTimeoutOrNull GesturePhase.CANCEL
                             }
                             return@withTimeoutOrNull GesturePhase.TAP
                         }
-                        // A parent (e.g. carousel) consumed this MOVE → it is scrolling, not tapping.
                         if (change.isConsumed) {
                             return@withTimeoutOrNull GesturePhase.CANCEL
                         }
-                        // Fallback slop guard: if movement exceeds hold tolerance, user is swiping/dragging.
                         val dist = (change.position - downPos).getDistance()
                         maxDist = maxOf(maxDist, dist)
                         if (dist > longPressSlop) {
@@ -236,16 +267,22 @@ fun Modifier.floatingPreviewLongPress(
                         onClick()
                     }
                     GesturePhase.CANCEL -> {
-                        // User swiped or moved beyond touch slop before long press - exit gesture
-                        // without activating preview or drag actions.
+                        // User swiped or moved beyond touch slop before long press.
                     }
                     GesturePhase.LONG_PRESS -> {
-                        // Long press activated!
+                        val controller = currentValueOf(LocalFloatingPreviewController)
+                        val haptics = currentValueOf(LocalHapticFeedback)
+                        val configuration = currentValueOf(LocalConfiguration)
+                        val density = currentValueOf(LocalDensity)
+                        val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
+                        val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+                        val isLandscape = configuration.screenWidthDp >= configuration.screenHeightDp
+
                         try {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         } catch (_: Exception) {}
 
-                        val currentBounds = coordsHolder.coords?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
+                        val currentBounds = coords?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
                         val globalTouch = if (currentBounds != Rect.Zero) {
                             Offset(currentBounds.left + downPos.x, currentBounds.top + downPos.y)
                         } else {
@@ -264,12 +301,10 @@ fun Modifier.floatingPreviewLongPress(
                         )
                         onLongPressFallback?.invoke()
 
-                        // Continuously track drag movement until finger is released
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Main)
                             val change = event.changes.firstOrNull { it.id == down.id }
                             if (change == null || !change.pressed) {
-                                // Finger released
                                 val finalAction = controller.onFingerReleased()
                                 if (finalAction != DragActionTarget.NONE) {
                                     try {
@@ -298,4 +333,17 @@ fun Modifier.floatingPreviewLongPress(
                 }
             }
         }
+    )
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        coords = coordinates
+    }
+
+    override fun onDetach() {
+        coords = null
+    }
+
+    fun resetPointerInput() {
+        pointerInputNode.resetPointerInputHandler()
+    }
 }

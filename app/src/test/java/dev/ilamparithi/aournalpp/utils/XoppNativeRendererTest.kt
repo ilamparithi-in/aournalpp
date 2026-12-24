@@ -88,6 +88,28 @@ class XoppNativeRendererTest {
     }
 
     @Test
+    fun `collage layout memory cache keys by seed and bounds size`() {
+        CollageLayoutMemoryCache.clear()
+        val resultSeed1 = CollageLayoutResult(emptyList(), 100f, 100f, isScrollable = false)
+        val resultSeed2 = CollageLayoutResult(emptyList(), 200f, 200f, isScrollable = false)
+
+        CollageLayoutMemoryCache.putLayout(800, 123, resultSeed1, seed = 1L)
+        CollageLayoutMemoryCache.putLayout(800, 123, resultSeed2, seed = 2L)
+
+        assertEquals(100f, CollageLayoutMemoryCache.getLayout(800, 123, seed = 1L)?.totalWidth)
+        assertEquals(200f, CollageLayoutMemoryCache.getLayout(800, 123, seed = 2L)?.totalWidth)
+        assertNull(CollageLayoutMemoryCache.getLayout(800, 123, seed = 3L))
+
+        for (i in 0 until 20) {
+            CollageLayoutMemoryCache.putLayout(800, i, resultSeed1, seed = 10L + i)
+        }
+        assertNull(CollageLayoutMemoryCache.getLayout(800, 123, seed = 1L))
+        assertNotNull(CollageLayoutMemoryCache.getLayout(800, 19, seed = 29L))
+
+        CollageLayoutMemoryCache.clear()
+    }
+
+    @Test
     fun `test cache key uniqueness for same name in different folders`() {
         val fileInFolderA = java.io.File("/storage/emulated/0/Notes/Math/lecture.xopp")
         val fileInFolderB = java.io.File("/storage/emulated/0/Notes/Physics/lecture.xopp")

@@ -29,8 +29,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.widthIn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ilamparithi.aournalpp.runtime.ActiveNotesTracker
-import dev.ilamparithi.aournalpp.runtime.ActiveSessionTracker
-import dev.ilamparithi.aournalpp.runtime.ActiveSessionInfo
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -105,6 +103,7 @@ import androidx.core.content.FileProvider
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -206,6 +205,7 @@ data class PendingSingleExport(
     val customName: String
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(
     onNavigateToFiles: () -> Unit,
@@ -224,8 +224,6 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val activeSession by ActiveSessionTracker.activeSessionFlow(context, env)
-        .collectAsStateWithLifecycle(initialValue = null)
 
     val pullRefreshState = rememberPullToRefreshState()
     val scrollState = rememberScrollState()
@@ -471,7 +469,7 @@ fun HomeScreen(
                 onRefresh = { viewModel.refresh() },
                 state = pullRefreshState,
                 indicator = {
-                    PullToRefreshDefaults.Indicator(
+                    PullToRefreshDefaults.LoadingIndicator(
                         state = pullRefreshState,
                         isRefreshing = uiState.isRefreshing,
                         modifier = Modifier.align(Alignment.TopCenter),
@@ -1218,19 +1216,6 @@ private fun EnlargedContinueHeroSection(
     }
     val thumbnailFile = remember(thumbnailImage, showLastPage) {
         ThumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs, highQuality = true, lastPage = showLastPage)
-    }
-
-    val relativeTime = remember(note.lastModifiedMs) {
-        val diff = System.currentTimeMillis() - note.lastModifiedMs
-        val mins = diff / (1000L * 60L)
-        val hours = mins / 60L
-        val days = hours / 24L
-        when {
-            mins < 1L -> "Just now"
-            mins < 60L -> "$mins min ago"
-            hours < 24L -> "$hours hr ago"
-            else -> "$days d ago"
-        }
     }
 
     val heroFolderAccent = note.folderColorHex?.let {

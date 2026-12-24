@@ -21,8 +21,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ilamparithi.aournalpp.R
+import dev.ilamparithi.aournalpp.backup.model.TransferItem
 import dev.ilamparithi.aournalpp.backup.model.TransferStatus
 import dev.ilamparithi.aournalpp.backup.queue.FileTransferQueueManager
 import dev.ilamparithi.aournalpp.backup.security.CredentialsVault
@@ -55,6 +59,12 @@ internal enum class QuickSyncAction {
 internal fun resolveQuickSyncAction(isSyncing: Boolean): QuickSyncAction =
     if (isSyncing) QuickSyncAction.OPEN_ACTIVE_TRANSFERS else QuickSyncAction.TRIGGER_SYNC
 
+/**
+ * Pure helper counting transfers that are currently active or queued.
+ */
+internal fun countActiveTransfers(items: List<TransferItem>): Int =
+    items.count { it.status == TransferStatus.IN_PROGRESS || it.status == TransferStatus.QUEUED }
+
 @Composable
 fun QuickSyncButton(
     modifier: Modifier = Modifier,
@@ -68,13 +78,20 @@ fun QuickSyncButton(
     val prefs = remember { dev.ilamparithi.aournalpp.backup.worker.BackupPreferences(context) }
     val isSyncRunningByManager by FileTransferQueueManager.isSyncRunning.collectAsStateWithLifecycle()
 
-    val queueItems by FileTransferQueueManager.items.collectAsStateWithLifecycle()
-    val activeCount = queueItems.count { it.status == TransferStatus.IN_PROGRESS || it.status == TransferStatus.QUEUED }
+    val activeCountFlow = remember {
+        FileTransferQueueManager.items
+            .map(::countActiveTransfers)
+            .distinctUntilChanged()
+    }
+    val initialActiveCount = remember {
+        countActiveTransfers(FileTransferQueueManager.items.value)
+    }
+    val activeCount by activeCountFlow.collectAsStateWithLifecycle(initialValue = initialActiveCount)
 
     val isSyncing = activeCount > 0 || isSyncRunningByManager
 
-    // Smooth spinning animation strictly when syncing, applied via graphicsLayer to prevent recompositions
-    val rotation = if (isSyncing) {
+    // Keep as State<Float> and read strictly inside graphicsLayer so spinning stays in the draw layer
+    val rotationState: State<Float>? = if (isSyncing) {
         val infiniteTransition = rememberInfiniteTransition(label = "quickSyncSpin")
         infiniteTransition.animateFloat(
             initialValue = 0f,
@@ -84,9 +101,9 @@ fun QuickSyncButton(
                 repeatMode = RepeatMode.Restart
             ),
             label = "quickSyncRotation"
-        ).value
+        )
     } else {
-        0f
+        null
     }
 
     val syncTooltip = if (isSyncing) {
@@ -170,9 +187,7 @@ fun QuickSyncButton(
                     modifier = Modifier
                         .size(24.dp)
                         .graphicsLayer {
-                            if (isSyncing) {
-                                rotationZ = rotation
-                            }
+                            rotationZ = if (isSyncing) rotationState?.value ?: 0f else 0f
                         }
                 )
             }

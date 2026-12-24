@@ -93,9 +93,9 @@ Aournal++ provides separate product flavors for **ARM64** (`arm64-v8a`) and **x8
   ```
   Output APK: `app/build/outputs/apk/arm64/debug/app-arm64-debug.apk`
 
-* **Install Directly on Connected Device via ADB**:
+* **Install Directly on Connected Device(s) via ADB (auto-detects ARM64 / x86_64 per device)**:
   ```bash
-  ./gradlew :app:installArm64Debug
+  ./gradlew :app:installDebug
   ```
 
 * **x86_64**:

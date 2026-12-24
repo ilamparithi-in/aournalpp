@@ -155,8 +155,8 @@ See [BUILDING.md § 4](BUILDING.md#4-building-the-project-multi-architecture) fo
 # ARM64 (standard for Android physical tablets & phones):
 ./gradlew assembleArm64Debug
 
-# Direct install to connected device via ADB:
-./gradlew :app:installArm64Debug
+# Direct install on all connected devices via ADB (auto-detects arm64-v8a / x86_64 per device):
+./gradlew :app:installDebug
 
 # x86_64 (for Android emulators):
 ./gradlew assembleX86_64Debug

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -147,6 +148,7 @@ private fun requestStoragePermission(context: Context) {
     dev.ilamparithi.aournalpp.ui.onboarding.launchStoragePermissionSettings(context)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DocumentHubScreen(
     onNavigateToSettings: (() -> Unit)? = null,
@@ -701,7 +703,7 @@ fun DocumentHubScreen(
                 onRefresh = { viewModel.refresh() },
                 state = pullRefreshState,
                 indicator = {
-                    PullToRefreshDefaults.Indicator(
+                    PullToRefreshDefaults.LoadingIndicator(
                         state = pullRefreshState,
                         isRefreshing = isRefreshing,
                         modifier = Modifier.align(Alignment.TopCenter),
