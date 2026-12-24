@@ -60,6 +60,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -78,19 +79,30 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ilamparithi.aournalpp.R
+import dev.ilamparithi.aournalpp.backup.worker.BackupPreferences
 import dev.ilamparithi.aournalpp.data.AppPreferences
+import dev.ilamparithi.aournalpp.data.DocumentRepository
 import dev.ilamparithi.aournalpp.runtime.DocumentTreePathResolver
+import dev.ilamparithi.aournalpp.runtime.FolderMigrationMode
+import dev.ilamparithi.aournalpp.runtime.FolderMigrationScope
+import dev.ilamparithi.aournalpp.runtime.FolderMigrationStats
+import dev.ilamparithi.aournalpp.runtime.FolderMigrator
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
+import dev.ilamparithi.aournalpp.ui.onboarding.hasStorageAccessForPath
+import dev.ilamparithi.aournalpp.ui.onboarding.launchStoragePermissionSettings
 import dev.ilamparithi.aournalpp.ui.promptWidth
 import dev.ilamparithi.aournalpp.ui.settings.components.FileNameTemplateTarget
+import dev.ilamparithi.aournalpp.ui.settings.components.FolderMigrationDialog
 import dev.ilamparithi.aournalpp.ui.settings.components.SettingsSwitchListItem
 import dev.ilamparithi.aournalpp.utils.FileNameTemplateEngine
 import dev.ilamparithi.aournalpp.utils.NoteOpenAction
 import dev.ilamparithi.aournalpp.utils.NoteOpenManager
 import dev.ilamparithi.aournalpp.utils.a11yHeading
 import dev.ilamparithi.aournalpp.utils.minTouchTarget
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -109,12 +121,41 @@ fun FilesStorageSettingsScreen(
     val prefs = remember { AppPreferences.getGeneralPrefs(context) }
     val env = remember { LinuxEnvironment(context) }
 
-    data class PendingFolderChange(val label: String, val path: String)
+    data class PendingFolderChange(
+        val label: String,
+        val path: String,
+        val stats: FolderMigrationStats
+    )
 
+    val appDataNotesPath = remember(env) { env.appDataNotesDir.absolutePath }
     var currentNotesDir by remember { mutableStateOf(env.getNotesDirectory().absolutePath) }
     var showCustomPathDialog by remember { mutableStateOf(false) }
     var customPathInput by remember { mutableStateOf(currentNotesDir) }
     var pendingFolderChange by remember { mutableStateOf<PendingFolderChange?>(null) }
+    var showStoragePermRequiredDialog by remember { mutableStateOf(false) }
+    var isMigratingNotes by remember { mutableStateOf(false) }
+    var migrationProcessed by remember { mutableIntStateOf(0) }
+    var migrationTotal by remember { mutableIntStateOf(0) }
+    var migrationCurrentFile by remember { mutableStateOf("") }
+
+    fun requestNotesFolderChange(label: String, targetPath: String) {
+        if (targetPath == currentNotesDir) return
+        val targetFile = File(targetPath)
+        if (!hasStorageAccessForPath(context, targetFile, env)) {
+            showStoragePermRequiredDialog = true
+            return
+        }
+        scope.launch {
+            val stats = withContext(Dispatchers.IO) {
+                FolderMigrator.inspect(
+                    sourceDir = File(currentNotesDir),
+                    scope = FolderMigrationScope.RecursiveWorkspace(excludedTopLevelDirs = setOf(".config")),
+                    targetDir = targetFile
+                )
+            }
+            pendingFolderChange = PendingFolderChange(label = label, path = targetPath, stats = stats)
+        }
+    }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -127,7 +168,7 @@ fun FilesStorageSettingsScreen(
                 }
             } else if (resolved != currentNotesDir) {
                 val label = if (resolved.contains("Documents/")) "Documents / " + resolved.substringAfter("Documents/") else resolved.substringAfterLast('/')
-                pendingFolderChange = PendingFolderChange(label, resolved)
+                requestNotesFolderChange(label, resolved)
             }
         }
     }
@@ -167,7 +208,7 @@ fun FilesStorageSettingsScreen(
                                 val trimmed = customPathInput.trim()
                                 if (trimmed != currentNotesDir) {
                                     val label = if (trimmed.contains("Documents/")) "Documents / " + trimmed.substringAfter("Documents/") else trimmed.substringAfterLast('/')
-                                    pendingFolderChange = PendingFolderChange(label, trimmed)
+                                    requestNotesFolderChange(label, trimmed)
                                 }
                                 showCustomPathDialog = false
                             }
@@ -182,7 +223,7 @@ fun FilesStorageSettingsScreen(
                             val trimmed = customPathInput.trim()
                             if (trimmed != currentNotesDir) {
                                 val label = if (trimmed.contains("Documents/")) "Documents / " + trimmed.substringAfter("Documents/") else trimmed.substringAfterLast('/')
-                                pendingFolderChange = PendingFolderChange(label, trimmed)
+                                requestNotesFolderChange(label, trimmed)
                             }
                             showCustomPathDialog = false
                         }
@@ -199,9 +240,9 @@ fun FilesStorageSettingsScreen(
         )
     }
 
-    pendingFolderChange?.let { pending ->
+    if (showStoragePermRequiredDialog) {
         AlertDialog(
-            onDismissRequest = { pendingFolderChange = null },
+            onDismissRequest = { showStoragePermRequiredDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
             icon = {
@@ -213,58 +254,103 @@ fun FilesStorageSettingsScreen(
             },
             title = {
                 Text(
-                    text = stringResource(R.string.dialog_switch_dir_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    text = stringResource(R.string.folder_migration_perm_required_title),
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.dialog_switch_dir_question),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                    ) {
-                        Text(
-                            text = pending.path,
-                            modifier = Modifier.padding(10.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.dialog_switch_dir_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(stringResource(R.string.folder_migration_perm_required_desc))
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val path = pending.path
-                        env.setNotesDirectory(path)
-                        AppPreferences.notifyChanged(context, LinuxEnvironment.PREF_KEY_NOTES_DIR)
-                        currentNotesDir = path
-                        val label = pending.label
-                        pendingFolderChange = null
-                        scope.launch {
-                            snackbarHostState.showSnackbar(context.getString(R.string.msg_notes_folder_set, label))
-                        }
+                        showStoragePermRequiredDialog = false
+                        launchStoragePermissionSettings(context)
                     }
                 ) {
-                    Text(stringResource(R.string.action_switch_directory))
+                    Text(stringResource(R.string.action_open_settings))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingFolderChange = null }) {
+                TextButton(onClick = { showStoragePermRequiredDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    pendingFolderChange?.let { pending ->
+        FolderMigrationDialog(
+            title = stringResource(R.string.folder_migration_notes_title),
+            targetPath = pending.path,
+            stats = pending.stats,
+            isMigrating = isMigratingNotes,
+            progressProcessed = migrationProcessed,
+            progressTotal = migrationTotal,
+            progressCurrentFile = migrationCurrentFile,
+            onDismiss = { pendingFolderChange = null },
+            onSelectMode = { mode ->
+                scope.launch {
+                    isMigratingNotes = true
+                    migrationProcessed = 0
+                    migrationTotal = pending.stats.fileCount
+                    migrationCurrentFile = ""
+                    val oldDir = File(currentNotesDir)
+                    val newDir = File(pending.path)
+                    val result = withContext(Dispatchers.IO) {
+                        val migrationRes = FolderMigrator.migrate(
+                            sourceDir = oldDir,
+                            targetDir = newDir,
+                            scope = FolderMigrationScope.RecursiveWorkspace(excludedTopLevelDirs = setOf(".config")),
+                            mode = mode,
+                            overwrite = false,
+                            onProgress = { done, total, name ->
+                                migrationProcessed = done
+                                migrationTotal = total
+                                migrationCurrentFile = name
+                            }
+                        )
+                        env.setNotesDirectory(pending.path)
+                        if (env.isAppDataFolder(newDir)) {
+                            BackupPreferences(context).resetAppDataBackupReminderCount()
+                        }
+                        DocumentRepository.invalidateAllCaches()
+                        migrationRes
+                    }
+                    AppPreferences.notifyChanged(context, LinuxEnvironment.PREF_KEY_NOTES_DIR)
+                    currentNotesDir = pending.path
+                    val label = pending.label
+                    isMigratingNotes = false
+                    pendingFolderChange = null
+
+                    val message = when {
+                        mode == FolderMigrationMode.MOVE && (result.processedCount > 0 || result.skippedCount > 0 || result.failedCount > 0) -> {
+                            if (result.skippedCount == 0 && result.failedCount == 0) {
+                                context.getString(R.string.folder_migration_summary_moved, result.processedCount, label)
+                            } else {
+                                context.getString(
+                                    R.string.folder_migration_summary_partial_moved,
+                                    result.processedCount,
+                                    result.skippedCount,
+                                    result.failedCount
+                                )
+                            }
+                        }
+                        mode == FolderMigrationMode.COPY && (result.processedCount > 0 || result.skippedCount > 0 || result.failedCount > 0) -> {
+                            if (result.skippedCount == 0 && result.failedCount == 0) {
+                                context.getString(R.string.folder_migration_summary_copied, result.processedCount, label)
+                            } else {
+                                context.getString(
+                                    R.string.folder_migration_summary_partial_copied,
+                                    result.processedCount,
+                                    result.skippedCount,
+                                    result.failedCount
+                                )
+                            }
+                        }
+                        else -> context.getString(R.string.msg_notes_folder_set, label)
+                    }
+                    snackbarHostState.showSnackbar(message)
                 }
             }
         )
@@ -376,6 +462,7 @@ fun FilesStorageSettingsScreen(
                     val notebooksPreset = File(documentBase, "Documents/Notebooks").absolutePath
 
                     val presetButtons = listOf(
+                        ConnectedButtonItem(appDataNotesPath, stringResource(R.string.action_switch_to_app_data)),
                         ConnectedButtonItem(notesPreset, stringResource(R.string.pref_preset_notes)),
                         ConnectedButtonItem(xoppPreset, stringResource(R.string.pref_preset_xournal)),
                         ConnectedButtonItem(notebooksPreset, stringResource(R.string.pref_preset_notebooks))
@@ -387,12 +474,13 @@ fun FilesStorageSettingsScreen(
                         onItemSelected = { path ->
                             if (path != currentNotesDir) {
                                 val label = when (path) {
+                                    appDataNotesPath -> context.getString(R.string.onboarding_folder_app_data_badge)
                                     notesPreset -> "Documents / Notes"
                                     xoppPreset -> "Documents / Xournal++"
                                     notebooksPreset -> "Documents / Notebooks"
                                     else -> path.substringAfterLast('/')
                                 }
-                                pendingFolderChange = PendingFolderChange(label, path)
+                                requestNotesFolderChange(label, path)
                             }
                         }
                     )

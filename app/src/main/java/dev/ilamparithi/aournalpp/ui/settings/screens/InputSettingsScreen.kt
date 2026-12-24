@@ -164,8 +164,12 @@ fun InputSettingsScreen(
     val scope = rememberCoroutineScope()
     var audioFolderPath by remember { mutableStateOf(linuxEnv.getAudioDirectory().absolutePath) }
     var pendingAudioFolderPath by remember { mutableStateOf<String?>(null) }
-    var pendingAudioMoveCount by remember { mutableIntStateOf(0) }
+    var pendingAudioStats by remember { mutableStateOf(dev.ilamparithi.aournalpp.runtime.FolderMigrationStats(0, 0L)) }
     var isMovingAudioFiles by remember { mutableStateOf(false) }
+    var audioMoveProcessed by remember { mutableIntStateOf(0) }
+    var audioMoveTotal by remember { mutableIntStateOf(0) }
+    var audioMoveCurrentFile by remember { mutableStateOf("") }
+    var showAudioStoragePermDialog by remember { mutableStateOf(false) }
 
     val audioFolderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -179,12 +183,27 @@ fun InputSettingsScreen(
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
+                val targetFile = File(resolved)
+                if (!dev.ilamparithi.aournalpp.ui.onboarding.hasStorageAccessForPath(context, targetFile, linuxEnv)) {
+                    showAudioStoragePermDialog = true
+                    return@rememberLauncherForActivityResult
+                }
                 val oldCanonical = try { File(audioFolderPath).canonicalPath } catch (_: Exception) { audioFolderPath }
-                val newCanonical = try { File(resolved).canonicalPath } catch (_: Exception) { resolved }
+                val newCanonical = try { targetFile.canonicalPath } catch (_: Exception) { resolved }
                 if (newCanonical != oldCanonical) {
-                    val count = AudioBridgePolicy.countMovableAudioFiles(File(audioFolderPath))
-                    pendingAudioMoveCount = count
-                    pendingAudioFolderPath = resolved
+                    scope.launch {
+                        val stats = withContext(Dispatchers.IO) {
+                            dev.ilamparithi.aournalpp.runtime.FolderMigrator.inspect(
+                                sourceDir = File(audioFolderPath),
+                                scope = dev.ilamparithi.aournalpp.runtime.FolderMigrationScope.DirectFiles(
+                                    AudioBridgePolicy.MOVABLE_AUDIO_EXTENSIONS
+                                ),
+                                targetDir = targetFile
+                            )
+                        }
+                        pendingAudioStats = stats
+                        pendingAudioFolderPath = resolved
+                    }
                 }
             }
         }
@@ -229,20 +248,33 @@ fun InputSettingsScreen(
 
     var sampleRateMenuExpanded by remember { mutableStateOf(false) }
 
-    fun applyAudioFolderChange(newPath: String, moveFiles: Boolean) {
+    fun applyAudioFolderChange(newPath: String, mode: dev.ilamparithi.aournalpp.runtime.FolderMigrationMode) {
         scope.launch {
             isMovingAudioFiles = true
+            audioMoveProcessed = 0
+            audioMoveTotal = pendingAudioStats.fileCount
+            audioMoveCurrentFile = ""
             val oldDir = File(audioFolderPath)
             val newDir = File(newPath)
             val moveResult = withContext(Dispatchers.IO) {
                 if (!newDir.exists()) newDir.mkdirs()
-                val res = if (moveFiles) {
-                    AudioBridgePolicy.moveAudioFiles(oldDir, newDir)
-                } else {
-                    AudioBridgePolicy.AudioMoveResult(0, 0, 0)
-                }
+                val res = dev.ilamparithi.aournalpp.runtime.FolderMigrator.migrate(
+                    sourceDir = oldDir,
+                    targetDir = newDir,
+                    scope = dev.ilamparithi.aournalpp.runtime.FolderMigrationScope.DirectFiles(
+                        AudioBridgePolicy.MOVABLE_AUDIO_EXTENSIONS
+                    ),
+                    mode = mode,
+                    overwrite = false,
+                    onProgress = { done, total, name ->
+                        audioMoveProcessed = done
+                        audioMoveTotal = total
+                        audioMoveCurrentFile = name
+                    }
+                )
                 linuxEnv.setSpecialDirectoryPath("audio", newDir.absolutePath)
                 linuxEnv.applyAudioSettingsToXournalXml()
+                dev.ilamparithi.aournalpp.data.DocumentRepository.invalidateAllCaches()
                 res
             }
             audioFolderPath = newDir.absolutePath
@@ -252,27 +284,46 @@ fun InputSettingsScreen(
                 context,
                 LinuxEnvironment.PREF_KEY_AUDIO_DIR
             )
-            if (moveFiles && (moveResult.movedCount > 0 || moveResult.skippedCount > 0 || moveResult.failedCount > 0)) {
-                val msg = if (moveResult.skippedCount == 0 && moveResult.failedCount == 0) {
-                    context.getString(R.string.pref_audio_folder_moved_summary, moveResult.movedCount, newDir.name)
-                } else {
-                    context.getString(
-                        R.string.pref_audio_folder_moved_partial,
-                        moveResult.movedCount,
-                        moveResult.skippedCount,
-                        moveResult.failedCount
-                    )
+            if (mode != dev.ilamparithi.aournalpp.runtime.FolderMigrationMode.NONE &&
+                (moveResult.processedCount > 0 || moveResult.skippedCount > 0 || moveResult.failedCount > 0)
+            ) {
+                val msg = when (mode) {
+                    dev.ilamparithi.aournalpp.runtime.FolderMigrationMode.MOVE -> {
+                        if (moveResult.skippedCount == 0 && moveResult.failedCount == 0) {
+                            context.getString(R.string.folder_migration_summary_moved, moveResult.processedCount, newDir.name)
+                        } else {
+                            context.getString(
+                                R.string.folder_migration_summary_partial_moved,
+                                moveResult.processedCount,
+                                moveResult.skippedCount,
+                                moveResult.failedCount
+                            )
+                        }
+                    }
+                    dev.ilamparithi.aournalpp.runtime.FolderMigrationMode.COPY -> {
+                        if (moveResult.skippedCount == 0 && moveResult.failedCount == 0) {
+                            context.getString(R.string.folder_migration_summary_copied, moveResult.processedCount, newDir.name)
+                        } else {
+                            context.getString(
+                                R.string.folder_migration_summary_partial_copied,
+                                moveResult.processedCount,
+                                moveResult.skippedCount,
+                                moveResult.failedCount
+                            )
+                        }
+                    }
+                    dev.ilamparithi.aournalpp.runtime.FolderMigrationMode.NONE -> ""
                 }
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                if (msg.isNotEmpty()) {
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
 
-    if (pendingAudioFolderPath != null) {
-        val targetPath = pendingAudioFolderPath!!
-        val targetName = File(targetPath).name.ifBlank { targetPath }
+    if (showAudioStoragePermDialog) {
         AlertDialog(
-            onDismissRequest = { if (!isMovingAudioFiles) pendingAudioFolderPath = null },
+            onDismissRequest = { showAudioStoragePermDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
             icon = {
@@ -284,54 +335,42 @@ fun InputSettingsScreen(
             },
             title = {
                 Text(
-                    text = stringResource(R.string.pref_audio_folder_move_title),
+                    text = stringResource(R.string.folder_migration_perm_required_title),
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
-                Text(
-                    text = if (pendingAudioMoveCount > 0) {
-                        stringResource(R.string.pref_audio_folder_move_desc, pendingAudioMoveCount, targetName)
-                    } else {
-                        stringResource(R.string.pref_audio_folder_move_empty_desc, targetPath)
-                    }
-                )
+                Text(stringResource(R.string.folder_migration_perm_required_desc))
             },
             confirmButton = {
-                if (pendingAudioMoveCount > 0) {
-                    Button(
-                        enabled = !isMovingAudioFiles,
-                        onClick = { applyAudioFolderChange(targetPath, moveFiles = true) }
-                    ) {
-                        Text(stringResource(R.string.pref_audio_folder_move_confirm))
+                Button(
+                    onClick = {
+                        showAudioStoragePermDialog = false
+                        dev.ilamparithi.aournalpp.ui.onboarding.launchStoragePermissionSettings(context)
                     }
-                } else {
-                    Button(
-                        enabled = !isMovingAudioFiles,
-                        onClick = { applyAudioFolderChange(targetPath, moveFiles = false) }
-                    ) {
-                        Text(stringResource(R.string.pref_audio_folder_change_action))
-                    }
+                ) {
+                    Text(stringResource(R.string.action_open_settings))
                 }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (pendingAudioMoveCount > 0) {
-                        TextButton(
-                            enabled = !isMovingAudioFiles,
-                            onClick = { applyAudioFolderChange(targetPath, moveFiles = false) }
-                        ) {
-                            Text(stringResource(R.string.pref_audio_folder_switch_only))
-                        }
-                    }
-                    TextButton(
-                        enabled = !isMovingAudioFiles,
-                        onClick = { pendingAudioFolderPath = null }
-                    ) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
+                TextButton(onClick = { showAudioStoragePermDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
+        )
+    }
+
+    pendingAudioFolderPath?.let { targetPath ->
+        dev.ilamparithi.aournalpp.ui.settings.components.FolderMigrationDialog(
+            title = stringResource(R.string.folder_migration_audio_title),
+            targetPath = targetPath,
+            stats = pendingAudioStats,
+            isMigrating = isMovingAudioFiles,
+            progressProcessed = audioMoveProcessed,
+            progressTotal = audioMoveTotal,
+            progressCurrentFile = audioMoveCurrentFile,
+            onSelectMode = { mode -> applyAudioFolderChange(targetPath, mode) },
+            onDismiss = { pendingAudioFolderPath = null }
         )
     }
 

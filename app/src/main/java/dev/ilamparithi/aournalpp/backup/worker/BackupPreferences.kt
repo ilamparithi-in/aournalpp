@@ -29,6 +29,8 @@ class BackupPreferences(context: Context) {
         private const val KEY_LOCAL_DELETION_POLICY = "local_deletion_policy"
         private const val KEY_MAX_DELETION_COUNT = "max_deletion_count"
         private const val KEY_MAX_DELETION_PERCENTAGE = "max_deletion_percentage"
+        private const val KEY_APP_DATA_BACKUP_REMINDER_OPEN_COUNT = "app_data_backup_reminder_open_count"
+        private const val KEY_APP_DATA_BACKUP_REMINDER_NEVER = "app_data_backup_reminder_never"
 
         val CIRCUIT_BREAKER_MAX_FILES_RANGE = 1..25
         val CIRCUIT_BREAKER_MAX_PERCENTAGE_RANGE = 5..50
@@ -142,4 +144,16 @@ class BackupPreferences(context: Context) {
     var defaultMaxDeletionPercentage: Int
         get() = prefs.getInt(KEY_MAX_DELETION_PERCENTAGE, 25)
         set(value) = prefs.edit().putInt(KEY_MAX_DELETION_PERCENTAGE, value).apply()
+
+    var appDataBackupReminderOpenCount: Int
+        get() = prefs.getInt(KEY_APP_DATA_BACKUP_REMINDER_OPEN_COUNT, 0)
+        set(value) = prefs.edit().putInt(KEY_APP_DATA_BACKUP_REMINDER_OPEN_COUNT, value.coerceAtLeast(0)).apply()
+
+    var isAppDataBackupReminderNever: Boolean
+        get() = prefs.getBoolean(KEY_APP_DATA_BACKUP_REMINDER_NEVER, false)
+        set(value) = prefs.edit().putBoolean(KEY_APP_DATA_BACKUP_REMINDER_NEVER, value).apply()
+
+    fun resetAppDataBackupReminderCount() {
+        appDataBackupReminderOpenCount = 0
+    }
 }

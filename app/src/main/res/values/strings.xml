@@ -180,6 +180,11 @@
     <string name="onboarding_storage_card_desc">Required to store notes and configs directly in your chosen folder due to Android storage limitations.</string>
     <!-- Accessibility label for tapping a permission card -->
     <string name="onboarding_permission_tap_to_grant">Grant permission</string>
+    <!-- Step 2 Storage permission card when using app private data folder -->
+    <string name="onboarding_storage_not_required_title">All Files Access (Not Required)</string>
+    <string name="onboarding_storage_not_required_desc">Not needed while your notes are stored in the app\'s private data folder.</string>
+    <string name="onboarding_storage_granted_not_required_title">All Files Access Granted (Not Required)</string>
+    <string name="onboarding_storage_granted_not_required_desc">Already granted, though not needed while your notes are stored in the app\'s private data folder.</string>
     <!-- Step 2 Storage permission title -->
     <string name="onboarding_storage_title">Storage Permission</string>
     <!-- Step 2 Storage permission description -->
@@ -212,6 +217,8 @@
     <!-- Post-onboarding permission revoked strings -->
     <string name="permission_storage_revoked_title">Storage Access Revoked</string>
     <string name="permission_storage_revoked_desc">Storage permission was revoked in Android Settings. Aournal++ cannot read, write, or synchronize your notes and configurations without storage access.</string>
+    <string name="permission_storage_revoked_app_data_note">You can also switch to the app\'s private data folder to continue without storage permission. Existing external notes won\'t be migrated until access is restored.</string>
+    <string name="action_switch_to_app_data">Use App Data Folder</string>
     <string name="action_open_settings">Open Settings</string>
     <string name="permission_notification_missing_title">Notification Access Required</string>
     <string name="permission_notification_missing_desc">Notification permission is required to display live background transfer progress and sync error alerts.</string>
@@ -321,6 +328,25 @@
     <string name="action_browse_other_folder">Browse Other Folder</string>
     <!-- Header for folder presets -->
     <string name="onboarding_folder_preset_header">Standard presets:</string>
+    <!-- Preset chip for app-private internal data folder -->
+    <string name="onboarding_folder_preset_app_data">App Data Folder (No permission needed)</string>
+    <string name="onboarding_folder_app_data_title">Keep inside Aournal++ app data</string>
+    <string name="onboarding_folder_app_data_subtitle">Notes will be deleted on uninstall</string>
+    <string name="onboarding_folder_app_data_badge">Private App Data Folder</string>
+    <string name="onboarding_folder_app_data_note">No storage permission needed, but uninstalling or clearing app data will delete your notes forever.</string>
+    <string name="onboarding_folder_app_data_ack_title">Caution</string>
+    <string name="onboarding_folder_app_data_ack_callout">We\'ll ask you to set up Cloud Backup in a moment to sync your notes elsewhere</string>
+    <string name="onboarding_folder_app_data_ack_confirm">I Understand, Use Private Storage</string>
+    <string name="onboarding_folder_screen_title">Notes Folder</string>
+    <string name="onboarding_folder_screen_desc">Choose a folder on your device, or keep notes private</string>
+    <string name="onboarding_folder_or_skip_permission">or skip permission</string>
+    <string name="onboarding_folder_custom_title">Browse other folder…</string>
+    <string name="onboarding_folder_custom_subtitle">Internal storage or SD card</string>
+    <string name="onboarding_folder_select_hint">Select a storage option to unlock actions</string>
+    <string name="onboarding_folder_selected_prefix">Selected: %1$s</string>
+    <string name="onboarding_folder_storage_perm_title">Storage Permission Needed</string>
+    <string name="onboarding_folder_storage_perm_desc">The selected folder is in shared storage and requires All Files Access. Grant permission to continue, or choose the App Data Folder instead.</string>
+    <string name="action_grant_permission">Grant Permission</string>
     <!-- Preset chip for Documents/Notes -->
     <string name="onboarding_folder_preset_default">Documents/Notes (Default)</string>
     <!-- Preset chip for Documents/Xournal -->
@@ -339,6 +365,22 @@
     <string name="action_restore_and_finish">Restore Settings &amp; Get Started</string>
     <!-- Action button to restore workspace from cloud -->
     <string name="action_restore_from_cloud">Restore from Cloud</string>
+    <!-- Onboarding cloud service picker dialog -->
+    <string name="onboarding_cloud_picker_title">Choose a cloud service</string>
+    <string name="onboarding_cloud_picker_desc">Pick where your Aournal++ backup is stored to pull your notes and settings.</string>
+    <string name="onboarding_cloud_picker_show_others">Show other services</string>
+    <string name="onboarding_cloud_picker_hide_others">Hide other services</string>
+    <!-- Onboarding restore device settings dialog -->
+    <string name="onboarding_restore_settings_title">Restore settings from cloud?</string>
+    <string name="onboarding_restore_settings_bg_note">Your notes are downloading in the background. You can finish setup and view progress in the Cloud tab.</string>
+    <string name="onboarding_restore_settings_loading">Checking saved device configurations…</string>
+    <string name="onboarding_restore_settings_empty">No saved device settings were found in this backup. Your notes will keep downloading in the background.</string>
+    <string name="onboarding_restore_settings_select_desc">Select which device\'s settings to restore. Your current device is selected by default when available.</string>
+    <string name="onboarding_restore_settings_this_device">This device</string>
+    <string name="onboarding_restore_settings_legacy">Legacy</string>
+    <string name="onboarding_restore_settings_applying">Applying settings…</string>
+    <string name="onboarding_restore_settings_action">Restore Settings</string>
+    <string name="onboarding_restore_settings_skip">Skip</string>
     <!-- Title for dialog when no complete sync is found in remote folder -->
     <string name="title_dialog_no_complete_sync">No Complete Sync Found</string>
     <!-- Description when complete sync is missing in default remote root. %1$s is remote folder path, %2$s is cloud service name -->
@@ -391,6 +433,33 @@
     <string name="action_connect_cloud">Connect Cloud Service</string>
     <!-- Action button to skip cloud setup and proceed -->
     <string name="action_skip_cloud">Set Up Later</string>
+    <!-- Stronger cloud backup messaging when using app-private data folder -->
+    <string name="title_onboarding_cloud_app_data">Protect Your Notes</string>
+    <string name="desc_onboarding_cloud_app_data">Because your notes are stored in the app\'s private data folder, uninstalling Aournal++ or clearing app data will permanently delete them. Please set up cloud backup now.</string>
+    <string name="banner_onboarding_cloud_app_data">Strongly recommended: without cloud backup, clearing app data or uninstalling will lose all notes stored in the app data folder.</string>
+    <string name="action_skip_cloud_risk">Skip for now (Not recommended)</string>
+    <!-- Every-3-opens cloud backup reminder dialog for app-private data folder -->
+    <string name="cloud_backup_reminder_title">Set Up Cloud Backup</string>
+    <string name="cloud_backup_reminder_desc">Your notes are stored in the app\'s private data folder, so uninstalling Aournal++ or clearing app data will permanently delete them. Set up cloud backup to keep your notes safe.</string>
+    <string name="action_set_up_backup">Set up</string>
+    <string name="action_remind_me_later">Remind me later</string>
+    <string name="action_never_remind">Never</string>
+    <!-- Shared folder migration dialog strings -->
+    <string name="folder_migration_notes_title">Change Notes Folder?</string>
+    <string name="folder_migration_audio_title">Change Audio Folder?</string>
+    <string name="folder_migration_files_desc">Found %1$d file(s) (%2$s) in the current folder. What would you like to do when switching to %3$s?</string>
+    <string name="folder_migration_empty_desc">Switch folder to %1$s?</string>
+    <string name="folder_migration_action_move">Move</string>
+    <string name="folder_migration_action_copy">Copy</string>
+    <string name="folder_migration_action_none">Do nothing</string>
+    <string name="folder_migration_progress">Transferring %1$d of %2$d: %3$s</string>
+    <string name="folder_migration_summary_moved">Moved %1$d file(s) to %2$s</string>
+    <string name="folder_migration_summary_copied">Copied %1$d file(s) to %2$s</string>
+    <string name="folder_migration_summary_partial_moved">Moved %1$d, skipped %2$d existing, failed %3$d</string>
+    <string name="folder_migration_summary_partial_copied">Copied %1$d, skipped %2$d existing, failed %3$d</string>
+    <string name="folder_migration_switch_action">Switch Folder</string>
+    <string name="folder_migration_perm_required_title">Storage Permission Required</string>
+    <string name="folder_migration_perm_required_desc">Switching to a shared storage folder requires All Files Access. Grant permission in Android Settings first.</string>
     <!-- Content description for cloud service brand icon. %1$s is service name -->
     <string name="cd_cloud_service_icon">Cloud service %1$s</string>
     <!-- Content description for compatible folder status badge -->

@@ -11,9 +11,27 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
+import java.io.File
 
 const val ANDROID_STORAGE_LIMITATIONS_WIKI_URL =
     "https://github.com/ilamparithi-in/aournalpp/wiki/Android-Storage-Permissions"
+
+enum class PermissionRequestAction {
+    ALLOW,
+    REQUEST_RUNTIME,
+    OPEN_APP_SETTINGS
+}
+
+fun decideNotificationPermissionAction(
+    hasPermission: Boolean,
+    wasRequestedBefore: Boolean,
+    shouldShowRationale: Boolean
+): PermissionRequestAction = when {
+    hasPermission -> PermissionRequestAction.ALLOW
+    !wasRequestedBefore || shouldShowRationale -> PermissionRequestAction.REQUEST_RUNTIME
+    else -> PermissionRequestAction.OPEN_APP_SETTINGS
+}
 
 fun checkStoragePermissionGranted(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -27,6 +45,47 @@ fun checkStoragePermissionGranted(context: Context): Boolean {
         ) == PackageManager.PERMISSION_GRANTED
         read && write
     }
+}
+
+/**
+ * Returns `true` when the app can access [dir] — either because [dir] is inside app-private
+ * storage (exempt from scoped storage restrictions) or because shared storage permission is granted.
+ */
+fun hasStorageAccessForPath(
+    context: Context,
+    dir: File,
+    env: LinuxEnvironment = LinuxEnvironment(context)
+): Boolean {
+    if (!env.requiresStoragePermission(dir)) return true
+    return checkStoragePermissionGranted(context)
+}
+
+/**
+ * Returns `true` when the app can access its configured Notes Home folder and any explicitly
+ * configured special directories (audio, imported, emergency).
+ */
+fun hasActiveStorageAccess(
+    context: Context,
+    env: LinuxEnvironment = LinuxEnvironment(context)
+): Boolean {
+    val notesDir = env.getNotesDirectory()
+    if (!hasStorageAccessForPath(context, notesDir, env)) return false
+
+    val prefs = dev.ilamparithi.aournalpp.runtime.AppPreferences.getGeneralPrefs(context)
+    val customSpecialKeys = listOf(
+        LinuxEnvironment.PREF_KEY_AUDIO_DIR,
+        LinuxEnvironment.PREF_KEY_IMPORTED_DIR,
+        LinuxEnvironment.PREF_KEY_EMERGENCY_DIR
+    )
+    for (key in customSpecialKeys) {
+        val customPath = prefs.getString(key, null)
+        if (!customPath.isNullOrBlank()) {
+            if (!hasStorageAccessForPath(context, File(customPath), env)) {
+                return false
+            }
+        }
+    }
+    return true
 }
 
 fun launchStoragePermissionSettings(context: Context) {

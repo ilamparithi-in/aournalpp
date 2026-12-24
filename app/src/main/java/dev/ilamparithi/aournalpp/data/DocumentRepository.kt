@@ -317,11 +317,16 @@ class DocumentRepository internal constructor(
     private val env = LinuxEnvironment(context)
     private val prefs = AppPreferences.getDocumentHub(context)
 
-    private val rootNotesDirCanonicalPath: String by lazy { canonicalOf(getRootNotesDirectory()) }
-    private val rootNotesDirAbsolutePath: String by lazy { getRootNotesDirectory().absolutePath }
-    private val emergencySavesCanonical: String by lazy { canonicalOf(env.getEmergencySavesDirectory()) }
-    private val importedCanonical: String by lazy { canonicalOf(env.getImportedDirectory()) }
-    private val audioCanonical: String by lazy { canonicalOf(env.getAudioDirectory()) }
+    private val rootNotesDirCanonicalPath: String
+        get() = canonicalOf(getRootNotesDirectory())
+    private val rootNotesDirAbsolutePath: String
+        get() = getRootNotesDirectory().absolutePath
+    private val emergencySavesCanonical: String
+        get() = canonicalOf(env.getEmergencySavesDirectory())
+    private val importedCanonical: String
+        get() = canonicalOf(env.getImportedDirectory())
+    private val audioCanonical: String
+        get() = canonicalOf(env.getAudioDirectory())
 
     fun getLinuxEnvironment(): LinuxEnvironment = env
 

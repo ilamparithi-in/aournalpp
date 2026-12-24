@@ -369,62 +369,28 @@ object AudioBridgePolicy {
      * Counts movable audio files residing directly inside [dir].
      */
     fun countMovableAudioFiles(dir: File): Int =
-        if (!dir.isDirectory) 0 else dir.listFiles()?.count { isMovableAudioFile(it) } ?: 0
+        FolderMigrator.inspect(
+            sourceDir = dir,
+            scope = FolderMigrationScope.DirectFiles(MOVABLE_AUDIO_EXTENSIONS)
+        ).fileCount
 
     /**
      * Moves all direct audio files from [sourceDir] to [targetDir] without overwriting
-     * existing destination files. Handles cross-filesystem moves via copy + length check + delete.
+     * existing destination files. Delegates to [FolderMigrator].
      */
     fun moveAudioFiles(sourceDir: File, targetDir: File): AudioMoveResult {
-        if (!sourceDir.isDirectory) return AudioMoveResult(0, 0, 0)
-        val srcCanonical = try { sourceDir.canonicalFile } catch (_: Exception) { return AudioMoveResult(0, 0, 0) }
-        val dstCanonical = try { targetDir.canonicalFile } catch (_: Exception) { return AudioMoveResult(0, 0, 0) }
-        if (srcCanonical.path == dstCanonical.path) return AudioMoveResult(0, 0, 0)
-        if (!dstCanonical.exists() && !dstCanonical.mkdirs()) {
-            val count = countMovableAudioFiles(srcCanonical)
-            return AudioMoveResult(0, 0, count)
-        }
-
-        var moved = 0
-        var skipped = 0
-        var failed = 0
-        val files = srcCanonical.listFiles()?.filter { isMovableAudioFile(it) }.orEmpty()
-        for (srcFile in files) {
-            val dstFile = File(dstCanonical, srcFile.name)
-            if (dstFile.exists()) {
-                skipped++
-                continue
-            }
-            val renamed = try {
-                srcFile.renameTo(dstFile)
-            } catch (_: Exception) {
-                false
-            }
-            if (renamed) {
-                moved++
-                continue
-            }
-            // Fallback for cross-filesystem move: copy, verify byte length, then delete source
-            try {
-                srcFile.copyTo(dstFile, overwrite = false)
-                if (dstFile.exists() && dstFile.length() == srcFile.length()) {
-                    if (srcFile.delete()) {
-                        moved++
-                    } else {
-                        failed++
-                    }
-                } else {
-                    dstFile.delete()
-                    failed++
-                }
-            } catch (_: Exception) {
-                if (dstFile.exists() && dstFile.length() != srcFile.length()) {
-                    dstFile.delete()
-                }
-                failed++
-            }
-        }
-        return AudioMoveResult(movedCount = moved, skippedCount = skipped, failedCount = failed)
+        val result = FolderMigrator.migrate(
+            sourceDir = sourceDir,
+            targetDir = targetDir,
+            scope = FolderMigrationScope.DirectFiles(MOVABLE_AUDIO_EXTENSIONS),
+            mode = FolderMigrationMode.MOVE,
+            overwrite = false
+        )
+        return AudioMoveResult(
+            movedCount = result.processedCount,
+            skippedCount = result.skippedCount,
+            failedCount = result.failedCount
+        )
     }
 
     /**

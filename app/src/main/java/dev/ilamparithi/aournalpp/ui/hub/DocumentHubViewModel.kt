@@ -291,6 +291,9 @@ class DocumentHubViewModel @JvmOverloads constructor(
     }
 
     suspend fun loadContentNow() {
+        if (!repository.isWithinRootDirectory(_currentDirectory.value)) {
+            _currentDirectory.value = repository.getRootNotesDirectory()
+        }
         if (_isViewingTrash.value) {
             _trashedNotes.value = repository.scanTrash()
         } else {

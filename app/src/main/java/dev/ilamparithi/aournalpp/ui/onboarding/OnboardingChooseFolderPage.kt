@@ -15,25 +15,31 @@ import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.runtime.DocumentTreePathResolver
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
+import dev.ilamparithi.aournalpp.ui.animation.AppAnimatedVisibility
 import dev.ilamparithi.aournalpp.utils.a11yHeading
 import dev.ilamparithi.aournalpp.backup.engine.BackupEngine
 import dev.ilamparithi.aournalpp.backup.model.ConflictResolutionPolicy
 import dev.ilamparithi.aournalpp.backup.model.FileConflictGroup
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
+import dev.ilamparithi.aournalpp.backup.model.StorageProviderType
 import dev.ilamparithi.aournalpp.backup.security.CredentialsVault
 import dev.ilamparithi.aournalpp.runtime.NotesHomeConfigManager
 import dev.ilamparithi.aournalpp.ui.cloud.FolderBrowserDialog
@@ -46,9 +52,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun OnboardingChooseFolderPage(
     env: LinuxEnvironment,
+    isStorageGranted: Boolean = true,
+    onRequestStoragePermission: () -> Unit = {},
     onContinue: () -> Unit,
     onRestoreLocal: (File) -> Unit,
     onRestoreCloud: (ServiceConfig, String, File, Boolean, ConflictResolutionPolicy) -> Unit,
+    onStartOnboardingCloudRestore: (ServiceConfig, String, File) -> Unit = { _, _, _ -> },
     onConflictsDetected: (List<FileConflictGroup>, BackupEngine, ServiceConfig, String, File) -> Unit
 ) {
     val context = LocalContext.current
@@ -56,12 +65,43 @@ fun OnboardingChooseFolderPage(
     val backupEngine = remember { BackupEngine(context, env, vault) }
     val scope = rememberCoroutineScope()
 
-    var selectedPath by remember { mutableStateOf(env.getNotesDirectory().absolutePath) }
-    val isCompatible = remember(selectedPath) {
-        NotesHomeConfigManager.isAournalCompatible(File(selectedPath))
+    val appDataNotesPath = remember(env) { env.appDataNotesDir.absolutePath }
+    var selectedPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val isUsingAppData = remember(selectedPath, appDataNotesPath) {
+        selectedPath?.let { env.isAppDataFolder(File(it)) } ?: false
+    }
+    var showStoragePermissionDialog by remember { mutableStateOf(false) }
+    var showAppDataAckDialog by remember { mutableStateOf(false) }
+    var prevStorageGranted by remember { mutableStateOf(isStorageGranted) }
+    var showGrantedCheckOnContinue by remember { mutableStateOf(false) }
+    var pendingRestoreAfterStorageGrant by rememberSaveable { mutableStateOf(false) }
+
+    val isCompatible = remember(selectedPath, isStorageGranted, isUsingAppData) {
+        val path = selectedPath ?: return@remember false
+        if (!isUsingAppData && !isStorageGranted) {
+            false
+        } else {
+            NotesHomeConfigManager.isAournalCompatible(File(path))
+        }
+    }
+
+    fun requireStoragePermissionOrRun(
+        resumeRestoreAfterGrant: Boolean = false,
+        action: () -> Unit
+    ) {
+        if (selectedPath == null) return
+        if (isUsingAppData || isStorageGranted) {
+            pendingRestoreAfterStorageGrant = false
+            action()
+        } else {
+            pendingRestoreAfterStorageGrant = resumeRestoreAfterGrant
+            showStoragePermissionDialog = true
+        }
     }
 
     // Cloud Restore Dialog & State variables
+    var showProviderPickerDialog by remember { mutableStateOf(false) }
+    var chosenProviderType by remember { mutableStateOf(StorageProviderType.NEXTCLOUD) }
     var showServiceConfigDialog by remember { mutableStateOf(false) }
     var showServiceSelectionDialog by remember { mutableStateOf(false) }
     var showNoCompleteSyncDialog by remember { mutableStateOf(false) }
@@ -85,15 +125,9 @@ fun OnboardingChooseFolderPage(
             isCheckingCloud = false
             if (result.isSuccess) {
                 if (result.getOrNull() == true) {
-                    // Complete sync found in remote folder! Check for both note and config file conflicts
-                    val localFolder = File(selectedPath)
-                    val conflicts = backupEngine.detectRestoreConflicts(service, remotePath, localFolder)
-                    if (conflicts.isNotEmpty()) {
-                        onConflictsDetected(conflicts, backupEngine, service, remotePath, localFolder)
-                    } else {
-                        // No conflicts: download and restore from cloud
-                        onRestoreCloud(service, remotePath, localFolder, false, ConflictResolutionPolicy.OVERWRITE_LOCAL)
-                    }
+                    val currentPath = selectedPath ?: return@launch
+                    val localFolder = File(currentPath)
+                    onStartOnboardingCloudRestore(service, remotePath, localFolder)
                 } else {
                     // No complete sync found in this remote folder
                     showNoCompleteSyncDialog = true
@@ -106,16 +140,35 @@ fun OnboardingChooseFolderPage(
     }
 
     fun handleRestoreFromCloudClick() {
-        val services = vault.getAllServices()
-        if (services.isEmpty()) {
-            showServiceConfigDialog = true
-        } else if (services.size == 1) {
-            val srv = services.first()
-            selectedCloudService = srv
-            val defaultPath = BackupEngine.getCompleteBackupRemoteRoot(srv)
-            checkCloudCompleteSync(srv, defaultPath)
-        } else {
-            showServiceSelectionDialog = true
+        requireStoragePermissionOrRun(resumeRestoreAfterGrant = true) {
+            val services = vault.getAllServices()
+            if (services.isEmpty()) {
+                showProviderPickerDialog = true
+            } else if (services.size == 1) {
+                val srv = services.first()
+                selectedCloudService = srv
+                val defaultPath = BackupEngine.getCompleteBackupRemoteRoot(srv)
+                checkCloudCompleteSync(srv, defaultPath)
+            } else {
+                showServiceSelectionDialog = true
+            }
+        }
+    }
+
+    LaunchedEffect(isStorageGranted, selectedPath, isUsingAppData) {
+        val justGranted = !prevStorageGranted && isStorageGranted
+        prevStorageGranted = isStorageGranted
+        when {
+            selectedPath == null || (!isUsingAppData && !isStorageGranted) -> {
+                showGrantedCheckOnContinue = false
+            }
+            justGranted && !isUsingAppData -> {
+                showGrantedCheckOnContinue = true
+                if (pendingRestoreAfterStorageGrant) {
+                    pendingRestoreAfterStorageGrant = false
+                    handleRestoreFromCloudClick()
+                }
+            }
         }
     }
 
@@ -170,8 +223,8 @@ fun OnboardingChooseFolderPage(
     ) {
         Box(
             modifier = Modifier
-                .size(76.dp)
-                .clip(CircleShape)
+                .size(64.dp)
+                .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -179,14 +232,14 @@ fun OnboardingChooseFolderPage(
                 imageVector = Icons.Default.FolderOpen,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(32.dp)
             )
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Text(
-            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.onboarding_folder_title),
+            text = stringResource(R.string.onboarding_folder_screen_title),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -194,10 +247,10 @@ fun OnboardingChooseFolderPage(
             modifier = Modifier.a11yHeading()
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.onboarding_folder_desc),
+            text = stringResource(R.string.onboarding_folder_screen_desc),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -209,8 +262,8 @@ fun OnboardingChooseFolderPage(
         if (isCompatible) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) { role = Role.Button }
@@ -221,21 +274,21 @@ fun OnboardingChooseFolderPage(
                 ) {
                     Icon(
                         imageVector = Icons.Default.SettingsBackupRestore,
-                        contentDescription = androidx.compose.ui.res.stringResource(R.string.cd_folder_compatible_badge),
+                        contentDescription = stringResource(R.string.cd_folder_compatible_badge),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = androidx.compose.ui.res.stringResource(R.string.title_onboarding_folder_compatible),
+                            text = stringResource(R.string.title_onboarding_folder_compatible),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.a11yHeading()
                         )
                         Text(
-                            text = androidx.compose.ui.res.stringResource(R.string.desc_onboarding_folder_compatible),
+                            text = stringResource(R.string.desc_onboarding_folder_compatible),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
@@ -246,107 +299,207 @@ fun OnboardingChooseFolderPage(
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        // Current Folder Card
-        OutlinedCard(
+        val isCustomSelected = selectedPath != null &&
+            !isUsingAppData &&
+            selectedPath != defaultNotesPath &&
+            selectedPath != defaultXournalPath &&
+            selectedPath != defaultDownloadPath
+
+        // Grouped M3 Expressive inset list for shared device folders
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.outlinedCardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            )
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.onboarding_folder_active_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = selectedPath,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-
-                Button(
-                    onClick = { folderPickerLauncher.launch(null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_browse_other_folder))
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                FolderInsetRow(
+                    icon = Icons.Default.Folder,
+                    title = "Documents/Notes",
+                    selected = selectedPath == defaultNotesPath,
+                    onClick = {
+                        env.setNotesDirectoryPathOnly(defaultNotesPath)
+                        selectedPath = defaultNotesPath
+                    }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                FolderInsetRow(
+                    icon = Icons.Default.Folder,
+                    title = "Documents/Xournal",
+                    selected = selectedPath == defaultXournalPath,
+                    onClick = {
+                        env.setNotesDirectoryPathOnly(defaultXournalPath)
+                        selectedPath = defaultXournalPath
+                    }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                FolderInsetRow(
+                    icon = Icons.Default.Download,
+                    title = "Download",
+                    selected = selectedPath == defaultDownloadPath,
+                    onClick = {
+                        env.setNotesDirectoryPathOnly(defaultDownloadPath)
+                        selectedPath = defaultDownloadPath
+                    }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                FolderInsetRow(
+                    icon = Icons.Default.FolderOpen,
+                    title = if (isCustomSelected) {
+                        selectedPath.orEmpty()
+                    } else {
+                        stringResource(R.string.onboarding_folder_custom_title)
+                    },
+                    subtitle = stringResource(R.string.onboarding_folder_custom_subtitle),
+                    selected = isCustomSelected,
+                    useChevronWhenUnselected = true,
+                    onClick = { folderPickerLauncher.launch(null) }
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Preset Chips
-        Text(
-            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.onboarding_folder_preset_header),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.Start)
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        FlowRow(
+        // Divider separating shared folders from private app data
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            FilterChip(
-                selected = selectedPath == defaultNotesPath,
-                onClick = {
-                    env.setNotesDirectoryPathOnly(defaultNotesPath)
-                    selectedPath = defaultNotesPath
-                },
-                label = { Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.onboarding_folder_preset_default)) }
+            HorizontalDivider(
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.outlineVariant
             )
-            FilterChip(
-                selected = selectedPath == defaultXournalPath,
-                onClick = {
-                    env.setNotesDirectoryPathOnly(defaultXournalPath)
-                    selectedPath = defaultXournalPath
-                },
-                label = { Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.onboarding_folder_preset_xournal)) }
+            Text(
+                text = stringResource(R.string.onboarding_folder_or_skip_permission).uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            FilterChip(
-                selected = selectedPath == defaultDownloadPath,
-                onClick = {
-                    env.setNotesDirectoryPathOnly(defaultDownloadPath)
-                    selectedPath = defaultDownloadPath
-                },
-                label = { Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.onboarding_folder_preset_download)) }
+            HorizontalDivider(
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.outlineVariant
             )
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Distinct tonal card for private App Data Folder
+        val privateCardShape = RoundedCornerShape(18.dp)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(privateCardShape)
+                .clickable(role = Role.RadioButton) {
+                    if (!isUsingAppData) {
+                        showAppDataAckDialog = true
+                    }
+                },
+            shape = privateCardShape,
+            color = if (isUsingAppData) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.tertiaryContainer
+            },
+            border = BorderStroke(
+                width = if (isUsingAppData) 1.5.dp else 1.dp,
+                color = if (isUsingAppData) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+                }
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (isUsingAppData) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PhoneAndroid,
+                        contentDescription = null,
+                        tint = if (isUsingAppData) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.onboarding_folder_app_data_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isUsingAppData) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.onboarding_folder_app_data_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isUsingAppData) {
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                RadioButton(
+                    selected = isUsingAppData,
+                    onClick = {
+                        if (!isUsingAppData) {
+                            showAppDataAckDialog = true
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+            text = if (selectedPath == null) {
+                stringResource(R.string.onboarding_folder_select_hint)
+            } else {
+                stringResource(
+                    R.string.onboarding_folder_selected_prefix,
+                    if (isUsingAppData) {
+                        stringResource(R.string.onboarding_folder_app_data_badge)
+                    } else {
+                        selectedPath.orEmpty()
+                    }
+                )
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -357,7 +510,7 @@ fun OnboardingChooseFolderPage(
                 .fillMaxWidth()
                 .height(48.dp),
             shape = RoundedCornerShape(14.dp),
-            enabled = !isCheckingCloud
+            enabled = selectedPath != null && !isCheckingCloud
         ) {
             if (isCheckingCloud) {
                 CircularProgressIndicator(
@@ -374,23 +527,27 @@ fun OnboardingChooseFolderPage(
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
-                text = androidx.compose.ui.res.stringResource(R.string.action_restore_from_cloud),
+                text = stringResource(R.string.action_restore_from_cloud),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Primary Action: Restore & Get Started (if compatible) OR Continue (if normal)
         Button(
             onClick = {
-                if (isCompatible) {
-                    onRestoreLocal(File(selectedPath))
-                } else {
-                    onContinue()
+                requireStoragePermissionOrRun {
+                    val path = selectedPath ?: return@requireStoragePermissionOrRun
+                    if (isCompatible) {
+                        onRestoreLocal(File(path))
+                    } else {
+                        onContinue()
+                    }
                 }
             },
+            enabled = selectedPath != null,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp),
@@ -399,6 +556,26 @@ fun OnboardingChooseFolderPage(
                 containerColor = MaterialTheme.colorScheme.primary
             )
         ) {
+            AppAnimatedVisibility(
+                visible = showGrantedCheckOnContinue && selectedPath != null && (isUsingAppData || isStorageGranted),
+                enter = fadeIn(tween(220)) + scaleIn(
+                    initialScale = 0.4f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ) + expandHorizontally(expandFrom = Alignment.Start),
+                exit = fadeOut(tween(150)) + shrinkHorizontally()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+            }
             Text(
                 text = if (isCompatible) androidx.compose.ui.res.stringResource(R.string.action_restore_and_finish)
                        else androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_continue),
@@ -417,7 +594,7 @@ fun OnboardingChooseFolderPage(
         if (isCompatible) {
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
-                onClick = onContinue,
+                onClick = { requireStoragePermissionOrRun(action = onContinue) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
@@ -436,6 +613,130 @@ fun OnboardingChooseFolderPage(
                 )
             }
         }
+    }
+
+    // Dialog -1: Mandatory acknowledgment when selecting App Data Folder
+    if (showAppDataAckDialog) {
+        AlertDialog(
+            onDismissRequest = { showAppDataAckDialog = false },
+            properties = AppDialogDefaults.properties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = false
+            ),
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary
+                )
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.onboarding_folder_app_data_ack_title),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.a11yHeading()
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.onboarding_folder_app_data_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Cloud,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.onboarding_folder_app_data_ack_callout),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showAppDataAckDialog = false
+                        env.setNotesDirectoryPathOnly(appDataNotesPath)
+                        selectedPath = appDataNotesPath
+                        showGrantedCheckOnContinue = true
+                    }
+                ) {
+                    Text(stringResource(R.string.onboarding_folder_app_data_ack_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAppDataAckDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    // Dialog 0: Storage Permission Required for Shared Storage Folder
+    if (showStoragePermissionDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showStoragePermissionDialog = false
+                pendingRestoreAfterStorageGrant = false
+            },
+            properties = AppDialogDefaults.Properties,
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Folder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.onboarding_folder_storage_perm_title),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.a11yHeading()
+                )
+            },
+            text = {
+                Text(androidx.compose.ui.res.stringResource(R.string.onboarding_folder_storage_perm_desc))
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showStoragePermissionDialog = false
+                        onRequestStoragePermission()
+                    }
+                ) {
+                    Text(androidx.compose.ui.res.stringResource(R.string.action_grant_permission))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showStoragePermissionDialog = false
+                        pendingRestoreAfterStorageGrant = false
+                        showAppDataAckDialog = true
+                    }
+                ) {
+                    Text(androidx.compose.ui.res.stringResource(R.string.action_switch_to_app_data))
+                }
+            }
+        )
     }
 
     // Dialog 1: Service Selection Dialog (when multiple services exist)
@@ -497,7 +798,7 @@ fun OnboardingChooseFolderPage(
                 Button(
                     onClick = {
                         showServiceSelectionDialog = false
-                        showServiceConfigDialog = true
+                        showProviderPickerDialog = true
                     }
                 ) {
                     Icon(
@@ -517,10 +818,24 @@ fun OnboardingChooseFolderPage(
         )
     }
 
-    // Dialog 2: Service Config Dialog (add new service)
+    // Dialog 1b: Onboarding-exclusive Cloud Service Picker (Nextcloud / Google Drive + expandable protocols)
+    if (showProviderPickerDialog) {
+        OnboardingCloudProviderPickerDialog(
+            onSelectProvider = { provider ->
+                chosenProviderType = provider
+                showProviderPickerDialog = false
+                showServiceConfigDialog = true
+            },
+            onDismiss = { showProviderPickerDialog = false }
+        )
+    }
+
+    // Dialog 2: Service Config Dialog (add new service — non-dismissible by tapping outside)
     if (showServiceConfigDialog) {
         ServiceConfigDialog(
             initialService = null,
+            initialProviderType = chosenProviderType,
+            dismissOnClickOutside = false,
             existingServices = configuredServices,
             onDismissRequest = { showServiceConfigDialog = false },
             onSaveService = { service ->
@@ -528,7 +843,8 @@ fun OnboardingChooseFolderPage(
                 showServiceConfigDialog = false
                 selectedCloudService = service
                 val defaultPath = BackupEngine.getCompleteBackupRemoteRoot(service)
-                checkCloudCompleteSync(service, defaultPath)
+                val currentPath = selectedPath ?: return@ServiceConfigDialog
+                onStartOnboardingCloudRestore(service, defaultPath, File(currentPath))
             }
         )
     }
@@ -647,6 +963,94 @@ fun OnboardingChooseFolderPage(
             },
             onDismissRequest = { showFolderBrowserDialog = false }
         )
+    }
+}
+
+@Composable
+private fun FolderInsetRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    selected: Boolean,
+    useChevronWhenUnselected: Boolean = false,
+    onClick: () -> Unit
+) {
+    val rowBg = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(rowBg)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(
+                    if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+                modifier = Modifier.size(19.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        if (useChevronWhenUnselected && !selected) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        } else {
+            RadioButton(
+                selected = selected,
+                onClick = onClick
+            )
+        }
     }
 }
 

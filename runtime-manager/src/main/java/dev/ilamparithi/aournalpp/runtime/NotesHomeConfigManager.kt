@@ -233,6 +233,10 @@ object NotesHomeConfigManager {
      */
     fun copyConfigToNewNotesHome(oldNotesDir: File, newNotesDir: File, context: Context, env: LinuxEnvironment) {
         try {
+            if (StorageLocationPolicy.isSameDirectory(oldNotesDir, newNotesDir)) {
+                sync(context, env)
+                return
+            }
             val oldConfigDir = getConfigDirectory(oldNotesDir)
             val newConfigDir = getConfigDirectory(newNotesDir)
 

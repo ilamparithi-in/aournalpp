@@ -140,40 +140,11 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private val SEARCH_DEBOUNCE_DURATION = 250.milliseconds
 
-@Volatile
-private var cachedHasStoragePermission: Boolean? = null
-
-private fun hasStoragePermission(context: Context): Boolean {
-    cachedHasStoragePermission?.let { return it }
-    val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        Environment.isExternalStorageManager()
-    } else {
-        val readGranted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.READ_EXTERNAL_STORAGE
-        ) == PackageManager.PERMISSION_GRANTED
-        val writeGranted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.WRITE_EXTERNAL_STORAGE
-        ) == PackageManager.PERMISSION_GRANTED
-        readGranted && writeGranted
-    }
-    if (granted) {
-        cachedHasStoragePermission = true
-    }
-    return granted
-}
+private fun hasStoragePermission(context: Context): Boolean =
+    dev.ilamparithi.aournalpp.ui.onboarding.hasActiveStorageAccess(context)
 
 private fun requestStoragePermission(context: Context) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        try {
-            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                data = Uri.parse("package:${context.packageName}")
-            }
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-            context.startActivity(fallback)
-        }
-    }
+    dev.ilamparithi.aournalpp.ui.onboarding.launchStoragePermissionSettings(context)
 }
 
 @Composable

@@ -96,10 +96,17 @@ class BackupWorker(
             return Result.success()
         }
 
+        if (!dev.ilamparithi.aournalpp.ui.onboarding.hasActiveStorageAccess(appContext)) {
+            Log.w(TAG, "Storage access required for configured notes folder is revoked. Skipping background sync.")
+            broadcastSyncProgress(null, 0, 0, false)
+            return Result.success()
+        }
+
         val prefs = BackupPreferences(appContext)
+        val isOnboardingDone = dev.ilamparithi.aournalpp.runtime.AppPreferences(appContext).isOnboardingCompleted()
         val netCheck = NetworkUtils.checkSyncNetworkPreconditions(
             appContext,
-            wifiOnly = prefs.isWifiOnlyEnabled
+            wifiOnly = if (isOnboardingDone) prefs.isWifiOnlyEnabled else false
         )
         if (!netCheck.canSync) {
             Log.i(TAG, "Network preconditions not met: ${netCheck.errorMessage}. Retrying later.")

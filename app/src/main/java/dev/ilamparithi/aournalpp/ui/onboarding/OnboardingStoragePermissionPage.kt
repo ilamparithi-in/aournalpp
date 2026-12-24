@@ -28,6 +28,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FolderShared
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -38,6 +40,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,9 +68,14 @@ import dev.ilamparithi.aournalpp.utils.a11yHeading
 @Composable
 fun OnboardingStoragePermissionPage(
     isStorageGranted: Boolean,
+    isUsingAppDataFolder: Boolean = false,
     isNotificationGranted: Boolean = true,
+    isMicPermissionGranted: Boolean = false,
+    isAudioOptIn: Boolean = false,
     onRequestStoragePermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit = {},
+    onToggleAudioOptIn: (Boolean) -> Unit = {},
+    onRequestMicPermission: () -> Unit = {},
     onContinue: () -> Unit
 ) {
     val context = LocalContext.current
@@ -131,8 +139,10 @@ fun OnboardingStoragePermissionPage(
         )
     }
 
-    val allGranted = isStorageGranted &&
-        (isNotificationGranted || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
+    val storageSatisfied = isUsingAppDataFolder || isStorageGranted
+    val notificationSatisfied = isNotificationGranted || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+    val audioSatisfied = !isAudioOptIn || isMicPermissionGranted
+    val allGranted = storageSatisfied && notificationSatisfied && audioSatisfied
 
     Column(
         modifier = Modifier
@@ -182,17 +192,19 @@ fun OnboardingStoragePermissionPage(
         // Storage Permission Card
         PermissionCard(
             icon = Icons.Default.FolderShared,
-            title = if (isStorageGranted) {
-                stringResource(R.string.onboarding_storage_granted_title)
-            } else {
-                stringResource(R.string.onboarding_storage_card_title)
+            title = when {
+                isUsingAppDataFolder && isStorageGranted -> stringResource(R.string.onboarding_storage_granted_not_required_title)
+                isUsingAppDataFolder -> stringResource(R.string.onboarding_storage_not_required_title)
+                isStorageGranted -> stringResource(R.string.onboarding_storage_granted_title)
+                else -> stringResource(R.string.onboarding_storage_card_title)
             },
-            description = if (isStorageGranted) {
-                stringResource(R.string.onboarding_storage_granted_desc)
-            } else {
-                stringResource(R.string.onboarding_storage_card_desc)
+            description = when {
+                isUsingAppDataFolder && isStorageGranted -> stringResource(R.string.onboarding_storage_granted_not_required_desc)
+                isUsingAppDataFolder -> stringResource(R.string.onboarding_storage_not_required_desc)
+                isStorageGranted -> stringResource(R.string.onboarding_storage_granted_desc)
+                else -> stringResource(R.string.onboarding_storage_card_desc)
             },
-            isGranted = isStorageGranted,
+            isGranted = storageSatisfied,
             onClick = onRequestStoragePermission,
             footer = {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -206,7 +218,7 @@ fun OnboardingStoragePermissionPage(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.HelpOutline,
                         contentDescription = null,
-                        tint = if (isStorageGranted) {
+                        tint = if (storageSatisfied) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
                             MaterialTheme.colorScheme.primary
@@ -218,7 +230,7 @@ fun OnboardingStoragePermissionPage(
                         text = stringResource(R.string.onboarding_storage_learn_link),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isStorageGranted) {
+                        color = if (storageSatisfied) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
                             MaterialTheme.colorScheme.primary
@@ -248,6 +260,27 @@ fun OnboardingStoragePermissionPage(
                 onClick = onRequestNotificationPermission
             )
         }
+
+        // Audio Recording Permission & Opt-In Card
+        Spacer(modifier = Modifier.height(12.dp))
+        PermissionCard(
+            icon = if (isMicPermissionGranted) Icons.Default.Mic else Icons.Default.MicOff,
+            title = stringResource(R.string.onboarding_audio_title),
+            description = when {
+                isMicPermissionGranted -> stringResource(R.string.onboarding_audio_granted_desc)
+                isAudioOptIn -> stringResource(R.string.onboarding_audio_permission_needed)
+                else -> stringResource(R.string.onboarding_audio_desc)
+            },
+            isGranted = isAudioOptIn && isMicPermissionGranted,
+            isClickableWhenNotGranted = isAudioOptIn && !isMicPermissionGranted,
+            onClick = onRequestMicPermission,
+            trailing = {
+                Switch(
+                    checked = isAudioOptIn,
+                    onCheckedChange = onToggleAudioOptIn
+                )
+            }
+        )
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -302,10 +335,13 @@ private fun PermissionCard(
     description: String,
     isGranted: Boolean,
     onClick: () -> Unit,
+    isClickableWhenNotGranted: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null
 ) {
     val cardShape = RoundedCornerShape(18.dp)
     val grantLabel = stringResource(R.string.onboarding_permission_tap_to_grant)
+    val isClickable = !isGranted && isClickableWhenNotGranted
     val containerColor = if (isGranted) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -332,7 +368,7 @@ private fun PermissionCard(
             .fillMaxWidth()
             .clip(cardShape)
             .then(
-                if (!isGranted) {
+                if (isClickable) {
                     Modifier.clickable(
                         role = Role.Button,
                         onClickLabel = grantLabel,
@@ -398,7 +434,10 @@ private fun PermissionCard(
                 footer?.invoke()
             }
 
-            if (!isGranted) {
+            if (trailing != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                trailing()
+            } else if (isClickable) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

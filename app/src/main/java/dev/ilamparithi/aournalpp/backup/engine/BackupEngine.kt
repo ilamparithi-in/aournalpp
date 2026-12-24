@@ -73,6 +73,20 @@ class BackupEngine(
             return if (base.isNotEmpty()) base else COMPLETE_BACKUP_REMOTE_ROOT
         }
 
+        /**
+         * Pure selector choosing the default remote device config profile to pre-select
+         * during onboarding restoration: prefers the exact matching [currentDeviceId],
+         * otherwise falls back to the most recently synced profile.
+         */
+        fun pickDefaultDeviceConfigProfile(
+            profiles: List<RemoteDeviceConfigProfile>,
+            currentDeviceId: String
+        ): RemoteDeviceConfigProfile? {
+            if (profiles.isEmpty()) return null
+            return profiles.firstOrNull { it.deviceId == currentDeviceId }
+                ?: profiles.maxByOrNull { it.lastSyncedAtEpochMs }
+        }
+
         fun isConfigFile(pathOrName: String): Boolean = ConfigDiffSyncEngine.isConfigFile(pathOrName)
         fun isTextBasedFile(pathOrName: String): Boolean = ConfigDiffSyncEngine.isTextBasedFile(pathOrName)
         fun hasContentChanges(f1: File, f2: File): Boolean = ConfigDiffSyncEngine.hasContentChanges(f1, f2)
@@ -267,6 +281,7 @@ class BackupEngine(
         restoreOnly: Boolean = false,
         restoreNotes: Boolean = true,
         restoreConfigs: Boolean = true,
+        configDeviceIdOverride: String? = null,
         conflictPolicyOverride: ConflictResolutionPolicy? = null,
         onProgress: ((current: Int, total: Int, currentFile: String) -> Unit)? = null
     ): SyncResult = withContext(Dispatchers.IO) {
@@ -314,9 +329,12 @@ class BackupEngine(
 
             val remoteRoot = getCompleteBackupRemoteRoot(serviceConfig)
             val deviceId = DeviceIdentity.getDeviceId(context)
+            val effectiveConfigDeviceId = configDeviceIdOverride?.takeIf { it.isNotBlank() } ?: deviceId
 
-            // Step 0: Legacy Remote Migration (Section 3.1)
-            migrateLegacyRemoteConfigIfNeeded(provider, remoteRoot, deviceId)
+            // Step 0: Legacy Remote Migration (Section 3.1) - skip during restore-only flows
+            if (!restoreOnly) {
+                migrateLegacyRemoteConfigIfNeeded(provider, remoteRoot, deviceId)
+            }
 
             // Step 1 & 2: Discover and Reconcile across Complete Backup and Custom Mappings
             val scanner = BackupScanner(environment, vault.getExclusionFilter())
@@ -346,8 +364,14 @@ class BackupEngine(
                             sha256 = scanned.sha256
                         )
                     }
-                val remoteCompleteMap = discoverRemoteNotesAndConfigs(provider, remoteRoot, serviceConfig, deviceId)
-                    .filterKeys { matchesRestoreScope(it) }
+                val remoteCompleteMap = discoverRemoteNotesAndConfigs(
+                    provider = provider,
+                    remoteRoot = remoteRoot,
+                    service = serviceConfig,
+                    deviceId = effectiveConfigDeviceId,
+                    includeNotes = restoreNotes,
+                    includeConfigs = restoreConfigs
+                ).filterKeys { matchesRestoreScope(it) }
 
                 val planComplete = reconciler.reconcile(
                     serviceConfig = serviceConfig,
@@ -356,7 +380,7 @@ class BackupEngine(
                     baseMetadata = baseCompleteMap,
                     remoteFiles = remoteCompleteMap,
                     resolveRemotePath = { relPath ->
-                        resolveRemotePathForRel(remoteRoot, deviceId, relPath)
+                        resolveRemotePathForRel(remoteRoot, effectiveConfigDeviceId, relPath)
                     }
                 )
                 allPlans.add(planComplete)
@@ -1656,6 +1680,7 @@ class BackupEngine(
         conflictPolicy: ConflictResolutionPolicy? = null,
         restoreNotes: Boolean = true,
         restoreConfigs: Boolean = true,
+        configDeviceIdOverride: String? = null,
         concurrency: Int = 2,
         onProgress: ((current: Int, total: Int, currentFile: String) -> Unit)? = null,
         onLog: ((String) -> Unit)? = null
@@ -1667,6 +1692,7 @@ class BackupEngine(
             restoreOnly = true,
             restoreNotes = restoreNotes,
             restoreConfigs = restoreConfigs,
+            configDeviceIdOverride = configDeviceIdOverride,
             conflictPolicyOverride = conflictPolicy,
             onProgress = onProgress
         )
@@ -1685,24 +1711,172 @@ class BackupEngine(
         )
     }
 
-    suspend fun hasRemoteConfigs(service: ServiceConfig, remotePath: String): Boolean = withContext(Dispatchers.IO) {
+    /**
+     * Metadata describing a device configuration backup discovered on the cloud provider.
+     */
+    data class RemoteDeviceConfigProfile(
+        val deviceId: String,
+        val deviceName: String,
+        val model: String = "",
+        val lastSyncedAtEpochMs: Long = 0L,
+        val isCurrentDevice: Boolean = false,
+        val isLegacyConfig: Boolean = false,
+        val configRemotePath: String
+    )
+
+    /**
+     * Lists all device configuration backups available under [remotePath] (both per-device
+     * `.devices/<id>/.config/` profiles and legacy root `.config/`), allowing any device to
+     * restore any other device's config.
+     */
+    suspend fun listRemoteDeviceConfigs(
+        service: ServiceConfig,
+        remotePath: String
+    ): Result<List<RemoteDeviceConfigProfile>> = withContext(Dispatchers.IO) {
         try {
             val provider = getStorageProvider(service)
             try {
-                val deviceId = DeviceIdentity.getDeviceId(context)
-                val deviceConfigFolder = "${remotePath.trimEnd('/')}/.devices/$deviceId/.config"
-                val deviceFiles = provider.listFiles(deviceConfigFolder).getOrNull()
-                if (!deviceFiles.isNullOrEmpty()) return@withContext true
+                provider.testConnection().getOrThrow()
+                val root = remotePath.trimEnd('/')
+                val currentDeviceId = DeviceIdentity.getDeviceId(context)
+                val profiles = mutableListOf<RemoteDeviceConfigProfile>()
 
-                val legacyConfigFolder = "${remotePath.trimEnd('/')}/.config"
-                val legacyFiles = provider.listFiles(legacyConfigFolder).getOrNull()
-                !legacyFiles.isNullOrEmpty()
+                val devicesEntries = provider.listFiles("$root/.devices").getOrNull().orEmpty()
+                for (entry in devicesEntries) {
+                    if (!entry.isDirectory) continue
+                    val devId = File(entry.remotePath.trimEnd('/')).name
+                    if (devId.isBlank()) continue
+                    val configPath = "${entry.remotePath.trimEnd('/')}/.config"
+                    val configEntries = provider.listFiles(configPath).getOrNull().orEmpty()
+                    if (configEntries.isEmpty()) continue
+
+                    var deviceName = "Device ${devId.take(6)}"
+                    var model = ""
+                    var lastSyncedMs = entry.lastModifiedEpochMs
+
+                    val infoFilePath = "${entry.remotePath.trimEnd('/')}/device_info.json"
+                    val tempInfo = File(context.cacheDir, "onboarding_dev_info_${UUID.randomUUID()}.json")
+                    try {
+                        val dl = provider.downloadFile(infoFilePath, tempInfo) { _, _ -> }
+                        if (dl.isSuccess && tempInfo.exists() && tempInfo.length() > 0L) {
+                            val json = JSONObject(tempInfo.readText())
+                            val info = dev.ilamparithi.aournalpp.backup.model.DeviceInfo.fromJson(json)
+                            if (info.deviceName.isNotBlank() && info.deviceName != "Unknown Device") {
+                                deviceName = info.deviceName
+                            }
+                            model = info.model
+                            if (info.lastSyncedAtEpochMs > 0L) {
+                                lastSyncedMs = info.lastSyncedAtEpochMs
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Metadata file is optional; fall back to short device ID label
+                    } finally {
+                        tempInfo.delete()
+                    }
+
+                    profiles.add(
+                        RemoteDeviceConfigProfile(
+                            deviceId = devId,
+                            deviceName = deviceName,
+                            model = model,
+                            lastSyncedAtEpochMs = lastSyncedMs,
+                            isCurrentDevice = devId == currentDeviceId,
+                            isLegacyConfig = false,
+                            configRemotePath = configPath
+                        )
+                    )
+                }
+
+                val legacyConfigPath = "$root/.config"
+                val legacyEntries = provider.listFiles(legacyConfigPath).getOrNull().orEmpty()
+                if (legacyEntries.isNotEmpty()) {
+                    profiles.add(
+                        RemoteDeviceConfigProfile(
+                            deviceId = "legacy",
+                            deviceName = "Legacy Backup",
+                            model = "",
+                            lastSyncedAtEpochMs = legacyEntries.maxOfOrNull { it.lastModifiedEpochMs } ?: 0L,
+                            isCurrentDevice = false,
+                            isLegacyConfig = true,
+                            configRemotePath = legacyConfigPath
+                        )
+                    )
+                }
+
+                val sorted = profiles.sortedWith(
+                    compareByDescending<RemoteDeviceConfigProfile> { it.isCurrentDevice }
+                        .thenByDescending { it.lastSyncedAtEpochMs }
+                )
+                Result.success(sorted)
             } finally {
                 provider.disconnect()
             }
-        } catch (_: Exception) {
-            false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
+    }
+
+    /**
+     * Downloads all allowed configuration files from [profile] into `[localNotesDir]/.config/`.
+     * Runs independently of the notes-restore [CrossProcessLock] so onboarding can apply a
+     * chosen device's settings immediately while notes continue downloading in the background.
+     */
+    suspend fun downloadDeviceConfigToLocal(
+        service: ServiceConfig,
+        profile: RemoteDeviceConfigProfile,
+        localNotesDir: File,
+        onLog: ((String) -> Unit)? = null
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val provider = getStorageProvider(service)
+            try {
+                provider.testConnection().getOrThrow()
+                val configRoot = profile.configRemotePath.trimEnd('/')
+                val entries = listRemoteRecursivelyOptional(provider, configRoot)
+                val targetConfigDir = File(localNotesDir, ".config").apply { mkdirs() }
+                val cleanPrefix = configRoot.trim('/').replace('\\', '/') + "/"
+                var downloaded = 0
+
+                for (entry in entries) {
+                    if (entry.isDirectory) continue
+                    val cleanPath = entry.remotePath.trim('/').replace('\\', '/')
+                    if (!cleanPath.startsWith(cleanPrefix)) continue
+                    val subPath = cleanPath.removePrefix(cleanPrefix).trim('/')
+                    val relPath = ".config/$subPath"
+                    if (!ConfigDiffSyncEngine.isAllowedConfigRelativePath(relPath)) continue
+
+                    val destFile = try {
+                        resolveSafeChild(targetConfigDir, subPath)
+                    } catch (e: SecurityException) {
+                        Log.w(TAG, "Skipping unsafe config path during device restore: $relPath", e)
+                        continue
+                    }
+                    destFile.parentFile?.mkdirs()
+                    onLog?.invoke("Downloading $relPath...")
+                    val dl = provider.downloadFile(entry.remotePath, destFile) { _, _ -> }
+                    if (dl.isSuccess) {
+                        downloaded++
+                    } else {
+                        Log.w(TAG, "Failed downloading config $relPath: ${dl.exceptionOrNull()?.message}")
+                    }
+                }
+                Result.success(downloaded)
+            } finally {
+                provider.disconnect()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun hasRemoteConfigs(service: ServiceConfig, remotePath: String): Boolean = withContext(Dispatchers.IO) {
+        val profiles = listRemoteDeviceConfigs(service, remotePath).getOrNull()
+        !profiles.isNullOrEmpty()
     }
 
     suspend fun checkRemoteCompleteSync(service: ServiceConfig, remotePath: String): Result<Boolean> =
@@ -1710,21 +1884,31 @@ class BackupEngine(
             try {
                 val provider = getStorageProvider(service)
                 try {
-                    val files = provider.listFiles(remotePath).getOrDefault(emptyList())
-                    val hasNotes =
-                        files.any { it.isDirectory && (File(it.remotePath).name == "Notes" || it.remotePath.endsWith("/Notes")) }
-                    val hasDevices = files.any {
-                        it.isDirectory && (File(it.remotePath).name == ".devices" || it.remotePath.endsWith("/.devices"))
+                    provider.testConnection().getOrThrow()
+                    val listResult = provider.listFiles(remotePath)
+                    val files = listResult.getOrElse { err ->
+                        val msg = err.message.orEmpty()
+                        if (msg.contains("404") || msg.contains("not found", ignoreCase = true) || msg.contains("no such", ignoreCase = true)) {
+                            return@withContext Result.success(false)
+                        }
+                        return@withContext Result.failure(err)
                     }
-                    val hasLegacyConfig =
-                        files.any { it.isDirectory && (File(it.remotePath).name == ".config" || it.remotePath.endsWith("/.config")) }
+                    val hasNotes = files.any {
+                        it.isDirectory && File(it.remotePath.trimEnd('/')).name.equals("Notes", ignoreCase = true)
+                    }
+                    val hasDevices = files.any {
+                        it.isDirectory && File(it.remotePath.trimEnd('/')).name.equals(".devices", ignoreCase = true)
+                    }
+                    val hasLegacyConfig = files.any {
+                        it.isDirectory && File(it.remotePath.trimEnd('/')).name.equals(".config", ignoreCase = true)
+                    }
                     Result.success(hasNotes || hasDevices || hasLegacyConfig)
                 } finally {
                     provider.disconnect()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
+                throw e
+            } catch (e: Exception) {
                 Result.failure(e)
             }
         }
@@ -1840,43 +2024,70 @@ class BackupEngine(
         return results
     }
 
+    private suspend fun listRemoteRecursivelyOptional(
+        provider: CloudStorageProvider,
+        remoteDirectory: String,
+        currentDepth: Int = 0,
+        maxDepth: Int = 15
+    ): List<RemoteFileMetadata> {
+        if (currentDepth > maxDepth) return emptyList()
+        val entries = provider.listFiles(remoteDirectory).getOrElse {
+            return emptyList()
+        }
+        val results = mutableListOf<RemoteFileMetadata>()
+        for (entry in entries) {
+            if (entry.isDirectory) {
+                results.addAll(listRemoteRecursivelyOptional(provider, entry.remotePath, currentDepth + 1, maxDepth))
+            } else {
+                results.add(entry)
+            }
+        }
+        return results
+    }
+
     private suspend fun discoverRemoteNotesAndConfigs(
         provider: CloudStorageProvider,
         remoteRoot: String,
         service: ServiceConfig,
-        deviceId: String
+        deviceId: String,
+        includeNotes: Boolean = true,
+        includeConfigs: Boolean = true
     ): Map<String, RemoteFileMetadata> {
         val remoteMap = mutableMapOf<String, RemoteFileMetadata>()
         if (service.isCompleteBackupEnabled) {
-            val notesFolder = "$remoteRoot/Notes"
-            val notesListing = listRemoteRecursively(provider, notesFolder)
-            for (meta in notesListing) {
-                if (!meta.isDirectory) {
-                    val cleanPath = meta.remotePath.trim('/').replace('\\', '/')
-                    val prefix = "$remoteRoot/Notes/".trim('/').replace('\\', '/') + "/"
-                    if (!cleanPath.startsWith(prefix)) {
-                        Log.w(TAG, "Skipping unexpected remote note path outside prefix '$prefix': $cleanPath")
-                        continue
+            if (includeNotes) {
+                val notesFolder = "$remoteRoot/Notes"
+                val notesListing = listRemoteRecursivelyOptional(provider, notesFolder)
+                for (meta in notesListing) {
+                    if (!meta.isDirectory) {
+                        val cleanPath = meta.remotePath.trim('/').replace('\\', '/')
+                        val prefix = "$remoteRoot/Notes/".trim('/').replace('\\', '/') + "/"
+                        if (!cleanPath.startsWith(prefix)) {
+                            Log.w(TAG, "Skipping unexpected remote note path outside prefix '$prefix': $cleanPath")
+                            continue
+                        }
+                        val relPath = "Notes/" + cleanPath.removePrefix(prefix).trim('/')
+                        remoteMap[relPath] = meta
                     }
-                    val relPath = "Notes/" + cleanPath.removePrefix(prefix).trim('/')
-                    remoteMap[relPath] = meta
                 }
             }
 
             // 2. Isolated Config domain (.devices/<deviceId>/.config)
-            val configFolder = "$remoteRoot/.devices/$deviceId/.config"
-            val configListing = listRemoteRecursively(provider, configFolder)
-            for (meta in configListing) {
-                if (!meta.isDirectory) {
-                    val cleanPath = meta.remotePath.trim('/').replace('\\', '/')
-                    val prefix = configFolder.trim('/').replace('\\', '/') + "/"
-                    if (!cleanPath.startsWith(prefix)) {
-                        Log.w(TAG, "Skipping unexpected remote config path outside prefix '$prefix': $cleanPath")
-                        continue
-                    }
-                    val relPath = ".config/" + cleanPath.removePrefix(prefix).trim('/')
-                    if (ConfigDiffSyncEngine.isAllowedConfigRelativePath(relPath)) {
-                        remoteMap[relPath] = meta
+            if (includeConfigs) {
+                val configFolder = "$remoteRoot/.devices/$deviceId/.config"
+                val configListing = listRemoteRecursivelyOptional(provider, configFolder)
+                for (meta in configListing) {
+                    if (!meta.isDirectory) {
+                        val cleanPath = meta.remotePath.trim('/').replace('\\', '/')
+                        val prefix = configFolder.trim('/').replace('\\', '/') + "/"
+                        if (!cleanPath.startsWith(prefix)) {
+                            Log.w(TAG, "Skipping unexpected remote config path outside prefix '$prefix': $cleanPath")
+                            continue
+                        }
+                        val relPath = ".config/" + cleanPath.removePrefix(prefix).trim('/')
+                        if (ConfigDiffSyncEngine.isAllowedConfigRelativePath(relPath)) {
+                            remoteMap[relPath] = meta
+                        }
                     }
                 }
             }

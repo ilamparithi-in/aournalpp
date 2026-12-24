@@ -222,6 +222,16 @@ fun OnboardingScreen(
     var pendingConflictRemotePath by remember { mutableStateOf<String?>(null) }
     var pendingConflictLocalFolder by remember { mutableStateOf<File?>(null) }
 
+    // Onboarding cross-device cloud settings restore state
+    var didRestoreCloudSettings by remember { mutableStateOf(false) }
+    var showRestoreSettingsDialog by remember { mutableStateOf(false) }
+    var restoreSettingsService by remember { mutableStateOf<ServiceConfig?>(null) }
+    var restoreSettingsLocalFolder by remember { mutableStateOf<File?>(null) }
+    var restoreDeviceProfiles by remember { mutableStateOf<List<BackupEngine.RemoteDeviceConfigProfile>>(emptyList()) }
+    var isLoadingDeviceProfiles by remember { mutableStateOf(false) }
+    var isApplyingDeviceSettings by remember { mutableStateOf(false) }
+    var deviceProfilesError by remember { mutableStateOf<String?>(null) }
+
     val logTimeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
 
     fun addRestoreLog(msg: String) {
@@ -236,10 +246,13 @@ fun OnboardingScreen(
         restoringStatusText = msg
     }
 
+    val runtimePrefs = remember { dev.ilamparithi.aournalpp.runtime.AppPreferences(context) }
+
     // Live storage, notification, and microphone permission states with lifecycle resume observer
     var isPermissionGranted by remember { mutableStateOf(checkStoragePermissionGranted(context)) }
     var isNotificationPermissionGranted by remember { mutableStateOf(checkNotificationPermissionGranted(context)) }
     var isMicPermissionGranted by remember { mutableStateOf(checkMicPermissionGranted(context)) }
+    var isAudioOptIn by remember { mutableStateOf(runtimePrefs.isAudioOptIn() || isMicPermissionGranted) }
 
     val legacyPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -257,11 +270,50 @@ fun OnboardingScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) {
         isMicPermissionGranted = checkMicPermissionGranted(context)
+        if (isMicPermissionGranted) {
+            isAudioOptIn = true
+            runtimePrefs.setAudioOptIn(true)
+            env.applyAudioSettingsToXournalXml(audioEnabled = true)
+            NotesHomeConfigManager.sync(context, env)
+        }
+    }
+
+    fun requestStoragePermissionForOnboarding() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            launchStoragePermissionSettings(context)
+        } else {
+            legacyPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                )
+            )
+        }
+    }
+
+    fun requestNotificationPermissionForOnboarding() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val hasPerm = checkNotificationPermissionGranted(context)
+        val shouldShowRationale = context.findActivity()
+            ?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+        when (
+            decideNotificationPermissionAction(
+                hasPermission = hasPerm,
+                wasRequestedBefore = runtimePrefs.wasNotificationPermissionRequested(),
+                shouldShowRationale = shouldShowRationale
+            )
+        ) {
+            PermissionRequestAction.ALLOW -> isNotificationPermissionGranted = true
+            PermissionRequestAction.REQUEST_RUNTIME -> {
+                runtimePrefs.setNotificationPermissionRequested(true)
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            PermissionRequestAction.OPEN_APP_SETTINGS -> launchNotificationSettings(context)
+        }
     }
 
     fun requestMicPermissionForOnboarding() {
         val hasPerm = checkMicPermissionGranted(context)
-        val runtimePrefs = dev.ilamparithi.aournalpp.runtime.AppPreferences(context)
         val shouldShowRationale = context.findActivity()
             ?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
         when (
@@ -291,6 +343,7 @@ fun OnboardingScreen(
                 isPermissionGranted = checkStoragePermissionGranted(context)
                 isNotificationPermissionGranted = checkNotificationPermissionGranted(context)
                 isMicPermissionGranted = checkMicPermissionGranted(context)
+                isAudioOptIn = runtimePrefs.isAudioOptIn()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -346,7 +399,53 @@ fun OnboardingScreen(
                     easing = FastOutSlowInEasing
                 )
             )
+            dev.ilamparithi.aournalpp.backup.worker.BackupPreferences(context).resetAppDataBackupReminderCount()
             onFinish()
+        }
+    }
+
+    fun startOnboardingCloudRestore(
+        service: ServiceConfig,
+        remotePath: String,
+        localFolder: File
+    ) {
+        env.setNotesDirectoryPathOnly(localFolder.absolutePath)
+        val effectiveService = service.copy(remoteBasePath = remotePath)
+        val vault = CredentialsVault.getInstance(context)
+        val engine = BackupEngine(context, env, vault)
+
+        // Immediately start pulling notes in the background (ignores Wi-Fi-only during onboarding).
+        // Progress is published live to FileTransferQueueManager so users can track it in the Cloud tab.
+        AournalppApplication.applicationScope.launch(Dispatchers.IO) {
+            try {
+                engine.performRestore(
+                    serviceConfig = effectiveService,
+                    conflictPolicy = ConflictResolutionPolicy.OVERWRITE_LOCAL,
+                    restoreNotes = true,
+                    restoreConfigs = false
+                )
+            } catch (e: Exception) {
+                android.util.Log.e("OnboardingScreen", "Background onboarding notes restore failed", e)
+            }
+        }
+
+        // Simultaneously prompt the user to restore settings from any device in the cloud backup.
+        restoreSettingsService = effectiveService
+        restoreSettingsLocalFolder = localFolder
+        restoreDeviceProfiles = emptyList()
+        deviceProfilesError = null
+        isLoadingDeviceProfiles = true
+        isApplyingDeviceSettings = false
+        showRestoreSettingsDialog = true
+
+        scope.launch {
+            val result = engine.listRemoteDeviceConfigs(effectiveService, remotePath)
+            isLoadingDeviceProfiles = false
+            result.onSuccess { profiles ->
+                restoreDeviceProfiles = profiles
+            }.onFailure { err ->
+                deviceProfilesError = err.message ?: context.getString(R.string.error_cloud_connection_failed, effectiveService.name)
+            }
         }
     }
 
@@ -410,7 +509,8 @@ fun OnboardingScreen(
                     }
                 }
                 isRestoringSettings = false
-                pagerState.animateScrollToPage(3)
+                isAudioOptIn = runtimePrefs.isAudioOptIn()
+                pagerState.animateScrollToPage(2)
                 return@launch
             }
 
@@ -471,7 +571,8 @@ fun OnboardingScreen(
                 } else {
                     addRestoreLog("Notes restore in progress/complete. Proceeding with onboarding setup.")
                     isRestoringSettings = false
-                    pagerState.animateScrollToPage(3)
+                    isAudioOptIn = runtimePrefs.isAudioOptIn()
+                    pagerState.animateScrollToPage(2)
                 }
             } else {
                 isRestorationFailed = true
@@ -538,7 +639,8 @@ fun OnboardingScreen(
                     } else {
                         addRestoreLog("Notes restore completed. Proceeding with onboarding setup.")
                         isRestoringSettings = false
-                        pagerState.animateScrollToPage(3)
+                        isAudioOptIn = runtimePrefs.isAudioOptIn()
+                        pagerState.animateScrollToPage(2)
                     }
                 } else {
                     isRestorationFailed = true
@@ -557,7 +659,8 @@ fun OnboardingScreen(
                     }
                 }
                 isRestoringSettings = false
-                pagerState.animateScrollToPage(3)
+                isAudioOptIn = runtimePrefs.isAudioOptIn()
+                pagerState.animateScrollToPage(2)
             }
         }
     }
@@ -648,7 +751,9 @@ fun OnboardingScreen(
                         IconButton(
                             onClick = {
                                 scope.launch {
-                                    pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                    val prevPage = if (pagerState.currentPage == 4 && didRestoreCloudSettings) 2
+                                    else pagerState.currentPage - 1
+                                    pagerState.animateScrollToPage(prevPage.coerceAtLeast(0))
                                 }
                             },
                             modifier = Modifier.align(Alignment.CenterStart)
@@ -997,7 +1102,7 @@ fun OnboardingScreen(
                                     onClick = {
                                         isRestoringSettings = false
                                         isRestorationFailed = false
-                                        scope.launch { pagerState.animateScrollToPage(3) }
+                                        scope.launch { pagerState.animateScrollToPage(2) }
                                     }
                                 ) {
                                     Text(
@@ -1029,40 +1134,23 @@ fun OnboardingScreen(
                                     scope.launch { pagerState.animateScrollToPage(1) }
                                 }
                             )
-                            1 -> OnboardingStoragePermissionPage(
+                            1 -> OnboardingChooseFolderPage(
+                                env = env,
                                 isStorageGranted = isPermissionGranted,
-                                isNotificationGranted = isNotificationPermissionGranted,
                                 onRequestStoragePermission = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                        launchStoragePermissionSettings(context)
-                                    } else {
-                                        legacyPermissionLauncher.launch(
-                                            arrayOf(
-                                                Manifest.permission.READ_EXTERNAL_STORAGE,
-                                                Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                            )
-                                        )
-                                    }
-                                },
-                                onRequestNotificationPermission = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
+                                    requestStoragePermissionForOnboarding()
                                 },
                                 onContinue = {
                                     scope.launch { pagerState.animateScrollToPage(2) }
-                                }
-                            )
-                            2 -> OnboardingChooseFolderPage(
-                                env = env,
-                                onContinue = {
-                                    scope.launch { pagerState.animateScrollToPage(3) }
                                 },
                                 onRestoreLocal = { localFolder ->
                                     performLocalRestore(localFolder)
                                 },
                                 onRestoreCloud = { service, remotePath, localFolder, skipDownload, conflictPolicy ->
                                     performCloudRestore(service, remotePath, localFolder, skipDownload, conflictPolicy)
+                                },
+                                onStartOnboardingCloudRestore = { service, remotePath, localFolder ->
+                                    startOnboardingCloudRestore(service, remotePath, localFolder)
                                 },
                                 onConflictsDetected = { conflicts, engine, service, remotePath, localFolder ->
                                     conflictEngine = engine
@@ -1072,16 +1160,48 @@ fun OnboardingScreen(
                                     activeConflicts = conflicts
                                 }
                             )
+                            2 -> OnboardingStoragePermissionPage(
+                                isStorageGranted = isPermissionGranted,
+                                isUsingAppDataFolder = env.isUsingAppDataFolder(),
+                                isNotificationGranted = isNotificationPermissionGranted,
+                                isMicPermissionGranted = isMicPermissionGranted,
+                                isAudioOptIn = isAudioOptIn,
+                                onRequestStoragePermission = {
+                                    requestStoragePermissionForOnboarding()
+                                },
+                                onRequestNotificationPermission = {
+                                    requestNotificationPermissionForOnboarding()
+                                },
+                                onToggleAudioOptIn = { enabled ->
+                                    isAudioOptIn = enabled
+                                    runtimePrefs.setAudioOptIn(enabled)
+                                    env.applyAudioSettingsToXournalXml(audioEnabled = enabled)
+                                    NotesHomeConfigManager.sync(context, env)
+                                    if (enabled && !isMicPermissionGranted) {
+                                        requestMicPermissionForOnboarding()
+                                    }
+                                },
+                                onRequestMicPermission = {
+                                    requestMicPermissionForOnboarding()
+                                },
+                                onContinue = {
+                                    // Onboarding audio recording choice must overwrite any cloud-restored audio config.
+                                    runtimePrefs.setAudioOptIn(isAudioOptIn)
+                                    env.applyAudioSettingsToXournalXml(audioEnabled = isAudioOptIn)
+                                    NotesHomeConfigManager.sync(context, env)
+                                    val nextPage = if (didRestoreCloudSettings) 4 else 3
+                                    scope.launch { pagerState.animateScrollToPage(nextPage) }
+                                }
+                            )
                             3 -> OnboardingSettingsPage(
                                 context = context,
-                                isMicPermissionGranted = isMicPermissionGranted,
-                                onRequestMicPermission = { requestMicPermissionForOnboarding() },
                                 onContinue = {
                                     scope.launch { pagerState.animateScrollToPage(4) }
                                 }
                             )
                             4 -> OnboardingCloudBackupPage(
                                 context = context,
+                                isUsingAppDataFolder = env.isUsingAppDataFolder(),
                                 onContinue = {
                                     scope.launch { pagerState.animateScrollToPage(5) }
                                 }
@@ -1114,6 +1234,43 @@ fun OnboardingScreen(
                 }
             }
         }
+    }
+
+    if (showRestoreSettingsDialog) {
+        val currentDeviceId = remember {
+            dev.ilamparithi.aournalpp.backup.model.DeviceIdentity.getDeviceId(context)
+        }
+        OnboardingRestoreSettingsDialog(
+            profiles = restoreDeviceProfiles,
+            currentDeviceId = currentDeviceId,
+            isLoading = isLoadingDeviceProfiles,
+            isApplying = isApplyingDeviceSettings,
+            errorMessage = deviceProfilesError,
+            onRestoreSelected = { profile ->
+                val srv = restoreSettingsService ?: return@OnboardingRestoreSettingsDialog
+                val localFolder = restoreSettingsLocalFolder ?: return@OnboardingRestoreSettingsDialog
+                isApplyingDeviceSettings = true
+                scope.launch {
+                    val engine = BackupEngine(context, env, CredentialsVault.getInstance(context))
+                    val dlRes = engine.downloadDeviceConfigToLocal(srv, profile, localFolder)
+                    val restored = dlRes.isSuccess && NotesHomeConfigManager.restoreSettingsFromNotesHome(localFolder, context, env)
+                    isApplyingDeviceSettings = false
+                    if (restored) {
+                        didRestoreCloudSettings = true
+                        isAudioOptIn = runtimePrefs.isAudioOptIn()
+                        showRestoreSettingsDialog = false
+                        pagerState.animateScrollToPage(2)
+                    } else {
+                        deviceProfilesError = dlRes.exceptionOrNull()?.message
+                            ?: context.getString(R.string.title_onboarding_restoring_failed)
+                    }
+                }
+            },
+            onSkip = {
+                showRestoreSettingsDialog = false
+                scope.launch { pagerState.animateScrollToPage(2) }
+            }
+        )
     }
 }
 }

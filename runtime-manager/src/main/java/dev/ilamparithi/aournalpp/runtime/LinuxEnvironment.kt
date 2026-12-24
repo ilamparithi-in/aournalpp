@@ -217,11 +217,35 @@ class LinuxEnvironment(private val context: Context) {
     val defaultNotesDir: File
         get() = File(Environment.getExternalStorageDirectory(), "Documents/Notes")
 
+    /**
+     * App-private internal notes folder (`files/home/Notes`).
+     * Exempt from Scoped Storage / `MANAGE_EXTERNAL_STORAGE` and already exposed via
+     * FileProvider (`internal_notes`), though deleted on app uninstall or data clear.
+     */
+    val appDataNotesDir: File
+        get() = File(homeDir, "Notes")
+
     val sharedDocumentsNotesDir: File
         get() = getNotesDirectory()
 
     val sharedDownloadsDir: File
         get() = File(Environment.getExternalStorageDirectory(), "Download")
+
+    fun isAppDataFolder(dir: File = getNotesDirectory()): Boolean =
+        StorageLocationPolicy.isAppDataDirectory(
+            dir = dir,
+            appFilesDir = rootDir,
+            appExternalFilesDir = try { context.getExternalFilesDir(null) } catch (_: Exception) { null }
+        )
+
+    fun isUsingAppDataFolder(): Boolean = isAppDataFolder(getNotesDirectory())
+
+    fun requiresStoragePermission(dir: File = getNotesDirectory()): Boolean =
+        StorageLocationPolicy.requiresStoragePermission(
+            dir = dir,
+            appFilesDir = rootDir,
+            appExternalFilesDir = try { context.getExternalFilesDir(null) } catch (_: Exception) { null }
+        )
 
     fun getNotesDirectory(): File {
         val prefs = AppPreferences.getGeneralPrefs(context)
@@ -287,12 +311,14 @@ class LinuxEnvironment(private val context: Context) {
         }
     }
 
-    fun setNotesDirectory(newPath: String) {
+    fun setNotesDirectory(newPath: String, syncConfigFromOld: Boolean = true) {
         val oldNotesDir = getNotesDirectory()
         val prefs = AppPreferences.getGeneralPrefs(context)
         prefs.edit().putString(PREF_KEY_NOTES_DIR, newPath).apply()
         val newNotesDir = File(newPath)
-        NotesHomeConfigManager.copyConfigToNewNotesHome(oldNotesDir, newNotesDir, context, this)
+        if (syncConfigFromOld) {
+            NotesHomeConfigManager.copyConfigToNewNotesHome(oldNotesDir, newNotesDir, context, this)
+        }
         ensureDirectoryTree()
         ensureGtkBookmarks()
     }
@@ -703,6 +729,18 @@ class LinuxEnvironment(private val context: Context) {
                 Files.isSymbolicLink(homeNotes.toPath())
             } catch (e: Exception) {
                 false
+            }
+
+            // When Notes Home itself is the internal app-data folder (`files/home/Notes`),
+            // keep it as a real directory instead of creating a self-referential symlink.
+            if (StorageLocationPolicy.isSameDirectory(documentsNotes, homeNotes)) {
+                if (isSymlink) {
+                    homeNotes.delete()
+                }
+                if (!homeNotes.exists()) {
+                    homeNotes.mkdirs()
+                }
+                return
             }
 
             if (!homeNotes.exists() && !isSymlink) {

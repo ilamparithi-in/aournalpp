@@ -25,6 +25,7 @@ class AppPreferences(private val context: Context) {
         const val PREF_KEY_AUDIO_BITRATE_KBPS = "pref_audio_bitrate_kbps"
         const val PREF_KEY_AUDIO_OPT_IN = "pref_audio_opt_in"
         const val PREF_KEY_MIC_PERMISSION_REQUESTED = "pref_mic_permission_requested"
+        const val PREF_KEY_NOTIFICATION_PERMISSION_REQUESTED = "pref_notification_permission_requested"
 
         fun getGeneralPrefs(context: Context): SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -124,6 +125,13 @@ class AppPreferences(private val context: Context) {
 
     fun setMicPermissionRequested(requested: Boolean) {
         prefs.edit().putBoolean(PREF_KEY_MIC_PERMISSION_REQUESTED, requested).apply()
+    }
+
+    fun wasNotificationPermissionRequested(): Boolean =
+        prefs.getBoolean(PREF_KEY_NOTIFICATION_PERMISSION_REQUESTED, false)
+
+    fun setNotificationPermissionRequested(requested: Boolean) {
+        prefs.edit().putBoolean(PREF_KEY_NOTIFICATION_PERMISSION_REQUESTED, requested).apply()
     }
 
     fun isReduceAnimations(): Boolean =

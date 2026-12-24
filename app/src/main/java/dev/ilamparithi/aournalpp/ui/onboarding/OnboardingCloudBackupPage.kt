@@ -30,11 +30,13 @@ import dev.ilamparithi.aournalpp.ui.cloud.CloudProviderIcon
 @Composable
 fun OnboardingCloudBackupPage(
     context: Context,
+    isUsingAppDataFolder: Boolean = false,
     onContinue: () -> Unit
 ) {
     val vault = remember { CredentialsVault.getInstance(context) }
     val services by vault.servicesFlow.collectAsStateWithLifecycle()
     var showServiceConfigDialog by remember { mutableStateOf(false) }
+    val emphasizeBackup = isUsingAppDataFolder && services.isEmpty()
 
     Column(
         modifier = Modifier
@@ -48,13 +50,16 @@ fun OnboardingCloudBackupPage(
             modifier = Modifier
                 .size(76.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(
+                    if (emphasizeBackup) MaterialTheme.colorScheme.errorContainer
+                    else MaterialTheme.colorScheme.primaryContainer
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Cloud,
+                imageVector = if (emphasizeBackup) Icons.Default.WarningAmber else Icons.Default.Cloud,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (emphasizeBackup) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(38.dp)
             )
         }
@@ -62,7 +67,10 @@ fun OnboardingCloudBackupPage(
         Spacer(modifier = Modifier.height(18.dp))
 
         Text(
-            text = androidx.compose.ui.res.stringResource(R.string.title_onboarding_cloud_step),
+            text = androidx.compose.ui.res.stringResource(
+                if (emphasizeBackup) R.string.title_onboarding_cloud_app_data
+                else R.string.title_onboarding_cloud_step
+            ),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -73,11 +81,42 @@ fun OnboardingCloudBackupPage(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = androidx.compose.ui.res.stringResource(R.string.desc_onboarding_cloud_step),
+            text = androidx.compose.ui.res.stringResource(
+                if (emphasizeBackup) R.string.desc_onboarding_cloud_app_data
+                else R.string.desc_onboarding_cloud_step
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+
+        if (emphasizeBackup) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(R.string.banner_onboarding_cloud_app_data),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -256,9 +295,13 @@ fun OnboardingCloudBackupPage(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.action_skip_cloud),
+                    text = androidx.compose.ui.res.stringResource(
+                        if (emphasizeBackup) R.string.action_skip_cloud_risk
+                        else R.string.action_skip_cloud
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (emphasizeBackup) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

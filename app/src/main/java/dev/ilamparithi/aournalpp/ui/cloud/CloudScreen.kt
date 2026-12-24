@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ilamparithi.aournalpp.AournalppApplication
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.backup.engine.ConflictPersistenceManager
+import dev.ilamparithi.aournalpp.ui.onboarding.findActivity
 import dev.ilamparithi.aournalpp.ui.animation.AppAnimatedContent
 import dev.ilamparithi.aournalpp.ui.animation.AppAnimatedVisibility
 import dev.ilamparithi.aournalpp.ui.animation.appAnimateFloatAsState
@@ -827,7 +828,29 @@ fun CloudScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
                                 onClick = {
-                                    notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                        val runtimePrefs = dev.ilamparithi.aournalpp.runtime.AppPreferences(context)
+                                        val shouldShowRationale = context.findActivity()
+                                            ?.shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS) == true
+                                        when (
+                                            dev.ilamparithi.aournalpp.ui.onboarding.decideNotificationPermissionAction(
+                                                hasPermission = hasNotificationPermission,
+                                                wasRequestedBefore = runtimePrefs.wasNotificationPermissionRequested(),
+                                                shouldShowRationale = shouldShowRationale
+                                            )
+                                        ) {
+                                            dev.ilamparithi.aournalpp.ui.onboarding.PermissionRequestAction.ALLOW -> {
+                                                hasNotificationPermission = true
+                                            }
+                                            dev.ilamparithi.aournalpp.ui.onboarding.PermissionRequestAction.REQUEST_RUNTIME -> {
+                                                runtimePrefs.setNotificationPermissionRequested(true)
+                                                notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                            dev.ilamparithi.aournalpp.ui.onboarding.PermissionRequestAction.OPEN_APP_SETTINGS -> {
+                                                dev.ilamparithi.aournalpp.ui.onboarding.launchNotificationSettings(context)
+                                            }
+                                        }
+                                    }
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)

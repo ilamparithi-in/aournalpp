@@ -82,14 +82,16 @@ import java.util.UUID
 @Composable
 fun ServiceConfigDialog(
     initialService: ServiceConfig? = null,
+    initialProviderType: StorageProviderType = StorageProviderType.NEXTCLOUD,
+    dismissOnClickOutside: Boolean = true,
     existingServices: List<ServiceConfig> = emptyList(),
     onDismissRequest: () -> Unit,
     onSaveService: (ServiceConfig) -> Unit
 ) {
     val context = LocalContext.current
-    val serviceKey = initialService?.id ?: "new_service"
+    val serviceKey = initialService?.id ?: "new_service_${initialProviderType.id}"
     var name by remember(serviceKey) { mutableStateOf(initialService?.name ?: "") }
-    var selectedType by remember(serviceKey) { mutableStateOf(initialService?.providerType ?: StorageProviderType.NEXTCLOUD) }
+    var selectedType by remember(serviceKey) { mutableStateOf(initialService?.providerType ?: initialProviderType) }
     var serverUrl by remember(serviceKey) { mutableStateOf(initialService?.serverUrl ?: "") }
     var host by remember(serviceKey) { mutableStateOf(initialService?.host ?: "") }
     var port by remember(serviceKey) { mutableIntStateOf(initialService?.port ?: (selectedType.defaultPort ?: 443)) }
@@ -194,7 +196,10 @@ fun ServiceConfigDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = dismissOnClickOutside
+        ),
         modifier = Modifier
             .fillMaxWidth(0.92f)
             .padding(vertical = 16.dp),

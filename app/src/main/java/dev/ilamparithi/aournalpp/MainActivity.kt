@@ -49,8 +49,10 @@ import androidx.compose.material3.Button
 import androidx.compose.ui.res.stringResource
 import dev.ilamparithi.aournalpp.ui.promptWidth
 import dev.ilamparithi.aournalpp.ui.cloud.CloudSubpage
-import dev.ilamparithi.aournalpp.ui.onboarding.checkStoragePermissionGranted
+import dev.ilamparithi.aournalpp.ui.onboarding.hasActiveStorageAccess
 import dev.ilamparithi.aournalpp.ui.onboarding.launchStoragePermissionSettings
+import dev.ilamparithi.aournalpp.ui.shell.AppTab
+import dev.ilamparithi.aournalpp.backup.worker.CloudBackupReminderPolicy
 import dev.ilamparithi.aournalpp.ui.workspace.ActiveWorkspacePortalScreen
 import dev.ilamparithi.aournalpp.backup.engine.ConflictPersistenceManager
 import androidx.compose.runtime.DisposableEffect
@@ -153,6 +155,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingIntentToProcess: Intent? = null
+    private var isColdLaunch: Boolean = false
     private val externalFileToOpen = androidx.compose.runtime.mutableStateOf<Pair<File, Boolean>?>(null)
     private val externalActiveNoteToPrompt = androidx.compose.runtime.mutableStateOf<Pair<File, ActiveNotesTracker.ActiveNoteMatch>?>(null)
     private val externalAutosaveToPrompt = androidx.compose.runtime.mutableStateOf<Pair<NoteDocument, AutosaveInfo>?>(null)
@@ -221,6 +224,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isColdLaunch = savedInstanceState == null
         enableEdgeToEdge()
 
         val appContext = applicationContext
@@ -240,19 +244,48 @@ class MainActivity : ComponentActivity() {
                 val targetMassDeletionServiceId by pendingMassDeletionServiceId
 
                 var isStorageRevokedPostOnboarding by remember { mutableStateOf(false) }
+                var showAppDataBackupReminder by remember { mutableStateOf(false) }
+                var hasEvaluatedBackupReminderThisLaunch by rememberSaveable { mutableStateOf(false) }
                 val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
                 DisposableEffect(lifecycleOwner, isOnboardingCompleted) {
                     if (!isOnboardingCompleted) return@DisposableEffect onDispose {}
                     val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
                         if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                            isStorageRevokedPostOnboarding = !checkStoragePermissionGranted(this@MainActivity)
+                            isStorageRevokedPostOnboarding = !hasActiveStorageAccess(this@MainActivity)
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
-                    isStorageRevokedPostOnboarding = !checkStoragePermissionGranted(this@MainActivity)
+                    isStorageRevokedPostOnboarding = !hasActiveStorageAccess(this@MainActivity)
                     onDispose {
                         lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
+
+                LaunchedEffect(state, isOnboardingCompleted, isStorageRevokedPostOnboarding) {
+                    if (isColdLaunch &&
+                        !hasEvaluatedBackupReminderThisLaunch &&
+                        state is BootstrapState.Ready &&
+                        isOnboardingCompleted &&
+                        !isStorageRevokedPostOnboarding
+                    ) {
+                        hasEvaluatedBackupReminderThisLaunch = true
+                        val env = LinuxEnvironment(this@MainActivity)
+                        val backupPrefs = BackupPreferences(this@MainActivity)
+                        val hasCloudBackup = CredentialsVault.getInstance(this@MainActivity)
+                            .getAllServices()
+                            .any { it.isEnabled && it.isCompleteBackupEnabled }
+                        val evaluation = CloudBackupReminderPolicy.evaluateOnAppOpen(
+                            isOnboardingCompleted = isOnboardingCompleted,
+                            isUsingAppDataFolder = env.isUsingAppDataFolder(),
+                            hasCloudBackupConfigured = hasCloudBackup,
+                            isNeverRemind = backupPrefs.isAppDataBackupReminderNever,
+                            currentOpenCount = backupPrefs.appDataBackupReminderOpenCount
+                        )
+                        backupPrefs.appDataBackupReminderOpenCount = evaluation.nextOpenCount
+                        if (evaluation.shouldShow) {
+                            showAppDataBackupReminder = true
+                        }
                     }
                 }
 
@@ -421,7 +454,16 @@ class MainActivity : ComponentActivity() {
                                     Text(stringResource(R.string.permission_storage_revoked_title))
                                 },
                                 text = {
-                                    Text(stringResource(R.string.permission_storage_revoked_desc))
+                                    androidx.compose.foundation.layout.Column(
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(stringResource(R.string.permission_storage_revoked_desc))
+                                        Text(
+                                            text = stringResource(R.string.permission_storage_revoked_app_data_note),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 },
                                 confirmButton = {
                                     Button(
@@ -430,6 +472,85 @@ class MainActivity : ComponentActivity() {
                                         }
                                     ) {
                                         Text(stringResource(R.string.action_open_settings))
+                                    }
+                                },
+                                dismissButton = {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            val localEnv = LinuxEnvironment(this@MainActivity)
+                                            val appDataPath = localEnv.appDataNotesDir.absolutePath
+                                            localEnv.setNotesDirectory(appDataPath, syncConfigFromOld = false)
+                                            BackupPreferences(this@MainActivity).resetAppDataBackupReminderCount()
+                                            DocumentRepository.invalidateAllCaches()
+                                            dev.ilamparithi.aournalpp.data.AppPreferences.notifyChanged(
+                                                this@MainActivity,
+                                                LinuxEnvironment.PREF_KEY_NOTES_DIR
+                                            )
+                                            isStorageRevokedPostOnboarding = !hasActiveStorageAccess(this@MainActivity, localEnv)
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.action_switch_to_app_data))
+                                    }
+                                }
+                            )
+                        }
+
+                        if (isOnboardingCompleted && showAppDataBackupReminder && !isStorageRevokedPostOnboarding) {
+                            val dismissAsRemindLater = {
+                                BackupPreferences(this@MainActivity).resetAppDataBackupReminderCount()
+                                showAppDataBackupReminder = false
+                            }
+                            AlertDialog(
+                                onDismissRequest = dismissAsRemindLater,
+                                properties = androidx.compose.ui.window.DialogProperties(
+                                    dismissOnBackPress = true,
+                                    dismissOnClickOutside = true
+                                ),
+                                modifier = Modifier.promptWidth(),
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Cloud,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                title = {
+                                    Text(
+                                        text = stringResource(R.string.cloud_backup_reminder_title),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
+                                text = {
+                                    Text(stringResource(R.string.cloud_backup_reminder_desc))
+                                },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            BackupPreferences(this@MainActivity).resetAppDataBackupReminderCount()
+                                            showAppDataBackupReminder = false
+                                            pendingTabNavigation.value = AppTab.CLOUD.id
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.action_set_up_backup))
+                                    }
+                                },
+                                dismissButton = {
+                                    Row {
+                                        androidx.compose.material3.TextButton(
+                                            onClick = {
+                                                val prefs = BackupPreferences(this@MainActivity)
+                                                prefs.resetAppDataBackupReminderCount()
+                                                prefs.isAppDataBackupReminderNever = true
+                                                showAppDataBackupReminder = false
+                                            }
+                                        ) {
+                                            Text(stringResource(R.string.action_never_remind))
+                                        }
+                                        androidx.compose.material3.TextButton(
+                                            onClick = dismissAsRemindLater
+                                        ) {
+                                            Text(stringResource(R.string.action_remind_me_later))
+                                        }
                                     }
                                 }
                             )
