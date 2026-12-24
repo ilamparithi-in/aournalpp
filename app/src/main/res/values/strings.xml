@@ -170,6 +170,16 @@
     <string name="onboarding_welcome_title" translatable="false">Aournal++</string>
     <!-- Step 1 Welcome description -->
     <string name="onboarding_welcome_desc">The most powerful notetaking app now on Android with an enhanced experience.</string>
+    <!-- Step 2 Permissions overview title -->
+    <string name="onboarding_permissions_title">Permissions</string>
+    <!-- Step 2 Permissions overview description -->
+    <string name="onboarding_permissions_desc">Aournal++ needs the following permissions to store your notes and keep you updated. Tap a card below to grant access.</string>
+    <!-- Step 2 Storage permission card title -->
+    <string name="onboarding_storage_card_title">All Files Access</string>
+    <!-- Step 2 Storage permission card description -->
+    <string name="onboarding_storage_card_desc">Required to store notes and configs directly in your chosen folder due to Android storage limitations.</string>
+    <!-- Accessibility label for tapping a permission card -->
+    <string name="onboarding_permission_tap_to_grant">Grant permission</string>
     <!-- Step 2 Storage permission title -->
     <string name="onboarding_storage_title">Storage Permission</string>
     <!-- Step 2 Storage permission description -->
