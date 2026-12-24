@@ -462,7 +462,7 @@ fun FilesStorageSettingsScreen(
                     val notebooksPreset = File(documentBase, "Documents/Notebooks").absolutePath
 
                     val presetButtons = listOf(
-                        ConnectedButtonItem(appDataNotesPath, stringResource(R.string.action_switch_to_app_data)),
+                        ConnectedButtonItem(appDataNotesPath, stringResource(R.string.pref_preset_app_data)),
                         ConnectedButtonItem(notesPreset, stringResource(R.string.pref_preset_notes)),
                         ConnectedButtonItem(xoppPreset, stringResource(R.string.pref_preset_xournal)),
                         ConnectedButtonItem(notebooksPreset, stringResource(R.string.pref_preset_notebooks))
@@ -860,18 +860,12 @@ private fun FileNameTemplateSection(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = stringResource(R.string.template_live_preview_badge),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.template_live_preview_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Text(
                             text = getTemplateTargetLabel(selectedTarget),
                             style = MaterialTheme.typography.labelSmall,

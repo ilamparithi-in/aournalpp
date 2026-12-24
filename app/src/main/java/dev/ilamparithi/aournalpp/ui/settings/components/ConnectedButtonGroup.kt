@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -273,14 +274,16 @@ fun <T> ConnectedButtonGroup(
                         )
                         Spacer(modifier = Modifier.width(iconSpacer))
                     }
+                    val allowWrap = !isScrollable && height > 36.dp
                     Text(
                         text = item.label,
                         style = if (height <= 36.dp) MaterialTheme.typography.labelMedium else if (items.size >= 5) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = animatedContentColor,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = if (allowWrap) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.basicMarquee()
+                        modifier = if (allowWrap) Modifier else Modifier.basicMarquee()
                     )
                 }
             }
@@ -489,14 +492,16 @@ fun <T> MultiSelectConnectedButtonGroup(
                         )
                         Spacer(modifier = Modifier.width(iconSpacer))
                     }
+                    val allowWrap = !isScrollable && height > 36.dp
                     Text(
                         text = item.label,
                         style = if (height <= 36.dp) MaterialTheme.typography.labelMedium else if (items.size >= 5) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = animatedContentColor,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = if (allowWrap) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.basicMarquee()
+                        modifier = if (allowWrap) Modifier else Modifier.basicMarquee()
                     )
                 }
             }

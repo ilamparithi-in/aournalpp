@@ -1016,8 +1016,6 @@
     <string name="cloud_never_synced">Never synced</string>
     <!-- Cloud Sync Hub Overview Card Title -->
     <string name="cloud_sync_hub_title">Cloud Sync Hub</string>
-    <!-- Cloud Overview Card Subtitle. %1$d is active count, %2$d is total count, %3$s is last sync string -->
-    <string name="cloud_services_active_summary">%1$d of %2$d services active • Last sync: %3$s</string>
     <!-- Button to open conflicts dialog -->
     <string name="cloud_action_resolve_conflicts">Resolve Conflicts</string>
     <string name="cloud_conflicts_button">Conflicts</string>
@@ -1332,10 +1330,11 @@
     <string name="pref_storage_location_title">Storage Location</string>
     <string name="pref_notes_storage_folder">Notes Storage Folder</string>
     <string name="pref_folder_presets_title">Documents Folder Presets</string>
+    <string name="pref_preset_app_data">App Data</string>
     <string name="pref_preset_notes">Notes</string>
     <string name="pref_preset_xournal">Xournal++</string>
     <string name="pref_preset_notebooks">Notebooks</string>
-    <string name="action_browse_system">Browse System…</string>
+    <string name="action_browse_system">Browse…</string>
     <string name="action_custom_path">Custom Path…</string>
 
     <!-- Dialog: Custom Notes Folder -->
@@ -1374,8 +1373,8 @@
     <string name="template_target_export_pdf">Export PDF</string>
     <string name="template_target_share_pdf">Share PDF</string>
     <string name="template_target_share_xopp">Share XOPP</string>
-    <string name="template_live_preview_badge">LIVE PREVIEW</string>
-    <string name="template_live_preview_sample_context">Evaluated with sample note \'Mechanics_Lecture\' in \'Physics_101\'</string>
+    <string name="template_live_preview_badge">Preview:</string>
+    <string name="template_live_preview_sample_context">Evaluated with sample note \'Mechanics_Lecture\' ({name}) in \'Physics_101\' ({folder})</string>
     <string name="template_invalid_syntax">Invalid template syntax</string>
     <string name="template_pattern_field_label">%1$s Pattern</string>
     <string name="action_reset_pattern_desc">Reset pattern to default</string>

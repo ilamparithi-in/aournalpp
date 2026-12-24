@@ -24,6 +24,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -642,24 +643,26 @@ fun CloudScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             val nonPendingServices = services.filter { it.id !in pendingDeletedServiceIds }
-                            val enabledCount = nonPendingServices.count { it.isEnabled }
                             val lastSyncEpoch = nonPendingServices.maxOfOrNull { it.lastSyncedAtEpochMs } ?: 0L
-                            val neverSyncedText = stringResource(R.string.cloud_never_synced)
-                            val lastSyncFormatted = if (lastSyncEpoch > 0) {
-                                FormatUtils.formatDateTimeMedium(lastSyncEpoch)
-                            } else neverSyncedText
+                            val lastSyncText = if (lastSyncEpoch > 0) {
+                                stringResource(R.string.cloud_last_synced, FormatUtils.formatDateTimeMedium(lastSyncEpoch))
+                            } else {
+                                stringResource(R.string.cloud_never_synced)
+                            }
 
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.weight(1f, fill = false)
                             ) {
                                 Text(
-                                    text = stringResource(R.string.cloud_services_active_summary, enabledCount, nonPendingServices.size, lastSyncFormatted),
+                                    text = lastSyncText,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    modifier = Modifier
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .basicMarquee(),
+                                    maxLines = 1
                                 )
                             }
                         }
