@@ -355,6 +355,7 @@ fun CloudScreen(
     var servicePendingDeletion by remember { mutableStateOf<ServiceConfig?>(null) }
 
     val isSyncRunningByManager by FileTransferQueueManager.isSyncRunning.collectAsStateWithLifecycle()
+    val syncStatusMessage by FileTransferQueueManager.syncStatusMessage.collectAsStateWithLifecycle()
     var isLocalSyncRunning by remember { mutableStateOf(false) }
     val isGlobalSyncRunning = isSyncRunningByManager || isLocalSyncRunning
 
@@ -1362,13 +1363,84 @@ fun CloudScreen(
                 }
             }
 
-            // Transfer Items or Empty State
+            // Overall Sync Progress Banner (visible during discovery or active transfers)
+            if (isGlobalSyncRunning && queueCloudFilteredItems.isNotEmpty()) {
+                item {
+                    val totalItems = queueCloudFilteredItems.size
+                    val doneItems = queueCompletedCount + queueFailedCount
+                    val progressFraction = (doneItems.toFloat() / totalItems.toFloat()).coerceIn(0f, 1f)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = syncStatusMessage ?: stringResource(
+                                            R.string.cloud_queue_overall_progress,
+                                            doneItems,
+                                            totalItems,
+                                            FormatUtils.formatNumber(progressFraction * 100f, maxDecimals = 0)
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "$doneItems/$totalItems",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { progressFraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Transfer Items or Empty / Discovering State
             if (queueFilteredItems.isEmpty()) {
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                        color = if (isGlobalSyncRunning) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        }
                     ) {
                         Column(
                             modifier = Modifier
@@ -1377,18 +1449,33 @@ fun CloudScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.HourglassEmpty,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.queue_empty_desc),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (isGlobalSyncRunning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    strokeWidth = 3.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = syncStatusMessage ?: stringResource(R.string.cloud_queue_syncing_discovering),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.HourglassEmpty,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.queue_empty_desc),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -1588,6 +1675,7 @@ fun CloudScreen(
             onDismissRequest = { showExclusionDialog = false },
             onSaveFilter = { config ->
                 vault.saveExclusionFilter(config)
+                CredentialsVault.saveExclusionFilterToNotesHome(LinuxEnvironment(context).getNotesDirectory(), config)
                 backupPrefs.isSyncTrashEnabled = config.syncTrash
                 refreshState()
                 coroutineScope.launch {

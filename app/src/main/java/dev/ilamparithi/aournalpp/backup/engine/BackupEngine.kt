@@ -92,6 +92,45 @@ class BackupEngine(
         fun hasContentChanges(f1: File, f2: File): Boolean = ConfigDiffSyncEngine.hasContentChanges(f1, f2)
 
         /**
+         * Determines whether a relative path belongs to the requested restore scope.
+         * Folder metadata (`.aoppfolder`) travels with notes so restored folders keep their
+         * colors, icons, and sorting even when device configs are restored separately.
+         */
+        fun shouldIncludeInRestoreScope(
+            relPath: String,
+            restoreNotes: Boolean,
+            restoreConfigs: Boolean
+        ): Boolean {
+            val normalized = relPath.trim().replace('\\', '/')
+            val isFolderMeta = normalized == ".aoppfolder" || normalized.endsWith("/.aoppfolder")
+            if (isFolderMeta) {
+                return restoreNotes || restoreConfigs
+            }
+            val isCfg = isConfigFile(normalized)
+            return if (isCfg) restoreConfigs else restoreNotes
+        }
+
+        /**
+         * Returns true when a remote listing error represents a genuinely missing directory
+         * (e.g., HTTP 404 or "no such file/directory") rather than an auth, network, or server error.
+         */
+        fun isRemoteNotFoundError(throwable: Throwable?): Boolean {
+            val msg = throwable?.message.orEmpty()
+            return msg.contains("404") ||
+                msg.contains("not found", ignoreCase = true) ||
+                msg.contains("no such", ignoreCase = true) ||
+                msg.contains("does not exist", ignoreCase = true) ||
+                msg.contains("550")
+        }
+
+        internal fun buildTransferId(
+            directionPrefix: String,
+            serviceId: String,
+            scope: String,
+            relativePath: String
+        ): String = "${directionPrefix}_${serviceId}_${scope}_${relativePath.hashCode()}"
+
+        /**
          * Resolves and bounds-checks a subpath strictly within the designated base directory.
          * Throws SecurityException on canonical path traversal attempts (SEC-03).
          */
@@ -319,10 +358,12 @@ class BackupEngine(
         }
 
         FileTransferQueueManager.setSyncActive(true)
+        FileTransferQueueManager.setSyncStatusMessage("Connecting to ${serviceConfig.name}…")
+        updateSyncActiveFlag(true, serviceConfig.name)
 
         try {
             // Verify reachability
-            provider.testConnection().getOrThrow()
+            check(provider.testConnection().getOrThrow()) { "Connection test failed for ${serviceConfig.name}" }
 
             // Re-scope legacy .config/ and .aoppfolder rows from 'notes' to 'config'
             syncDao.migrateConfigScopes()
@@ -337,6 +378,7 @@ class BackupEngine(
             }
 
             // Step 1 & 2: Discover and Reconcile across Complete Backup and Custom Mappings
+            FileTransferQueueManager.setSyncStatusMessage("Discovering files on ${serviceConfig.name}…")
             val scanner = BackupScanner(environment, vault.getExclusionFilter())
             val baseEntities = syncDao.getAllForService(serviceConfig.id)
             val baseMap = baseEntities.associateBy { "${it.scope}:${it.relativePath}" }
@@ -345,13 +387,17 @@ class BackupEngine(
 
             // Domain A: Complete Backup (Notes & Config)
             if (serviceConfig.isCompleteBackupEnabled && (restoreNotes || restoreConfigs)) {
-                fun matchesRestoreScope(relPath: String): Boolean {
-                    val isCfg = isConfigFile(relPath)
-                    return if (isCfg) restoreConfigs else restoreNotes
+                fun matchesRestoreScope(relPath: String): Boolean =
+                    shouldIncludeInRestoreScope(relPath, restoreNotes, restoreConfigs)
+                val baseCompleteMap = if (restoreOnly) {
+                    // During an explicit restore, compare local state directly against remote so
+                    // stale metadata rows can never classify missing local notes as deletions.
+                    emptyMap()
+                } else {
+                    baseEntities
+                        .filter { (it.scope == BackupScope.NOTES.id || it.scope == BackupScope.CONFIG.id) && matchesRestoreScope(it.relativePath) }
+                        .associateBy { it.relativePath }
                 }
-                val baseCompleteMap = baseEntities
-                    .filter { (it.scope == BackupScope.NOTES.id || it.scope == BackupScope.CONFIG.id) && matchesRestoreScope(it.relativePath) }
-                    .associateBy { it.relativePath }
                 val scannedComplete = scanner.scanCompleteBackup(baseCompleteMap)
                 val localCompleteMap = scannedComplete
                     .filter { matchesRestoreScope(it.relativePath) }
@@ -531,12 +577,24 @@ class BackupEngine(
                 conflicts.add(conflict)
             }
 
-            val totalCandidateDeletions = allPlans.sumOf { it.totalCandidateDeletions }
+            val totalCandidateDeletions = if (restoreOnly) 0 else allPlans.sumOf { it.totalCandidateDeletions }
             val totalRepoCount =
-                allPlans.sumOf { it.cleanUploads.size + it.cleanDownloads.size + it.alignedWithoutTransfer.size + it.conflicts.size + it.totalCandidateDeletions }
+                allPlans.sumOf {
+                    it.cleanUploads.size + it.cleanDownloads.size + it.alignedWithoutTransfer.size + it.conflicts.size +
+                        if (restoreOnly) 0 else it.totalCandidateDeletions
+                }
 
-            // Step 4: Evaluate Mass-Deletion Circuit Breaker (Section 6.3)
-            val cbEval = circuitBreaker.evaluate(serviceConfig, totalCandidateDeletions, totalRepoCount)
+            // Step 4: Evaluate Mass-Deletion Circuit Breaker (Section 6.3) - never trip during restoreOnly
+            val cbEval = if (restoreOnly) {
+                CircuitBreakerEvaluation(
+                    isTripped = false,
+                    candidateDeletionCount = 0,
+                    totalRepositoryCount = totalRepoCount,
+                    deletionPercentage = 0.0
+                )
+            } else {
+                circuitBreaker.evaluate(serviceConfig, totalCandidateDeletions, totalRepoCount)
+            }
 
             val filesUploaded = AtomicInteger(0)
             val filesDownloaded = AtomicInteger(0)
@@ -547,37 +605,38 @@ class BackupEngine(
             val totalBytesTransferred = AtomicLong(0L)
             val errors = Collections.synchronizedList(mutableListOf<String>())
 
-            if (cbEval.isTripped) {
-                Log.w(TAG, "Mass deletion halted by circuit breaker for ${serviceConfig.name}: ${cbEval.reason}")
-                errors.add("Mass deletion circuit breaker tripped: ${cbEval.reason}")
-                val candidates = (remoteDeletions + localDeletions).map { item ->
-                    dev.ilamparithi.aournalpp.notifications.MassDeletionCandidate(
-                        relativePath = item.relativePath,
-                        scope = item.scope,
-                        resolvedRemotePath = item.resolvedRemotePath,
-                        classificationName = item.classification.name
-                    )
+            if (!restoreOnly) {
+                if (cbEval.isTripped) {
+                    Log.w(TAG, "Mass deletion halted by circuit breaker for ${serviceConfig.name}: ${cbEval.reason}")
+                    errors.add("Mass deletion circuit breaker tripped: ${cbEval.reason}")
+                    val candidates = (remoteDeletions + localDeletions).map { item ->
+                        dev.ilamparithi.aournalpp.notifications.MassDeletionCandidate(
+                            relativePath = item.relativePath,
+                            scope = item.scope,
+                            resolvedRemotePath = item.resolvedRemotePath,
+                            classificationName = item.classification.name
+                        )
+                    }
+                    dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
+                        .recordMassDeletionHold(
+                            serviceId = serviceConfig.id,
+                            serviceName = serviceConfig.name,
+                            pendingCount = totalCandidateDeletions,
+                            candidates = candidates
+                        )
+                } else {
+                    dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
+                        .clearMassDeletionHold(serviceConfig.id)
                 }
-                dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
-                    .recordMassDeletionHold(
-                        serviceId = serviceConfig.id,
-                        serviceName = serviceConfig.name,
-                        pendingCount = totalCandidateDeletions,
-                        candidates = candidates
-                    )
-            } else {
-                dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
-                    .clearMassDeletionHold(serviceConfig.id)
             }
 
-            // Step 5: Execute Clean Ingress (Downloads)
-            processWithDynamicConcurrency(cleanDownloads) { item ->
-                val remoteMeta = item.remoteState ?: return@processWithDynamicConcurrency
+            // Enqueue all planned transfers upfront so Cloud tab & onboarding pill display
+            // accurate Queued / Total counts and overall progress immediately.
+            val plannedDownloadItems = cleanDownloads.mapNotNull { item ->
+                val remoteMeta = item.remoteState ?: return@mapNotNull null
                 val destFile = resolveDestinationForItem(environment, item, serviceConfig.customMappings)
-                destFile.parentFile?.mkdirs()
-
-                val transferId = "dl_${serviceConfig.id}_${item.scope}_${item.relativePath.hashCode()}"
-                val transferItem = TransferItem(
+                val transferId = buildTransferId("dl", serviceConfig.id, item.scope, item.relativePath)
+                Triple(item, destFile, TransferItem(
                     id = transferId,
                     serviceId = serviceConfig.id,
                     serviceName = serviceConfig.name,
@@ -588,8 +647,44 @@ class BackupEngine(
                     totalBytes = remoteMeta.sizeBytes,
                     scope = item.scope,
                     relativePath = item.relativePath
+                ))
+            }
+            val plannedUploadItems = cleanUploads.mapNotNull { item ->
+                val localState = item.localState ?: return@mapNotNull null
+                val transferId = buildTransferId("ul", serviceConfig.id, item.scope, item.relativePath)
+                Pair(item, TransferItem(
+                    id = transferId,
+                    serviceId = serviceConfig.id,
+                    serviceName = serviceConfig.name,
+                    localFilePath = localState.file.absolutePath,
+                    remotePath = item.resolvedRemotePath,
+                    fileName = localState.file.name,
+                    direction = TransferDirection.UPLOAD,
+                    totalBytes = localState.sizeBytes,
+                    scope = item.scope,
+                    relativePath = item.relativePath
+                ))
+            }
+            val allPlannedQueueItems = plannedDownloadItems.map { it.third } + plannedUploadItems.map { it.second }
+            if (allPlannedQueueItems.isNotEmpty()) {
+                FileTransferQueueManager.enqueueAll(allPlannedQueueItems)
+                FileTransferQueueManager.setSyncStatusMessage(
+                    if (restoreOnly) "Restoring ${allPlannedQueueItems.size} file(s) from ${serviceConfig.name}…"
+                    else "Syncing ${allPlannedQueueItems.size} file(s) with ${serviceConfig.name}…"
                 )
-                FileTransferQueueManager.enqueue(transferItem)
+            } else {
+                FileTransferQueueManager.setSyncStatusMessage(null)
+            }
+
+            val totalTransfersCount = allPlannedQueueItems.size
+            val completedTransfersCounter = AtomicInteger(0)
+
+            // Step 5: Execute Clean Ingress (Downloads)
+            processWithDynamicConcurrency(plannedDownloadItems) { (item, destFile, transferItem) ->
+                val remoteMeta = item.remoteState ?: return@processWithDynamicConcurrency
+                destFile.parentFile?.mkdirs()
+
+                val transferId = transferItem.id
                 FileTransferQueueManager.markStarted(transferId)
 
                 val dlResult = withTransferProvider { workerProvider ->
@@ -633,25 +728,14 @@ class BackupEngine(
                     errors.add("Download ${item.relativePath}: $err")
                     filesFailed.incrementAndGet()
                 }
+                val done = completedTransfersCounter.incrementAndGet()
+                onProgress?.invoke(done, totalTransfersCount, destFile.name)
             }
 
             // Step 6: Execute Clean Egress (Uploads)
-            processWithDynamicConcurrency(cleanUploads) { item ->
+            processWithDynamicConcurrency(plannedUploadItems) { (item, transferItem) ->
                 val localState = item.localState ?: return@processWithDynamicConcurrency
-                val transferId = "ul_${serviceConfig.id}_${item.scope}_${item.relativePath.hashCode()}"
-                val transferItem = TransferItem(
-                    id = transferId,
-                    serviceId = serviceConfig.id,
-                    serviceName = serviceConfig.name,
-                    localFilePath = localState.file.absolutePath,
-                    remotePath = item.resolvedRemotePath,
-                    fileName = localState.file.name,
-                    direction = TransferDirection.UPLOAD,
-                    totalBytes = localState.sizeBytes,
-                    scope = item.scope,
-                    relativePath = item.relativePath
-                )
-                FileTransferQueueManager.enqueue(transferItem)
+                val transferId = transferItem.id
                 FileTransferQueueManager.markStarted(transferId)
 
                 val ulResult = withTransferProvider { workerProvider ->
@@ -690,6 +774,8 @@ class BackupEngine(
                     errors.add("Upload ${item.relativePath}: $err")
                     filesFailed.incrementAndGet()
                 }
+                val done = completedTransfersCounter.incrementAndGet()
+                onProgress?.invoke(done, totalTransfersCount, localState.file.name)
             }
 
             // Step 7: Execute Remote Deletions (if not halted by circuit breaker)
@@ -866,6 +952,7 @@ class BackupEngine(
             )
         } finally {
             FileTransferQueueManager.setSyncActive(false)
+            updateSyncActiveFlag(false, serviceConfig.name)
             allWorkerProviders.forEach { pooled ->
                 try {
                     pooled.disconnect()
@@ -891,7 +978,7 @@ class BackupEngine(
         val provider = getStorageProvider(serviceConfig)
         var processed = 0
         try {
-            provider.testConnection().getOrThrow()
+            check(provider.testConnection().getOrThrow()) { "Connection test failed for ${serviceConfig.name}" }
             for (cand in hold.candidates) {
                 val classification = runCatching {
                     ReconciliationClassification.valueOf(cand.classificationName)
@@ -1736,18 +1823,22 @@ class BackupEngine(
         try {
             val provider = getStorageProvider(service)
             try {
-                provider.testConnection().getOrThrow()
+                check(provider.testConnection().getOrThrow()) { "Connection test failed for ${service.name}" }
                 val root = remotePath.trimEnd('/')
                 val currentDeviceId = DeviceIdentity.getDeviceId(context)
                 val profiles = mutableListOf<RemoteDeviceConfigProfile>()
 
-                val devicesEntries = provider.listFiles("$root/.devices").getOrNull().orEmpty()
+                val devicesEntries = provider.listFiles("$root/.devices").getOrElse { err ->
+                    if (isRemoteNotFoundError(err)) emptyList() else throw err
+                }
                 for (entry in devicesEntries) {
                     if (!entry.isDirectory) continue
                     val devId = File(entry.remotePath.trimEnd('/')).name
                     if (devId.isBlank()) continue
                     val configPath = "${entry.remotePath.trimEnd('/')}/.config"
-                    val configEntries = provider.listFiles(configPath).getOrNull().orEmpty()
+                    val configEntries = provider.listFiles(configPath).getOrElse { err ->
+                        if (isRemoteNotFoundError(err)) emptyList() else throw err
+                    }
                     if (configEntries.isEmpty()) continue
 
                     var deviceName = "Device ${devId.take(6)}"
@@ -1789,7 +1880,9 @@ class BackupEngine(
                 }
 
                 val legacyConfigPath = "$root/.config"
-                val legacyEntries = provider.listFiles(legacyConfigPath).getOrNull().orEmpty()
+                val legacyEntries = provider.listFiles(legacyConfigPath).getOrElse { err ->
+                    if (isRemoteNotFoundError(err)) emptyList() else throw err
+                }
                 if (legacyEntries.isNotEmpty()) {
                     profiles.add(
                         RemoteDeviceConfigProfile(
@@ -1823,6 +1916,10 @@ class BackupEngine(
      * Downloads all allowed configuration files from [profile] into `[localNotesDir]/.config/`.
      * Runs independently of the notes-restore [CrossProcessLock] so onboarding can apply a
      * chosen device's settings immediately while notes continue downloading in the background.
+     *
+     * Fails closed if listing fails, if no allowed config files are downloaded when some exist,
+     * or if any allowed config file fails to download. When restoring the current device's own
+     * profile, records baseline [SyncMetadataEntity] rows so subsequent syncs stay in sync.
      */
     suspend fun downloadDeviceConfigToLocal(
         service: ServiceConfig,
@@ -1833,12 +1930,15 @@ class BackupEngine(
         try {
             val provider = getStorageProvider(service)
             try {
-                provider.testConnection().getOrThrow()
+                check(provider.testConnection().getOrThrow()) { "Connection test failed for ${service.name}" }
                 val configRoot = profile.configRemotePath.trimEnd('/')
-                val entries = listRemoteRecursivelyOptional(provider, configRoot)
+                val entries = listRemoteRecursivelyOptional(provider, configRoot, throwOnUnexpectedError = true)
                 val targetConfigDir = File(localNotesDir, ".config").apply { mkdirs() }
                 val cleanPrefix = configRoot.trim('/').replace('\\', '/') + "/"
+                val deviceId = DeviceIdentity.getDeviceId(context)
+                var attempted = 0
                 var downloaded = 0
+                val failures = mutableListOf<String>()
 
                 for (entry in entries) {
                     if (entry.isDirectory) continue
@@ -1854,16 +1954,55 @@ class BackupEngine(
                         Log.w(TAG, "Skipping unsafe config path during device restore: $relPath", e)
                         continue
                     }
+                    attempted++
                     destFile.parentFile?.mkdirs()
                     onLog?.invoke("Downloading $relPath...")
                     val dl = provider.downloadFile(entry.remotePath, destFile) { _, _ -> }
-                    if (dl.isSuccess) {
+                    if (dl.isSuccess && destFile.exists()) {
                         downloaded++
+                        if (profile.isCurrentDevice) {
+                            if (entry.lastModifiedEpochMs > 0L) {
+                                destFile.setLastModified(entry.lastModifiedEpochMs)
+                            }
+                            val localSha = if (entry.contentHash?.length == 64) {
+                                entry.contentHash
+                            } else {
+                                BackupScanner.calculateSha256(destFile)
+                            }
+                            syncDao.insertOrUpdate(
+                                SyncMetadataEntity(
+                                    serviceId = service.id,
+                                    relativePath = relPath,
+                                    scope = BackupScope.CONFIG.id,
+                                    localSha256 = localSha,
+                                    remoteHash = entry.contentHash,
+                                    localLastModified = destFile.lastModified(),
+                                    remoteLastModified = entry.lastModifiedEpochMs,
+                                    sizeBytes = destFile.length(),
+                                    lastSyncedAt = System.currentTimeMillis(),
+                                    deviceId = deviceId,
+                                    isDeletedLocally = false,
+                                    isDeletedRemotely = false,
+                                    tombstoneEpochMs = 0L,
+                                    syncStatus = "IN_SYNC"
+                                )
+                            )
+                        }
                     } else {
-                        Log.w(TAG, "Failed downloading config $relPath: ${dl.exceptionOrNull()?.message}")
+                        val msg = dl.exceptionOrNull()?.message ?: "Download failed"
+                        Log.w(TAG, "Failed downloading config $relPath: $msg")
+                        failures.add("$relPath ($msg)")
                     }
                 }
-                Result.success(downloaded)
+                when {
+                    failures.isNotEmpty() -> Result.failure(
+                        IllegalStateException("Failed to download ${failures.size} config file(s): ${failures.take(3).joinToString(", ")}")
+                    )
+                    attempted == 0 -> Result.failure(
+                        IllegalStateException("No restorable configuration files found at ${profile.configRemotePath}")
+                    )
+                    else -> Result.success(downloaded)
+                }
             } finally {
                 provider.disconnect()
             }
@@ -1884,7 +2023,7 @@ class BackupEngine(
             try {
                 val provider = getStorageProvider(service)
                 try {
-                    provider.testConnection().getOrThrow()
+                    check(provider.testConnection().getOrThrow()) { "Connection test failed for ${service.name}" }
                     val listResult = provider.listFiles(remotePath)
                     val files = listResult.getOrElse { err ->
                         val msg = err.message.orEmpty()
@@ -2028,21 +2167,50 @@ class BackupEngine(
         provider: CloudStorageProvider,
         remoteDirectory: String,
         currentDepth: Int = 0,
-        maxDepth: Int = 15
+        maxDepth: Int = 15,
+        throwOnUnexpectedError: Boolean = true
     ): List<RemoteFileMetadata> {
         if (currentDepth > maxDepth) return emptyList()
-        val entries = provider.listFiles(remoteDirectory).getOrElse {
-            return emptyList()
+        val entries = provider.listFiles(remoteDirectory).getOrElse { err ->
+            if (!throwOnUnexpectedError || isRemoteNotFoundError(err)) {
+                return emptyList()
+            }
+            throw IllegalStateException("Failed to list remote directory '$remoteDirectory': ${err.message}", err)
         }
         val results = mutableListOf<RemoteFileMetadata>()
         for (entry in entries) {
             if (entry.isDirectory) {
-                results.addAll(listRemoteRecursivelyOptional(provider, entry.remotePath, currentDepth + 1, maxDepth))
+                results.addAll(
+                    listRemoteRecursivelyOptional(
+                        provider = provider,
+                        remoteDirectory = entry.remotePath,
+                        currentDepth = currentDepth + 1,
+                        maxDepth = maxDepth,
+                        throwOnUnexpectedError = throwOnUnexpectedError
+                    )
+                )
             } else {
                 results.add(entry)
             }
         }
         return results
+    }
+
+    private fun updateSyncActiveFlag(isSyncing: Boolean, serviceName: String?) {
+        try {
+            val flagFile = File(context.cacheDir, "sync_active.flag")
+            if (isSyncing) flagFile.createNewFile() else flagFile.delete()
+        } catch (_: Exception) {
+        }
+        try {
+            val intent = android.content.Intent(dev.ilamparithi.aournalpp.CanvasCommandReceiver.ACTION_SYNC_STATE_CHANGED).apply {
+                setPackage(context.packageName)
+                putExtra(dev.ilamparithi.aournalpp.CanvasCommandReceiver.EXTRA_IS_SYNCING, isSyncing)
+                putExtra(dev.ilamparithi.aournalpp.CanvasCommandReceiver.EXTRA_SERVICE_NAME, serviceName)
+            }
+            context.sendBroadcast(intent)
+        } catch (_: Exception) {
+        }
     }
 
     private suspend fun discoverRemoteNotesAndConfigs(

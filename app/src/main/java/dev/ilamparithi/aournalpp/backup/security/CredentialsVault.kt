@@ -161,6 +161,56 @@ class CredentialsVault private constructor(context: Context) {
             )
         }
 
+        fun saveExclusionFilterToNotesHome(notesHomeDir: java.io.File, config: ExclusionFilterConfig) {
+            try {
+                val configDir = java.io.File(notesHomeDir, ".config").apply { mkdirs() }
+                val dest = java.io.File(configDir, "exclusion_filter.json")
+                dest.writeText(serializeExclusionFilter(config).toString(2), Charsets.UTF_8)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to export exclusion_filter.json to notes home", e)
+            }
+        }
+
+        internal fun serializeExclusionFilter(config: ExclusionFilterConfig): JSONObject {
+            val obj = JSONObject()
+            obj.put("isWhitelistMode", config.isWhitelistMode)
+            obj.put("syncTrash", config.syncTrash)
+            obj.put("regexPatterns", JSONArray(config.regexPatterns))
+            obj.put("excludedExtensions", JSONArray(config.excludedExtensions))
+            config.includedExtensions?.let { obj.put("includedExtensions", JSONArray(it)) }
+            obj.put("excludedFolderPaths", JSONArray(config.excludedFolderPaths))
+            obj.put("skipDefaultTransient", config.skipDefaultTransient)
+            return obj
+        }
+
+        internal fun deserializeExclusionFilter(obj: JSONObject): ExclusionFilterConfig {
+            val regexArray = obj.optJSONArray("regexPatterns") ?: JSONArray()
+            val regexList = (0 until regexArray.length()).map { regexArray.getString(it) }
+
+            val extArray = obj.optJSONArray("excludedExtensions") ?: JSONArray()
+            val extSet = (0 until extArray.length()).map { extArray.getString(it) }.toSet()
+
+            val incArray = obj.optJSONArray("includedExtensions")
+            val incSet = incArray?.let { arr -> (0 until arr.length()).map { arr.getString(it) }.toSet() }
+
+            val folderArray = obj.optJSONArray("excludedFolderPaths") ?: JSONArray()
+            val folderSet = (0 until folderArray.length()).map { folderArray.getString(it) }.toSet()
+
+            val skipDefault = obj.optBoolean("skipDefaultTransient", true)
+            val isWhitelist = obj.optBoolean("isWhitelistMode", false)
+            val syncTrash = obj.optBoolean("syncTrash", false)
+
+            return ExclusionFilterConfig(
+                isWhitelistMode = isWhitelist,
+                syncTrash = syncTrash,
+                regexPatterns = regexList,
+                excludedExtensions = extSet,
+                includedExtensions = incSet,
+                excludedFolderPaths = folderSet,
+                skipDefaultTransient = skipDefault
+            )
+        }
+
         @androidx.annotation.VisibleForTesting
         fun resetInstanceForTesting() {
             synchronized(this) {
@@ -492,31 +542,7 @@ class CredentialsVault private constructor(context: Context) {
         }
         return try {
             val obj = JSONObject(jsonStr)
-            val regexArray = obj.optJSONArray("regexPatterns") ?: JSONArray()
-            val regexList = (0 until regexArray.length()).map { regexArray.getString(it) }
-
-            val extArray = obj.optJSONArray("excludedExtensions") ?: JSONArray()
-            val extSet = (0 until extArray.length()).map { extArray.getString(it) }.toSet()
-
-            val incArray = obj.optJSONArray("includedExtensions")
-            val incSet = incArray?.let { arr -> (0 until arr.length()).map { arr.getString(it) }.toSet() }
-
-            val folderArray = obj.optJSONArray("excludedFolderPaths") ?: JSONArray()
-            val folderSet = (0 until folderArray.length()).map { folderArray.getString(it) }.toSet()
-
-            val skipDefault = obj.optBoolean("skipDefaultTransient", true)
-            val isWhitelist = obj.optBoolean("isWhitelistMode", false)
-            val syncTrash = obj.optBoolean("syncTrash", false)
-
-            val filter = ExclusionFilterConfig(
-                isWhitelistMode = isWhitelist,
-                syncTrash = syncTrash,
-                regexPatterns = regexList,
-                excludedExtensions = extSet,
-                includedExtensions = incSet,
-                excludedFolderPaths = folderSet,
-                skipDefaultTransient = skipDefault
-            )
+            val filter = deserializeExclusionFilter(obj)
             cachedExclusionFilter = filter
             filter
         } catch (e: Exception) {
@@ -531,18 +557,24 @@ class CredentialsVault private constructor(context: Context) {
     fun saveExclusionFilter(config: ExclusionFilterConfig) {
         cachedExclusionFilter = config
         try {
-            val obj = JSONObject()
-            obj.put("isWhitelistMode", config.isWhitelistMode)
-            obj.put("syncTrash", config.syncTrash)
-            obj.put("regexPatterns", JSONArray(config.regexPatterns))
-            obj.put("excludedExtensions", JSONArray(config.excludedExtensions))
-            config.includedExtensions?.let { obj.put("includedExtensions", JSONArray(it)) }
-            obj.put("excludedFolderPaths", JSONArray(config.excludedFolderPaths))
-            obj.put("skipDefaultTransient", config.skipDefaultTransient)
-
+            val obj = serializeExclusionFilter(config)
             securePrefs.edit().putString(KEY_EXCLUSION_FILTER, obj.toString()).apply()
         } catch (e: Exception) {
             Log.e(TAG, "Error serializing exclusion filter", e)
+        }
+    }
+
+    @Synchronized
+    fun restoreExclusionFilterFromNotesHome(notesHomeDir: java.io.File): Boolean {
+        return try {
+            val source = java.io.File(java.io.File(notesHomeDir, ".config"), "exclusion_filter.json")
+            if (!source.exists() || !source.isFile) return false
+            val filter = deserializeExclusionFilter(JSONObject(source.readText(Charsets.UTF_8)))
+            saveExclusionFilter(filter)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to restore exclusion_filter.json from notes home", e)
+            false
         }
     }
 

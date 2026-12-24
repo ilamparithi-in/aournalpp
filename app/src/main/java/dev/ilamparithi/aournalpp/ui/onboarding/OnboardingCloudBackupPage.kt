@@ -314,6 +314,7 @@ fun OnboardingCloudBackupPage(
             onDismissRequest = { showServiceConfigDialog = false },
             onSaveService = { newService ->
                 vault.saveService(newService)
+                dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.updateSchedules(context)
                 showServiceConfigDialog = false
             }
         )

@@ -12,10 +12,16 @@ object NotesHomeConfigManager {
     private const val CONFIG_FOLDER_NAME = ".config"
     private const val APP_SETTINGS_FILE = "app_settings.json"
     private const val X11_PREFS_FILE = "x11_prefs.json"
+    private const val BACKUP_PREFS_FILE = "backup_prefs.json"
+    private const val DOCUMENT_HUB_PREFS_FILE = "document_hub_prefs.json"
     private const val XOURNALPP_DIR_NAME = "xournalpp"
+    private const val GTK3_DIR_NAME = "gtk-3.0"
+    private const val OPENBOX_DIR_NAME = "openbox"
     private const val SYNC_METADATA_FILE = "notes_home_sync_meta.json"
 
     private const val APP_SETTINGS_PREFS_NAME = AppPreferences.PREFS_NAME
+    private const val BACKUP_PREFS_NAME = "aournal_cloud_backup_prefs"
+    private const val DOCUMENT_HUB_PREFS_NAME = "aournalpp_document_hub"
     private const val SYNC_MAPPINGS_FILE = "sync_mappings.json"
     private const val META_TYPES_KEY = "__meta_types"
 
@@ -67,10 +73,14 @@ object NotesHomeConfigManager {
             // 2. Termux-X11 Preferences Sync
             syncX11Prefs(context, configDir, meta)
 
+            // 2b. Cloud Backup & Document Hub Preferences Sync
+            syncNamedPrefs(context, BACKUP_PREFS_NAME, BACKUP_PREFS_FILE, configDir, meta)
+            syncNamedPrefs(context, DOCUMENT_HUB_PREFS_NAME, DOCUMENT_HUB_PREFS_FILE, configDir, meta)
+
             // 3. Custom Folder Mappings Sync (sync_mappings.json)
             syncMappingsFile(context, configDir, meta)
 
-            // 4. Xournal++ & GTK Settings Sync (Recursive)
+            // 4. Xournal++, GTK3, & Openbox Settings Sync (Recursive)
             syncXournalppConfigs(env, configDir, meta)
 
             // Save updated sync metadata
@@ -92,13 +102,19 @@ object NotesHomeConfigManager {
 
         val hasAppSettings = File(configDir, APP_SETTINGS_FILE).exists()
         val hasX11Prefs = File(configDir, X11_PREFS_FILE).exists()
+        val hasBackupPrefs = File(configDir, BACKUP_PREFS_FILE).exists()
+        val hasDocHubPrefs = File(configDir, DOCUMENT_HUB_PREFS_FILE).exists()
         val xoppDir = File(configDir, XOURNALPP_DIR_NAME)
         val hasXopp = xoppDir.exists() && (xoppDir.list()?.isNotEmpty() == true)
         val hasDirectSettings = File(configDir, "settings.xml").exists()
         val hasSyncMappings = File(configDir, SYNC_MAPPINGS_FILE).exists()
-        val hasGtkSettings = File(configDir, "settings.ini").exists()
+        val hasGtkSettings = File(configDir, "settings.ini").exists() ||
+            File(File(configDir, GTK3_DIR_NAME), "settings.ini").exists()
+        val openboxDir = File(configDir, OPENBOX_DIR_NAME)
+        val hasOpenbox = openboxDir.exists() && (openboxDir.list()?.isNotEmpty() == true)
 
-        return hasAppSettings || hasX11Prefs || hasXopp || hasDirectSettings || hasSyncMappings || hasGtkSettings
+        return hasAppSettings || hasX11Prefs || hasBackupPrefs || hasDocHubPrefs ||
+            hasXopp || hasDirectSettings || hasSyncMappings || hasGtkSettings || hasOpenbox
     }
 
     /**
@@ -110,6 +126,7 @@ object NotesHomeConfigManager {
         notesHomeDir: File,
         context: Context,
         env: LinuxEnvironment,
+        onAppPrefsKeysImported: ((Set<String>) -> Unit)? = null,
         onLog: ((String) -> Unit)? = null
     ): Boolean {
         try {
@@ -128,8 +145,11 @@ object NotesHomeConfigManager {
             if (appSettingsFile.exists()) {
                 onLog?.invoke("Importing application preferences (app_settings.json)...")
                 val appPrefs = context.getSharedPreferences(APP_SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
-                importJsonToSharedPreferences(appSettingsFile, appPrefs)
+                val importedKeys = importJsonToSharedPreferences(appSettingsFile, appPrefs)
                 meta["hash_$APP_SETTINGS_FILE"] = getFileHash(appSettingsFile)
+                if (importedKeys.isNotEmpty()) {
+                    onAppPrefsKeysImported?.invoke(importedKeys)
+                }
             }
 
             // 2. Force import X11 preferences
@@ -142,6 +162,24 @@ object NotesHomeConfigManager {
                 notifyX11PreferencesChanged(context, "all")
             }
 
+            // 2b. Force import cloud backup preferences
+            val backupPrefsFile = File(configDir, BACKUP_PREFS_FILE)
+            if (backupPrefsFile.exists()) {
+                onLog?.invoke("Importing cloud backup preferences (backup_prefs.json)...")
+                val backupPrefs = context.getSharedPreferences(BACKUP_PREFS_NAME, Context.MODE_PRIVATE)
+                importJsonToSharedPreferences(backupPrefsFile, backupPrefs)
+                meta["hash_$BACKUP_PREFS_FILE"] = getFileHash(backupPrefsFile)
+            }
+
+            // 2c. Force import Document Hub preferences
+            val docHubPrefsFile = File(configDir, DOCUMENT_HUB_PREFS_FILE)
+            if (docHubPrefsFile.exists()) {
+                onLog?.invoke("Importing Document Hub preferences (document_hub_prefs.json)...")
+                val docHubPrefs = context.getSharedPreferences(DOCUMENT_HUB_PREFS_NAME, Context.MODE_PRIVATE)
+                importJsonToSharedPreferences(docHubPrefsFile, docHubPrefs)
+                meta["hash_$DOCUMENT_HUB_PREFS_FILE"] = getFileHash(docHubPrefsFile)
+            }
+
             // 3. Force import sync_mappings.json if present
             val syncMappingsFile = File(configDir, SYNC_MAPPINGS_FILE)
             if (syncMappingsFile.exists()) {
@@ -151,7 +189,7 @@ object NotesHomeConfigManager {
                 meta["hash_$SYNC_MAPPINGS_FILE"] = getFileHash(syncMappingsFile)
             }
 
-            // 4. Force import Xournal++ and GTK configurations
+            // 4. Force import Xournal++, GTK3, and Openbox configurations
             val extXoppDir = File(configDir, XOURNALPP_DIR_NAME)
             val internalXoppDir = env.xournalConfigDir
             if (!internalXoppDir.exists()) {
@@ -186,21 +224,44 @@ object NotesHomeConfigManager {
                 }
             }
 
-            // Also check if settings.ini (GTK) exists in external configDir or xoppDir
+            // Check GTK3 settings.ini in canonical gtk-3.0/ first, then legacy locations
+            val extGtk3DirSettings = File(File(configDir, GTK3_DIR_NAME), "settings.ini")
             val extGtkSettings = File(configDir, "settings.ini")
             val extXoppGtkSettings = File(extXoppDir, "settings.ini")
             val gtkSource = when {
+                extGtk3DirSettings.exists() -> extGtk3DirSettings
                 extGtkSettings.exists() -> extGtkSettings
                 extXoppGtkSettings.exists() -> extXoppGtkSettings
                 else -> null
             }
             if (gtkSource != null) {
                 onLog?.invoke("Applying GTK3 interface theme (settings.ini)...")
-                val intGtkDir = File(env.configDir, "gtk-3.0")
+                val intGtkDir = File(env.configDir, GTK3_DIR_NAME)
                 if (!intGtkDir.exists()) intGtkDir.mkdirs()
                 val intGtkSettings = File(intGtkDir, "settings.ini")
                 gtkSource.copyTo(intGtkSettings, overwrite = true)
-                meta["hash_xopp_settings.ini"] = getFileHash(intGtkSettings)
+                meta["hash_gtk3_settings.ini"] = getFileHash(intGtkSettings)
+                meta["hash_xopp_settings.ini"] = meta["hash_gtk3_settings.ini"] ?: ""
+            }
+
+            // Restore Openbox XML configuration files with symlink & path traversal checks
+            val extOpenboxDir = File(configDir, OPENBOX_DIR_NAME)
+            if (extOpenboxDir.exists() && extOpenboxDir.isDirectory) {
+                val intOpenboxDir = env.openboxConfigDir.apply { mkdirs() }
+                val extObCanon = extOpenboxDir.canonicalFile.toPath()
+                val intObCanon = intOpenboxDir.canonicalFile.toPath()
+                extOpenboxDir.listFiles()?.forEach { src ->
+                    if (!src.isFile || !src.extension.equals("xml", ignoreCase = true)) return@forEach
+                    if (java.nio.file.Files.isSymbolicLink(src.toPath())) return@forEach
+                    val srcCanon = try { src.canonicalFile.toPath() } catch (_: Exception) { return@forEach }
+                    if (!srcCanon.startsWith(extObCanon)) return@forEach
+                    val dest = File(intOpenboxDir, src.name)
+                    val destCanon = try { dest.canonicalFile.toPath() } catch (_: Exception) { return@forEach }
+                    if (!destCanon.startsWith(intObCanon)) return@forEach
+                    onLog?.invoke("Restoring Openbox config (${src.name})...")
+                    src.copyTo(dest, overwrite = true)
+                    meta["hash_openbox_${src.name}"] = getFileHash(src)
+                }
             }
 
             // Sanitize paths and autoload preferences
@@ -302,6 +363,29 @@ object NotesHomeConfigManager {
         }
     }
 
+    private fun syncNamedPrefs(
+        context: Context,
+        prefsName: String,
+        fileName: String,
+        configDir: File,
+        meta: MutableMap<String, String>
+    ) {
+        val externalFile = File(configDir, fileName)
+        val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val metaKey = "hash_$fileName"
+        val lastSyncHash = meta[metaKey] ?: ""
+        val extHash = getFileHash(externalFile)
+
+        if (externalFile.exists() && extHash.isNotEmpty() && extHash != lastSyncHash) {
+            Log.i(TAG, "External $fileName modified. Importing to $prefsName...")
+            importJsonToSharedPreferences(externalFile, prefs)
+            meta[metaKey] = getFileHash(externalFile)
+        } else {
+            exportSharedPreferencesToJson(prefs, externalFile)
+            meta[metaKey] = getFileHash(externalFile)
+        }
+    }
+
     private fun syncMappingsFile(context: Context, configDir: File, meta: MutableMap<String, String>) {
         val internalFile = File(context.filesDir, SYNC_MAPPINGS_FILE)
         val externalFile = File(configDir, SYNC_MAPPINGS_FILE)
@@ -380,6 +464,28 @@ object NotesHomeConfigManager {
             if (imported && (relPath == "settings.xml" || relPath.endsWith("/settings.xml"))) {
                 settingsXmlImported = true
             }
+        }
+
+        // Sync canonical gtk-3.0/settings.ini as well
+        val intGtk3Settings = File(File(env.configDir, GTK3_DIR_NAME), "settings.ini")
+        val extGtk3Settings = File(File(configDir, GTK3_DIR_NAME), "settings.ini")
+        syncSingleFile(intGtk3Settings, extGtk3Settings, "hash_gtk3_settings.ini", meta)
+
+        // Sync Openbox XML configuration files
+        val intOpenboxDir = env.openboxConfigDir
+        val extOpenboxDir = File(configDir, OPENBOX_DIR_NAME)
+        val openboxNames = mutableSetOf<String>()
+        intOpenboxDir.listFiles()?.filter { it.isFile && it.extension.equals("xml", ignoreCase = true) }?.forEach {
+            openboxNames.add(it.name)
+        }
+        extOpenboxDir.listFiles()?.filter { it.isFile && it.extension.equals("xml", ignoreCase = true) }?.forEach {
+            openboxNames.add(it.name)
+        }
+        for (name in openboxNames) {
+            val intFile = File(intOpenboxDir, name)
+            val extFile = File(extOpenboxDir, name)
+            if (java.nio.file.Files.isSymbolicLink(extFile.toPath())) continue
+            syncSingleFile(intFile, extFile, "hash_openbox_$name", meta)
         }
 
         if (settingsXmlImported) {
@@ -484,9 +590,17 @@ object NotesHomeConfigManager {
         }
     }
 
-    private val EXCLUDED_SHARED_PREFS_KEYS = setOf(
+    internal val EXCLUDED_SHARED_PREFS_KEYS = setOf(
         LinuxEnvironment.PREF_KEY_NOTES_DIR,
         LinuxEnvironment.PREF_KEY_ONBOARDING_COMPLETED,
+        LinuxEnvironment.PREF_KEY_AUDIO_DIR,
+        LinuxEnvironment.PREF_KEY_IMPORTED_DIR,
+        LinuxEnvironment.PREF_KEY_EMERGENCY_DIR,
+        AppPreferences.PREF_KEY_MIC_PERMISSION_REQUESTED,
+        AppPreferences.PREF_KEY_NOTIFICATION_PERMISSION_REQUESTED,
+        AppPreferences.PREF_KEY_PENDING_AUTOLOAD_NOTIFICATION,
+        "app_data_backup_reminder_open_count",
+        "app_data_backup_reminder_never",
         "pref_last_opened_note_path",
         "pref_last_crash_timestamp",
         "pref_last_provisioned_asset_version"
@@ -551,7 +665,8 @@ object NotesHomeConfigManager {
         }
     }
 
-    fun importJsonToSharedPreferences(sourceFile: File, prefs: SharedPreferences) {
+    fun importJsonToSharedPreferences(sourceFile: File, prefs: SharedPreferences): Set<String> {
+        val importedKeys = mutableSetOf<String>()
         try {
             val text = sourceFile.readText(Charsets.UTF_8)
             val json = JSONObject(text)
@@ -566,6 +681,7 @@ object NotesHomeConfigManager {
                 val rawValue = json.get(key)
                 val existing = existingEntries[key]
                 val recordedType = metaTypesObj?.optString(key, "") ?: ""
+                importedKeys.add(key)
 
                 if (recordedType.isNotEmpty()) {
                     when (recordedType) {
@@ -665,6 +781,7 @@ object NotesHomeConfigManager {
         } catch (e: Exception) {
             Log.w(TAG, "Failed to import JSON from ${sourceFile.name} to SharedPreferences", e)
         }
+        return importedKeys
     }
 
     private fun isKnownFloatKey(key: String): Boolean {

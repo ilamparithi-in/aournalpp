@@ -15,6 +15,9 @@ object ConfigDiffSyncEngine {
     private val KNOWN_CONFIG_FILENAMES = setOf(
         "x11_prefs.json",
         "app_settings.json",
+        "backup_prefs.json",
+        "document_hub_prefs.json",
+        "exclusion_filter.json",
         "settings.xml",
         "settings.ini",
         "sync_mappings.json",
@@ -63,6 +66,9 @@ object ConfigDiffSyncEngine {
     private val ALLOWED_CONFIG_ROOT_FILES = setOf(
         "app_settings.json",
         "x11_prefs.json",
+        "backup_prefs.json",
+        "document_hub_prefs.json",
+        "exclusion_filter.json",
         "sync_mappings.json",
         "palette.gpl"
     )

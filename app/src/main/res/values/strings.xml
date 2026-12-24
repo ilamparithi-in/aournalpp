@@ -654,6 +654,14 @@
     <string name="pill_unpacking_desc">Decompressing and setting executable permissions on system libraries…</string>
     <!-- Bottom Extraction Pill: Tap to collapse hint -->
     <string name="pill_tap_collapse">Tap bar to collapse</string>
+    <string name="pill_cloud_sync_discovering">Discovering cloud backup…</string>
+    <string name="pill_cloud_sync_progress">Restoring notes • %1$d/%2$d (%3$s%%)</string>
+    <string name="pill_cloud_sync_done">Cloud restore complete (%1$d files)</string>
+    <string name="pill_cloud_sync_issue">Cloud restore finished with %1$d error(s)</string>
+    <string name="pill_cloud_sync_stats">Active: %1$d • Queued: %2$d • Done: %3$d</string>
+    <string name="pill_cloud_sync_open_hint">You can continue setup — full queue is in the Cloud tab.</string>
+    <string name="cloud_queue_syncing_discovering">Discovering files in cloud storage…</string>
+    <string name="cloud_queue_overall_progress">%1$d of %2$d files completed (%3$s%%)</string>
 
     <!-- ======================================================================= -->
     <!-- Home Dashboard Screen                                                   -->

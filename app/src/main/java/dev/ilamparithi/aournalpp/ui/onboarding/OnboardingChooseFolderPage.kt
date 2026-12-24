@@ -56,9 +56,7 @@ fun OnboardingChooseFolderPage(
     onRequestStoragePermission: () -> Unit = {},
     onContinue: () -> Unit,
     onRestoreLocal: (File) -> Unit,
-    onRestoreCloud: (ServiceConfig, String, File, Boolean, ConflictResolutionPolicy) -> Unit,
-    onStartOnboardingCloudRestore: (ServiceConfig, String, File) -> Unit = { _, _, _ -> },
-    onConflictsDetected: (List<FileConflictGroup>, BackupEngine, ServiceConfig, String, File) -> Unit
+    onStartOnboardingCloudRestore: (ServiceConfig, String, File) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val vault = remember { CredentialsVault.getInstance(context) }
@@ -840,11 +838,11 @@ fun OnboardingChooseFolderPage(
             onDismissRequest = { showServiceConfigDialog = false },
             onSaveService = { service ->
                 vault.saveService(service)
+                dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.updateSchedules(context)
                 showServiceConfigDialog = false
                 selectedCloudService = service
                 val defaultPath = BackupEngine.getCompleteBackupRemoteRoot(service)
-                val currentPath = selectedPath ?: return@ServiceConfigDialog
-                onStartOnboardingCloudRestore(service, defaultPath, File(currentPath))
+                checkCloudCompleteSync(service, defaultPath)
             }
         )
     }

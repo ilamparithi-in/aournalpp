@@ -105,6 +105,8 @@ fun TransferQueueSubpage(
     val context = LocalContext.current
     val vault = remember { CredentialsVault.getInstance(context) }
     val items: List<TransferItem> by FileTransferQueueManager.items.collectAsStateWithLifecycle()
+    val isSyncRunning by FileTransferQueueManager.isSyncRunning.collectAsStateWithLifecycle()
+    val syncStatusMessage by FileTransferQueueManager.syncStatusMessage.collectAsStateWithLifecycle()
     val allServices by vault.servicesFlow.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
@@ -470,18 +472,33 @@ fun TransferQueueSubpage(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.HourglassEmpty,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.queue_empty_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (isSyncRunning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(36.dp),
+                                strokeWidth = 3.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = syncStatusMessage ?: stringResource(R.string.cloud_queue_syncing_discovering),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.HourglassEmpty,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = stringResource(R.string.queue_empty_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             } else {

@@ -506,7 +506,7 @@ class LinuxEnvironment(private val context: Context) {
         if (isOnboardingCompleted()) {
             setupStorageSymlinks()
             ensureWorkspaceDirectories()
-            writeGtkSettings()
+            writeGtkSettings(overwriteIfExists = false)
             ensureXournalppSettings()
             ensureMenuBarShortcuts()
             checkAndQuarantineEmergencySave()
@@ -792,8 +792,8 @@ class LinuxEnvironment(private val context: Context) {
         return resolveGtkDarkTheme(prefs.getString(PREF_KEY_GTK_THEME, "system"), systemInDark)
     }
 
-    fun writeGtkSettings() =
-        DesktopConfigGenerator.writeGtkSettings(configDir, isGtkDarkMode()) { ensureGtkBookmarks() }
+    fun writeGtkSettings(overwriteIfExists: Boolean = true) =
+        DesktopConfigGenerator.writeGtkSettings(configDir, isGtkDarkMode(), overwriteIfExists) { ensureGtkBookmarks() }
 
     fun ensureGtkBookmarks() =
         DesktopConfigGenerator.ensureGtkBookmarks(configDir, homeDir, getNotesDirectory(), sharedDownloadsDir)

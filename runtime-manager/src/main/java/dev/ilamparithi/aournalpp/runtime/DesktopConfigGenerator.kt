@@ -455,15 +455,24 @@ $fullscreenPreferencesRules
         appendLine("gtk-icon-theme-name = Adwaita")
     }
 
-    fun writeGtkSettings(configDir: File, isDark: Boolean, onEnsureBookmarks: () -> Unit = {}) {
+    fun writeGtkSettings(
+        configDir: File,
+        isDark: Boolean,
+        overwriteIfExists: Boolean = true,
+        onEnsureBookmarks: () -> Unit = {}
+    ) {
         try {
             val gtk3ConfigDir = File(configDir, "gtk-3.0")
             if (!gtk3ConfigDir.exists()) {
                 gtk3ConfigDir.mkdirs()
             }
             val settingsFile = File(gtk3ConfigDir, "settings.ini")
-            settingsFile.writeText(generateGtkSettings(isDark))
-            Log.i(TAG, "Provisioned GTK settings.ini with isDark=$isDark at ${settingsFile.absolutePath}")
+            if (!overwriteIfExists && settingsFile.exists() && settingsFile.length() > 0L) {
+                Log.i(TAG, "Preserving existing GTK settings.ini at ${settingsFile.absolutePath}")
+            } else {
+                settingsFile.writeText(generateGtkSettings(isDark))
+                Log.i(TAG, "Provisioned GTK settings.ini with isDark=$isDark at ${settingsFile.absolutePath}")
+            }
             onEnsureBookmarks()
         } catch (e: Exception) {
             Log.w(TAG, "Failed to write GTK settings.ini", e)

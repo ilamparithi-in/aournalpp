@@ -168,10 +168,13 @@ import java.io.File
 import kotlin.math.hypot
 
 import dev.ilamparithi.aournalpp.AournalppApplication
-import dev.ilamparithi.aournalpp.backup.model.FileConflictResolution
-import dev.ilamparithi.aournalpp.ui.cloud.ConflictResolutionScreen
+import dev.ilamparithi.aournalpp.backup.queue.FileTransferQueueManager
+import dev.ilamparithi.aournalpp.backup.worker.BackupScheduler
+import dev.ilamparithi.aournalpp.notifications.NotificationCoordinator
 import dev.ilamparithi.aournalpp.ui.onboarding.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class RestoreLogType {
     INFO,
@@ -215,13 +218,6 @@ fun OnboardingScreen(
     var restorationProgress by remember { mutableFloatStateOf(-1f) }
     var retryRestorationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-    // Conflict resolution state
-    var activeConflicts by remember { mutableStateOf<List<FileConflictGroup>?>(null) }
-    var conflictEngine by remember { mutableStateOf<BackupEngine?>(null) }
-    var pendingConflictService by remember { mutableStateOf<ServiceConfig?>(null) }
-    var pendingConflictRemotePath by remember { mutableStateOf<String?>(null) }
-    var pendingConflictLocalFolder by remember { mutableStateOf<File?>(null) }
-
     // Onboarding cross-device cloud settings restore state
     var didRestoreCloudSettings by remember { mutableStateOf(false) }
     var showRestoreSettingsDialog by remember { mutableStateOf(false) }
@@ -231,6 +227,11 @@ fun OnboardingScreen(
     var isLoadingDeviceProfiles by remember { mutableStateOf(false) }
     var isApplyingDeviceSettings by remember { mutableStateOf(false) }
     var deviceProfilesError by remember { mutableStateOf<String?>(null) }
+
+    // Live cloud restore queue state for the bottom pill
+    val isCloudSyncRunning by FileTransferQueueManager.isSyncRunning.collectAsStateWithLifecycle()
+    val cloudSyncStatusMessage by FileTransferQueueManager.syncStatusMessage.collectAsStateWithLifecycle()
+    val cloudTransferItems by FileTransferQueueManager.items.collectAsStateWithLifecycle()
 
     val logTimeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
 
@@ -404,6 +405,24 @@ fun OnboardingScreen(
         }
     }
 
+    fun applyPostRestoreVaultAndPrefUpdates(
+        vault: CredentialsVault,
+        localFolder: File,
+        importedAppPrefKeys: Set<String>
+    ) {
+        importedAppPrefKeys.forEach { key ->
+            dev.ilamparithi.aournalpp.data.AppPreferences.notifyChanged(context, key)
+        }
+        vault.restoreExclusionFilterFromNotesHome(localFolder)
+        val mappingRepo = CustomMappingRepository(baseDir = context.filesDir, notesHomeDir = localFolder)
+        for (srv in vault.getAllServices()) {
+            val restoredMappings = mappingRepo.getMappingsForService(srv.id)
+            if (restoredMappings.isNotEmpty()) {
+                vault.saveService(srv.copy(customMappings = restoredMappings))
+            }
+        }
+    }
+
     fun startOnboardingCloudRestore(
         service: ServiceConfig,
         remotePath: String,
@@ -413,19 +432,48 @@ fun OnboardingScreen(
         val effectiveService = service.copy(remoteBasePath = remotePath)
         val vault = CredentialsVault.getInstance(context)
         val engine = BackupEngine(context, env, vault)
+        val coordinator = NotificationCoordinator.currentInstance()
+
+        coordinator?.onSyncStarted(effectiveService.id)
+        FileTransferQueueManager.setSyncActive(true)
+        FileTransferQueueManager.setSyncStatusMessage("Connecting to ${effectiveService.name}…")
 
         // Immediately start pulling notes in the background (ignores Wi-Fi-only during onboarding).
-        // Progress is published live to FileTransferQueueManager so users can track it in the Cloud tab.
+        // Progress is published live to FileTransferQueueManager so users can track it in the Cloud tab
+        // and in the onboarding bottom pill once Linux runtime extraction finishes.
         AournalppApplication.applicationScope.launch(Dispatchers.IO) {
             try {
-                engine.performRestore(
+                val result = engine.performRestore(
                     serviceConfig = effectiveService,
                     conflictPolicy = ConflictResolutionPolicy.OVERWRITE_LOCAL,
                     restoreNotes = true,
                     restoreConfigs = false
                 )
+                if (!result.isSuccess) {
+                    val summary = result.errors.firstOrNull()
+                        ?: "${result.filesFailed} file(s) failed to restore"
+                    coordinator?.onSyncServiceFailed(
+                        serviceId = effectiveService.id,
+                        serviceName = effectiveService.name,
+                        summary = summary,
+                        details = result.errors.take(5)
+                    )
+                }
+                coordinator?.onSyncFinished(
+                    totalUploaded = result.filesRestored,
+                    totalFailed = maxOf(result.filesFailed, result.errors.size),
+                    hadConflicts = false
+                )
             } catch (e: Exception) {
                 android.util.Log.e("OnboardingScreen", "Background onboarding notes restore failed", e)
+                val summary = e.message ?: "Restore failed"
+                coordinator?.onSyncServiceFailed(
+                    serviceId = effectiveService.id,
+                    serviceName = effectiveService.name,
+                    summary = summary,
+                    details = listOf(summary)
+                )
+                coordinator?.onSyncFinished(totalUploaded = 0, totalFailed = 1, hadConflicts = false)
             }
         }
 
@@ -462,12 +510,24 @@ fun OnboardingScreen(
         scope.launch {
             addRestoreLog("Initializing local workspace restoration for '${localFolder.name}'...")
             delay(300.milliseconds)
-            env.setNotesDirectoryPathOnly(localFolder.absolutePath)
-            val success = NotesHomeConfigManager.restoreSettingsFromNotesHome(localFolder, context, env) { logMsg ->
-                addRestoreLog(logMsg)
+            val (success, importedKeys) = withContext(Dispatchers.IO) {
+                env.setNotesDirectoryPathOnly(localFolder.absolutePath)
+                var keys = emptySet<String>()
+                val ok = NotesHomeConfigManager.restoreSettingsFromNotesHome(
+                    notesHomeDir = localFolder,
+                    context = context,
+                    env = env,
+                    onAppPrefsKeysImported = { keys = it }
+                ) { logMsg ->
+                    scope.launch { addRestoreLog(logMsg) }
+                }
+                if (ok) {
+                    applyPostRestoreVaultAndPrefUpdates(CredentialsVault.getInstance(context), localFolder, keys)
+                    NotesHomeConfigManager.sync(context, env)
+                }
+                ok to keys
             }
             if (success) {
-                NotesHomeConfigManager.sync(context, env)
                 addRestoreLog("Local workspace configuration synced successfully.")
                 delay(400.milliseconds)
                 isRestorationComplete = true
@@ -477,190 +537,6 @@ fun OnboardingScreen(
                 isRestorationFailed = true
                 isRestorationDetailsExpanded = true
                 addRestoreLog("Local restoration failed to apply workspace settings.")
-            }
-        }
-    }
-
-    fun performCloudRestore(
-        service: ServiceConfig,
-        remotePath: String,
-        localFolder: File,
-        skipDownload: Boolean,
-        conflictPolicy: ConflictResolutionPolicy
-    ) {
-        env.setNotesDirectoryPathOnly(localFolder.absolutePath)
-
-        scope.launch {
-            val engine = BackupEngine(context, env, CredentialsVault.getInstance(context))
-            val hasConfigs = !skipDownload && engine.hasRemoteConfigs(service, remotePath)
-
-            if (!skipDownload && !hasConfigs) {
-                // Background note download case:
-                // No device-specific configs exist in cloud; only notes/folders.
-                // Enqueue transfers in background applicationScope so user is not blocked.
-                AournalppApplication.applicationScope.launch(Dispatchers.IO) {
-                    try {
-                        engine.performRestore(
-                            serviceConfig = service.copy(remoteBasePath = remotePath),
-                            conflictPolicy = conflictPolicy
-                        )
-                    } catch (e: Exception) {
-                        android.util.Log.e("OnboardingScreen", "Background notes restore failed", e)
-                    }
-                }
-                isRestoringSettings = false
-                isAudioOptIn = runtimePrefs.isAudioOptIn()
-                pagerState.animateScrollToPage(2)
-                return@launch
-            }
-
-            // Foreground settings restore case (configs exist or skipDownload local config restore)
-            isRestoringSettings = true
-            isRestorationFailed = false
-            isRestorationComplete = false
-            showPostCloudRestoreReminder = false
-            isRestorationDetailsExpanded = false
-            restorationLogs.clear()
-            restorationProgress = -1f
-            retryRestorationAction = { performCloudRestore(service, remotePath, localFolder, skipDownload, conflictPolicy) }
-
-            addRestoreLog("Initializing cloud restoration from ${service.name}...")
-            var restoreSuccess = true
-
-            var hasRestoredConfigs = false
-            if (!skipDownload) {
-                val result = engine.performRestore(
-                    serviceConfig = service.copy(remoteBasePath = remotePath),
-                    conflictPolicy = conflictPolicy,
-                    onProgress = { current, total, _ ->
-                        if (total > 0) {
-                            restorationProgress = current.toFloat() / total.toFloat()
-                        }
-                    },
-                    onLog = { logMsg ->
-                        addRestoreLog(logMsg)
-                    }
-                )
-                hasRestoredConfigs = result.hasRestoredConfigs
-                if (result.filesFailed > 0 || (result.filesRestored == 0 && result.filesSkipped == 0 && result.totalFilesDiscovered > 0)) {
-                    restoreSuccess = false
-                }
-            } else {
-                addRestoreLog("Skipping download phase (using existing local folder).")
-                val localOk = NotesHomeConfigManager.restoreSettingsFromNotesHome(localFolder, context, env) { logMsg ->
-                    addRestoreLog(logMsg)
-                }
-                restoreSuccess = localOk
-                hasRestoredConfigs = localOk
-            }
-
-            if (restoreSuccess) {
-                if (hasRestoredConfigs) {
-                    NotesHomeConfigManager.sync(context, env)
-                    addRestoreLog("Cloud configuration and sync mappings finalized.")
-                    // Detect whether mapping sets exist in restored workspace
-                    val mappingRepo = CustomMappingRepository(baseDir = context.filesDir, notesHomeDir = localFolder)
-                    val sets = try {
-                        mappingRepo.getAllMappingSets()
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                    restoredMappingSetsCount = sets.size
-                    isRestorationComplete = true
-                    showPostCloudRestoreReminder = true
-                } else {
-                    addRestoreLog("Notes restore in progress/complete. Proceeding with onboarding setup.")
-                    isRestoringSettings = false
-                    isAudioOptIn = runtimePrefs.isAudioOptIn()
-                    pagerState.animateScrollToPage(2)
-                }
-            } else {
-                isRestorationFailed = true
-                isRestorationDetailsExpanded = true
-                addRestoreLog("Cloud restoration finished with errors. You can retry, go back, or continue.")
-            }
-        }
-    }
-
-    fun applyConflictResolutionsAndRestore(
-        engine: BackupEngine,
-        resolutions: List<FileConflictResolution>,
-        service: ServiceConfig,
-        remotePath: String,
-        localFolder: File
-    ) {
-        isRestoringSettings = true
-        isRestorationFailed = false
-        isRestorationComplete = false
-        showPostCloudRestoreReminder = false
-        isRestorationDetailsExpanded = true
-        restorationLogs.clear()
-        restorationProgress = -1f
-
-        scope.launch {
-            addRestoreLog("Applying conflict resolutions...")
-            val report = engine.resolveConflicts(
-                resolutions = resolutions,
-                onProgress = { cur, tot, file ->
-                    if (tot > 0) {
-                        restorationProgress = cur.toFloat() / tot.toFloat()
-                    }
-                },
-                onLog = { logMsg ->
-                    addRestoreLog(logMsg)
-                }
-            )
-
-            val hasConfigResolved = resolutions.any { BackupEngine.isConfigFile(it.relativePath) }
-            val hasConfigsInCloud = engine.hasRemoteConfigs(service, remotePath)
-
-            if (hasConfigResolved || hasConfigsInCloud) {
-                NotesHomeConfigManager.restoreSettingsFromNotesHome(localFolder, context, env) { logMsg ->
-                    addRestoreLog(logMsg)
-                }
-                NotesHomeConfigManager.sync(context, env)
-                val result = engine.performRestore(
-                    serviceConfig = service.copy(remoteBasePath = remotePath),
-                    conflictPolicy = ConflictResolutionPolicy.SKIP_CONFLICTS,
-                    onProgress = { current, total, _ ->
-                        if (total > 0) {
-                            restorationProgress = current.toFloat() / total.toFloat()
-                        }
-                    },
-                    onLog = { logMsg ->
-                        addRestoreLog(logMsg)
-                    }
-                )
-                if (result.isSuccess) {
-                    if (result.hasRestoredConfigs) {
-                        addRestoreLog("Restoration completed successfully.")
-                        isRestorationComplete = true
-                        showPostCloudRestoreReminder = true
-                    } else {
-                        addRestoreLog("Notes restore completed. Proceeding with onboarding setup.")
-                        isRestoringSettings = false
-                        isAudioOptIn = runtimePrefs.isAudioOptIn()
-                        pagerState.animateScrollToPage(2)
-                    }
-                } else {
-                    isRestorationFailed = true
-                    addRestoreLog("Restoration finished with errors.")
-                }
-            } else {
-                // Notes-only restore: Enqueue remaining notes download in background!
-                AournalppApplication.applicationScope.launch(Dispatchers.IO) {
-                    try {
-                        engine.performRestore(
-                            serviceConfig = service.copy(remoteBasePath = remotePath),
-                            conflictPolicy = ConflictResolutionPolicy.SKIP_CONFLICTS
-                        )
-                    } catch (e: Exception) {
-                        android.util.Log.e("OnboardingScreen", "Background notes restore failed", e)
-                    }
-                }
-                isRestoringSettings = false
-                isAudioOptIn = runtimePrefs.isAudioOptIn()
-                pagerState.animateScrollToPage(2)
             }
         }
     }
@@ -696,46 +572,12 @@ fun OnboardingScreen(
             },
         color = MaterialTheme.colorScheme.background
     ) {
-        if (activeConflicts != null && conflictEngine != null) {
-            ConflictResolutionScreen(
-                conflictGroups = activeConflicts!!,
-                engine = conflictEngine!!,
-                onNavigateBack = {
-                    activeConflicts = null
-                    conflictEngine = null
-                    pendingConflictService = null
-                    pendingConflictRemotePath = null
-                    pendingConflictLocalFolder = null
-                },
-                onApplyResolutions = { resolutions ->
-                    val srv = pendingConflictService
-                    val rPath = pendingConflictRemotePath
-                    val lFolder = pendingConflictLocalFolder
-                    val engine = conflictEngine!!
-                    activeConflicts = null
-                    conflictEngine = null
-                    pendingConflictService = null
-                    pendingConflictRemotePath = null
-                    pendingConflictLocalFolder = null
-
-                    if (srv != null && rPath != null && lFolder != null) {
-                        applyConflictResolutionsAndRestore(
-                            engine = engine,
-                            resolutions = resolutions,
-                            service = srv,
-                            remotePath = rPath,
-                            localFolder = lFolder
-                        )
-                    }
-                }
-            )
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
             // Top Navigation & Step Indicator (Centered Dots, No Right Counter)
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -1146,18 +988,8 @@ fun OnboardingScreen(
                                 onRestoreLocal = { localFolder ->
                                     performLocalRestore(localFolder)
                                 },
-                                onRestoreCloud = { service, remotePath, localFolder, skipDownload, conflictPolicy ->
-                                    performCloudRestore(service, remotePath, localFolder, skipDownload, conflictPolicy)
-                                },
                                 onStartOnboardingCloudRestore = { service, remotePath, localFolder ->
                                     startOnboardingCloudRestore(service, remotePath, localFolder)
-                                },
-                                onConflictsDetected = { conflicts, engine, service, remotePath, localFolder ->
-                                    conflictEngine = engine
-                                    pendingConflictService = service
-                                    pendingConflictRemotePath = remotePath
-                                    pendingConflictLocalFolder = localFolder
-                                    activeConflicts = conflicts
                                 }
                             )
                             2 -> OnboardingStoragePermissionPage(
@@ -1218,7 +1050,7 @@ fun OnboardingScreen(
                 }
             }
 
-            // Minimal Background Extraction Progress Bar & Floating Expandable Ticker (Centered & Responsive)
+            // Minimal Background Extraction / Cloud Sync Progress Bar & Floating Expandable Ticker
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1229,7 +1061,10 @@ fun OnboardingScreen(
                     OnboardingExtractionBottomPill(
                         state = bootstrapState,
                         isExpanded = isExtractionDetailsExpanded,
-                        onToggleExpand = { isExtractionDetailsExpanded = !isExtractionDetailsExpanded }
+                        onToggleExpand = { isExtractionDetailsExpanded = !isExtractionDetailsExpanded },
+                        isCloudSyncRunning = isCloudSyncRunning,
+                        cloudSyncStatusMessage = cloudSyncStatusMessage,
+                        cloudTransferItems = cloudTransferItems
                     )
                 }
             }
@@ -1250,12 +1085,31 @@ fun OnboardingScreen(
                 val srv = restoreSettingsService ?: return@OnboardingRestoreSettingsDialog
                 val localFolder = restoreSettingsLocalFolder ?: return@OnboardingRestoreSettingsDialog
                 isApplyingDeviceSettings = true
+                deviceProfilesError = null
                 scope.launch {
-                    val engine = BackupEngine(context, env, CredentialsVault.getInstance(context))
-                    val dlRes = engine.downloadDeviceConfigToLocal(srv, profile, localFolder)
-                    val restored = dlRes.isSuccess && NotesHomeConfigManager.restoreSettingsFromNotesHome(localFolder, context, env)
+                    val vault = CredentialsVault.getInstance(context)
+                    val engine = BackupEngine(context, env, vault)
+                    val (dlRes, restored) = withContext(Dispatchers.IO) {
+                        val downloadResult = engine.downloadDeviceConfigToLocal(srv, profile, localFolder)
+                        if (downloadResult.isFailure) {
+                            return@withContext downloadResult to false
+                        }
+                        var importedKeys = emptySet<String>()
+                        val applied = NotesHomeConfigManager.restoreSettingsFromNotesHome(
+                            notesHomeDir = localFolder,
+                            context = context,
+                            env = env,
+                            onAppPrefsKeysImported = { importedKeys = it }
+                        )
+                        if (applied) {
+                            applyPostRestoreVaultAndPrefUpdates(vault, localFolder, importedKeys)
+                            NotesHomeConfigManager.sync(context, env)
+                            BackupScheduler.updateSchedules(context)
+                        }
+                        downloadResult to applied
+                    }
                     isApplyingDeviceSettings = false
-                    if (restored) {
+                    if (dlRes.isSuccess && restored) {
                         didRestoreCloudSettings = true
                         isAudioOptIn = runtimePrefs.isAudioOptIn()
                         showRestoreSettingsDialog = false
@@ -1272,5 +1126,4 @@ fun OnboardingScreen(
             }
         )
     }
-}
 }

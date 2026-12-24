@@ -21,6 +21,9 @@ object FileTransferQueueManager {
     private val _isSyncRunning = MutableStateFlow(false)
     val isSyncRunning: StateFlow<Boolean> = _isSyncRunning.asStateFlow()
 
+    private val _syncStatusMessage = MutableStateFlow<String?>(null)
+    val syncStatusMessage: StateFlow<String?> = _syncStatusMessage.asStateFlow()
+
     private val _concurrencyWorkers = MutableStateFlow(2)
     val concurrencyWorkers: StateFlow<Int> = _concurrencyWorkers.asStateFlow()
 
@@ -35,6 +38,13 @@ object FileTransferQueueManager {
 
     fun setSyncActive(active: Boolean) {
         _isSyncRunning.value = active
+        if (!active) {
+            _syncStatusMessage.value = null
+        }
+    }
+
+    fun setSyncStatusMessage(message: String?) {
+        _syncStatusMessage.value = message?.takeIf { it.isNotBlank() }
     }
 
     fun enqueue(item: TransferItem) {
@@ -390,5 +400,6 @@ object FileTransferQueueManager {
         lastProgressEmitMs.clear()
         _items.value = emptyList()
         _isSyncRunning.value = false
+        _syncStatusMessage.value = null
     }
 }
