@@ -213,7 +213,7 @@ fun WindowGalleryPicker(
             if (!headerTitle.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     tonalElevation = if (compactMode) 3.dp else 6.dp,
                     shadowElevation = if (compactMode) 4.dp else 8.dp,
                     modifier = Modifier.padding(bottom = if (compactMode) 10.dp else 20.dp)

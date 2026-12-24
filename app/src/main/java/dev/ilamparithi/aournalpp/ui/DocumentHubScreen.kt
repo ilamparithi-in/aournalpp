@@ -151,6 +151,7 @@ private fun requestStoragePermission(context: Context) {
 fun DocumentHubScreen(
     onNavigateToSettings: (() -> Unit)? = null,
     onNavigateToLicenses: (() -> Unit)? = null,
+    onOpenActiveTransfers: () -> Unit = {},
     viewModel: DocumentHubViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -167,6 +168,7 @@ fun DocumentHubScreen(
     // ViewModel states
     val currentDirectory by viewModel.currentDirectory.collectAsState()
     val folders by viewModel.folders.collectAsState()
+    val siblingFolders by viewModel.siblingFolders.collectAsState()
     val notes by viewModel.notes.collectAsState()
     val trashedNotes by viewModel.trashedNotes.collectAsState()
     val recentNotes by viewModel.recentNotes.collectAsState()
@@ -575,6 +577,7 @@ fun DocumentHubScreen(
                 onToggleFileType = onToggleFileTypeStable,
                 currentDirectory = currentDirectory,
                 rootDirectory = rootDirectory,
+                siblingFolders = siblingFolders,
                 onNavigateToFolder = { viewModel.setCurrentDirectory(it) },
                 onSearchQueryChange = { viewModel.setSearchQuery(it) },
                 onCloseSelection = { viewModel.setSelectionMode(false) },
@@ -609,30 +612,14 @@ fun DocumentHubScreen(
                 },
                 onOpenSearch = { viewModel.setSearchActive(true) },
                 onToggleGridView = {
-                    val labelRes = if (isAudioFolder) {
-                        val nextMode = audioViewMode.next()
-                        viewModel.cycleViewMode(true)
-                        when (nextMode) {
-                            dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED -> R.string.hub_view_grouped
-                            dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID -> R.string.hub_view_grid
-                            dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.LIST -> R.string.hub_view_list
-                        }
-                    } else {
-                        val nextIsGrid = !isGridView
-                        viewModel.cycleViewMode(false)
-                        if (nextIsGrid) R.string.hub_view_grid else R.string.hub_view_list
-                    }
-                    android.widget.Toast.makeText(
-                        context,
-                        context.getString(labelRes),
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    viewModel.cycleViewMode(isAudioFolder)
                 },
                 onOpenTrash = {
                     viewModel.setViewingTrash(true)
                     viewModel.loadContent()
                 },
                 onQuickSyncMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                onOpenActiveTransfers = onOpenActiveTransfers,
                 onStartSelectionMode = { viewModel.setSelectionMode(true) },
                 onNewFolderClick = { showNewFolderDialog = true },
                 onToggleShowHiddenFiles = { viewModel.toggleShowHiddenFiles() },

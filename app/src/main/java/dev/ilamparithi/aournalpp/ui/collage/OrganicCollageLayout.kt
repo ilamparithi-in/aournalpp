@@ -703,7 +703,9 @@ fun Material3ExpressiveLoadingScreen(
             // Expressive Status Pill
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.surfaceVariant
+                    .copy(alpha = 0.85f)
+                    .compositeOver(MaterialTheme.colorScheme.surface),
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
@@ -770,7 +772,7 @@ fun ExpressivePullRefreshIndicator(
     if (pullFraction > 0.05f || isRefreshing) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
+            color = MaterialTheme.colorScheme.surfaceVariant,
             shadowElevation = 8.dp,
             border = androidx.compose.foundation.BorderStroke(
                 1.5.dp,

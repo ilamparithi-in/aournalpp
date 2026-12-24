@@ -182,7 +182,7 @@ fun SnapLayoutSegmentHost(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             tonalElevation = 3.dp,
                             shadowElevation = 4.dp,
                             modifier = Modifier.padding(bottom = 12.dp)

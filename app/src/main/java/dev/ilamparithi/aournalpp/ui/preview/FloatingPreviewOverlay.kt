@@ -437,9 +437,9 @@ private fun FloatingPreviewOverlay(
                     icon = Icons.Default.PictureAsPdf,
                     title = "VIEW AS PDF",
                     subtitle = "Release finger to view",
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f * viewPdfAlpha),
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f * viewPdfAlpha),
+                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .padding(start = 16.dp, top = 32.dp, bottom = 32.dp)
@@ -464,9 +464,9 @@ private fun FloatingPreviewOverlay(
                     icon = Icons.Default.Edit,
                     title = "EDIT IN XOURNAL++",
                     subtitle = "Release finger to edit",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f * editCanvasAlpha),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f * editCanvasAlpha),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(end = 16.dp, top = 32.dp, bottom = 32.dp)
@@ -492,9 +492,9 @@ private fun FloatingPreviewOverlay(
                     icon = Icons.Default.PictureAsPdf,
                     title = "VIEW AS PDF",
                     subtitle = "Release finger to view",
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f * viewPdfAlpha),
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f * viewPdfAlpha),
+                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(horizontal = 20.dp, vertical = 16.dp)
@@ -519,9 +519,9 @@ private fun FloatingPreviewOverlay(
                     icon = Icons.Default.Edit,
                     title = "EDIT IN XOURNAL++",
                     subtitle = "Release finger to edit",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f * editCanvasAlpha),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f * editCanvasAlpha),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 20.dp, vertical = 16.dp)
@@ -635,7 +635,7 @@ private fun FloatingPreviewOverlay(
 
             // Bottom: Floating Full Details Pill
             val pillBgColor = data.folderColor.copy(alpha = 0.22f)
-                .compositeOver(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                .compositeOver(MaterialTheme.colorScheme.surface)
 
             Surface(
                 modifier = Modifier

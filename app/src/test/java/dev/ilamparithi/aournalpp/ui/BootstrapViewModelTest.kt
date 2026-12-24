@@ -73,9 +73,26 @@ class BootstrapViewModelTest {
         every { installer.needsBootstrap() } returns false
 
         val viewModel = BootstrapViewModel(app, env, installer, testDispatcher)
+        assertFalse(viewModel.isOnboardingStateLoaded.value)
         advanceUntilIdle()
 
+        assertTrue(viewModel.isOnboardingStateLoaded.value)
         assertEquals(BootstrapState.Ready, viewModel.uiState.value)
+        assertTrue(viewModel.isOnboardingCompleted.value)
+    }
+
+    @Test
+    fun `test onboarding state is marked loaded before bootstrap check completes`() = runTest(testDispatcher) {
+        every { env.isOnboardingCompleted() } returns true
+        every { installer.needsBootstrap() } returns false
+        every { installer.isUpgradeAvailable() } returns false
+        every { installer.hasValidInstallation() } returns true
+
+        val viewModel = BootstrapViewModel(app, env, installer, testDispatcher)
+        // Before coroutine executes, onboarding state is explicitly unloaded so UI will not flash OnboardingScreen.
+        assertFalse(viewModel.isOnboardingStateLoaded.value)
+        advanceUntilIdle()
+        assertTrue(viewModel.isOnboardingStateLoaded.value)
         assertTrue(viewModel.isOnboardingCompleted.value)
     }
 

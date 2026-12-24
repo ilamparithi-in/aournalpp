@@ -44,6 +44,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -528,7 +529,9 @@ fun BootstrapScreen(
                         modifier = Modifier.fillMaxWidth(0.9f),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                                .copy(alpha = 0.5f)
+                                .compositeOver(MaterialTheme.colorScheme.surface)
                         )
                     ) {
                         Column(

@@ -1715,7 +1715,7 @@ fun CanvasScreen(
                                 }
                                 .shadow(elevation = 8.dp, shape = RoundedCornerShape(16.dp)),
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
                                 tonalElevation = 6.dp
                             ) {
                                 Row(

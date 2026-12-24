@@ -60,6 +60,9 @@ class BootstrapViewModel @JvmOverloads constructor(
     private val _isOnboardingCompleted = MutableStateFlow(false)
     val isOnboardingCompleted: StateFlow<Boolean> = _isOnboardingCompleted.asStateFlow()
 
+    private val _isOnboardingStateLoaded = MutableStateFlow(false)
+    val isOnboardingStateLoaded: StateFlow<Boolean> = _isOnboardingStateLoaded.asStateFlow()
+
     private var updateCountdownJob: Job? = null
     private var installJob: Job? = null
 
@@ -70,6 +73,7 @@ class BootstrapViewModel @JvmOverloads constructor(
     fun completeOnboarding() {
         env.setOnboardingCompleted(true)
         _isOnboardingCompleted.value = true
+        _isOnboardingStateLoaded.value = true
         Log.i(TAG, "Onboarding marked as completed.")
     }
 
@@ -128,16 +132,20 @@ class BootstrapViewModel @JvmOverloads constructor(
             _uiState.value = BootstrapState.Checking
             Log.i(TAG, "Checking bootstrap status (rootDir: ${env.rootDir.absolutePath})...")
 
-            val (needsUpgrade, isUpgrade, onboardingDone, currentVer, installedVer) = withContext(ioDispatcher) {
+            // Resolve onboarding completion before manifest/archive bootstrap checks so updated
+            // or cold-started installs never flash OnboardingScreen while checking for upgrades.
+            val onboardingDone = withContext(ioDispatcher) { env.isOnboardingCompleted() }
+            _isOnboardingCompleted.value = onboardingDone
+            _isOnboardingStateLoaded.value = true
+
+            val (needsUpgrade, isUpgrade, currentVer, installedVer) = withContext(ioDispatcher) {
                 BootstrapCheckSnapshot(
                     needsUpgrade = installer.needsBootstrap(),
                     isUpgrade = installer.isUpgradeAvailable(),
-                    onboardingDone = env.isOnboardingCompleted(),
                     currentVer = installer.getCurrentAppVersionCode(),
                     installedVer = installer.getInstalledVersion() ?: 0L
                 )
             }
-            _isOnboardingCompleted.value = onboardingDone
 
             Log.i(TAG, "needsBootstrap: $needsUpgrade, isUpgradeAvailable: $isUpgrade, onboardingDone: $onboardingDone (currentAppVersion: $currentVer)")
 
@@ -186,7 +194,6 @@ class BootstrapViewModel @JvmOverloads constructor(
     private data class BootstrapCheckSnapshot(
         val needsUpgrade: Boolean,
         val isUpgrade: Boolean,
-        val onboardingDone: Boolean,
         val currentVer: Long,
         val installedVer: Long
     )

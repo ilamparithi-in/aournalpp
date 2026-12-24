@@ -34,6 +34,8 @@ import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenuItem
 import dev.ilamparithi.aournalpp.ui.common.AppMenuDefaults
 import dev.ilamparithi.aournalpp.ui.common.AppSearchBar
 import dev.ilamparithi.aournalpp.ui.common.NoteFileTypeFilterRow
+import dev.ilamparithi.aournalpp.ui.common.ViewModeCycleButton
+import dev.ilamparithi.aournalpp.ui.common.ViewModeOption
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +88,7 @@ fun DocumentHubTopBar(
     onToggleGridView: () -> Unit,
     onOpenTrash: () -> Unit,
     onQuickSyncMessage: (String) -> Unit,
+    onOpenActiveTransfers: () -> Unit = {},
     onStartSelectionMode: () -> Unit,
     onNewFolderClick: () -> Unit,
     onToggleShowHiddenFiles: () -> Unit,
@@ -96,6 +99,7 @@ fun DocumentHubTopBar(
     onToggleFileType: (NoteFileType) -> Unit = {},
     currentDirectory: File = File(""),
     rootDirectory: File = File(""),
+    siblingFolders: List<File> = emptyList(),
     onNavigateToFolder: (File) -> Unit = {},
     onTogglePinSubfolder: (() -> Unit)? = null,
     onToggleExcludeRecentsSubfolder: (() -> Unit)? = null,
@@ -203,7 +207,10 @@ fun DocumentHubTopBar(
                 }
             },
             actions = {
-                QuickSyncButton(onSyncFinished = onQuickSyncMessage)
+                QuickSyncButton(
+                    onSyncFinished = onQuickSyncMessage,
+                    onOpenActiveTransfers = onOpenActiveTransfers
+                )
 
                 val detailsLabel = stringResource(R.string.action_details)
                 AppIconButton(
@@ -259,6 +266,7 @@ fun DocumentHubTopBar(
                                 currentDirectory = currentDirectory,
                                 rootDirectory = rootDirectory,
                                 onNavigateTo = onNavigateToFolder,
+                                siblingFolders = siblingFolders,
                                 enabled = true,
                                 showBackButton = false,
                                 backgroundColor = Color.Transparent,
@@ -304,36 +312,43 @@ fun DocumentHubTopBar(
                         }
                     },
                     actions = {
-                        // Display the CURRENTLY SELECTED view mode (not the next mode in line)
-                        val viewModeLabel = if (isAudioFolder) {
-                            when (audioViewMode) {
-                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED -> stringResource(R.string.hub_view_grouped)
-                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID -> stringResource(R.string.hub_view_grid)
-                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.LIST -> stringResource(R.string.hub_view_list)
+                        // Display the CURRENTLY SELECTED view mode and cycle with toast on tap
+                        if (isAudioFolder) {
+                            val audioOptions = remember {
+                                listOf(
+                                    ViewModeOption(
+                                        dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED,
+                                        R.string.hub_view_grouped,
+                                        Icons.Default.ViewAgenda
+                                    ),
+                                    ViewModeOption(
+                                        dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID,
+                                        R.string.hub_view_grid,
+                                        Icons.Default.GridView
+                                    ),
+                                    ViewModeOption(
+                                        dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.LIST,
+                                        R.string.hub_view_list,
+                                        Icons.AutoMirrored.Filled.ViewList
+                                    )
+                                )
                             }
-                        } else if (isGridView) {
-                            stringResource(R.string.hub_view_grid)
+                            ViewModeCycleButton(
+                                currentMode = audioViewMode,
+                                options = audioOptions,
+                                onModeSelected = { onToggleGridView() }
+                            )
                         } else {
-                            stringResource(R.string.hub_view_list)
-                        }
-                        val viewModeIcon = if (isAudioFolder) {
-                            when (audioViewMode) {
-                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GROUPED -> Icons.Default.ViewAgenda
-                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID -> Icons.Default.GridView
-                                dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.LIST -> Icons.AutoMirrored.Filled.ViewList
+                            val standardOptions = remember {
+                                listOf(
+                                    ViewModeOption(true, R.string.hub_view_grid, Icons.Default.GridView),
+                                    ViewModeOption(false, R.string.hub_view_list, Icons.AutoMirrored.Filled.ViewList)
+                                )
                             }
-                        } else if (isGridView) {
-                            Icons.Default.GridView
-                        } else {
-                            Icons.AutoMirrored.Filled.ViewList
-                        }
-                        AppIconButton(
-                            onClick = onToggleGridView,
-                            tooltip = viewModeLabel
-                        ) {
-                            Icon(
-                                imageVector = viewModeIcon,
-                                contentDescription = viewModeLabel
+                            ViewModeCycleButton(
+                                currentMode = isGridView,
+                                options = standardOptions,
+                                onModeSelected = { onToggleGridView() }
                             )
                         }
 
@@ -345,7 +360,10 @@ fun DocumentHubTopBar(
                             Icon(imageVector = Icons.Default.Delete, contentDescription = trashLabel)
                         }
 
-                        QuickSyncButton(onSyncFinished = onQuickSyncMessage)
+                        QuickSyncButton(
+                            onSyncFinished = onQuickSyncMessage,
+                            onOpenActiveTransfers = onOpenActiveTransfers
+                        )
 
                         val detailsLabel = stringResource(R.string.action_details)
                         AppIconButton(

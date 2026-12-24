@@ -548,7 +548,7 @@ fun FloatingToolbarOverlay(
                     }
                 },
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
         ) {
             val reduceMotion = LocalMotionPreferences.current.reduceAnimations

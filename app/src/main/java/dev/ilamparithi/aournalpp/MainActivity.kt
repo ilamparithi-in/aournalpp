@@ -239,6 +239,7 @@ class MainActivity : ComponentActivity() {
                 val viewModel: BootstrapViewModel = viewModel()
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
                 val isOnboardingCompleted by viewModel.isOnboardingCompleted.collectAsStateWithLifecycle()
+                val isOnboardingStateLoaded by viewModel.isOnboardingStateLoaded.collectAsStateWithLifecycle()
                 val targetTab by pendingTabNavigation
                 val targetCloudSubpage by pendingCloudSubpageNavigation
                 val targetMassDeletionServiceId by pendingMassDeletionServiceId
@@ -750,7 +751,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    if (!isOnboardingCompleted) {
+                    if (isOnboardingStateLoaded && !isOnboardingCompleted) {
                         OnboardingScreen(
                             bootstrapState = state,
                             onStartReveal = { isRevealingOnboarding = true },

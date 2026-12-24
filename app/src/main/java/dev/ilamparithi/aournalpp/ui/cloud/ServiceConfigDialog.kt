@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -37,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -64,8 +68,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ilamparithi.aournalpp.backup.model.ServiceConfig
@@ -75,6 +77,7 @@ import dev.ilamparithi.aournalpp.backup.provider.WebDavStorageProvider
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import dev.ilamparithi.aournalpp.backup.security.GoogleOAuthManager
 import dev.ilamparithi.aournalpp.backup.security.NextcloudQrParser
+import dev.ilamparithi.aournalpp.ui.common.ResponsiveActionRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -96,9 +99,9 @@ fun ServiceConfigDialog(
     var host by remember(serviceKey) { mutableStateOf(initialService?.host ?: "") }
     var port by remember(serviceKey) { mutableIntStateOf(initialService?.port ?: (selectedType.defaultPort ?: 443)) }
     var username by remember(serviceKey) { mutableStateOf(initialService?.username ?: "") }
-    var passwordOrSecret by remember(serviceKey) { mutableStateOf(initialService?.passwordOrSecret ?: "") }
+    val passwordOrSecretState = remember(serviceKey) { TextFieldState(initialService?.passwordOrSecret ?: "") }
     var privateKey by remember(serviceKey) { mutableStateOf(initialService?.privateKey ?: "") }
-    var privateKeyPassphrase by remember(serviceKey) { mutableStateOf(initialService?.privateKeyPassphrase ?: "") }
+    val privateKeyPassphraseState = remember(serviceKey) { TextFieldState(initialService?.privateKeyPassphrase ?: "") }
     var authToken by remember(serviceKey) { mutableStateOf(initialService?.authToken ?: "") }
     var refreshToken by remember(serviceKey) { mutableStateOf(initialService?.refreshToken ?: "") }
     var tokenExpiryEpochMs by remember(serviceKey) { mutableStateOf(initialService?.tokenExpiryEpochMs ?: 0L) }
@@ -165,9 +168,9 @@ fun ServiceConfigDialog(
             host = host.trim(),
             port = port,
             username = username.trim(),
-            passwordOrSecret = passwordOrSecret,
+            passwordOrSecret = passwordOrSecretState.text.toString(),
             privateKey = if (sftpAuthMode == 1) privateKey.trim() else "",
-            privateKeyPassphrase = if (sftpAuthMode == 1) privateKeyPassphrase else "",
+            privateKeyPassphrase = if (sftpAuthMode == 1) privateKeyPassphraseState.text.toString() else "",
             authToken = authToken.trim(),
             refreshToken = refreshToken.trim(),
             tokenExpiryEpochMs = tokenExpiryEpochMs,
@@ -297,23 +300,20 @@ fun ServiceConfigDialog(
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                            ResponsiveActionRow(
+                                modifier = Modifier.padding(12.dp),
+                                content = {
                                     Text("App Password QR Code", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                                     Text("Scan Nextcloud Security settings QR to auto-fill credentials", style = MaterialTheme.typography.bodySmall)
+                                },
+                                action = {
+                                    FilledTonalButton(onClick = { showQrScannerDialog = true }) {
+                                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Scan QR")
+                                    }
                                 }
-                                FilledTonalButton(onClick = { showQrScannerDialog = true }) {
-                                    Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Scan QR")
-                                }
-                            }
+                            )
                         }
 
                         OutlinedTextField(
@@ -341,26 +341,12 @@ fun ServiceConfigDialog(
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
-                            value = passwordOrSecret,
-                            onValueChange = { passwordOrSecret = it },
-                            label = { Text("Password or App Password") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Done
-                            ),
-                            visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                                    Icon(
-                                        imageVector = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                        contentDescription = "Toggle password visibility"
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                        PasswordOutlinedField(
+                            state = passwordOrSecretState,
+                            label = "Password or App Password",
+                            isPasswordVisible = isPasswordVisible,
+                            onToggleVisibility = { isPasswordVisible = !isPasswordVisible },
+                            imeAction = ImeAction.Done
                         )
                     }
 
@@ -390,26 +376,12 @@ fun ServiceConfigDialog(
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
-                            value = passwordOrSecret,
-                            onValueChange = { passwordOrSecret = it },
-                            label = { Text("Password") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Next
-                            ),
-                            visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                                    Icon(
-                                        imageVector = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                        contentDescription = "Toggle password visibility"
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                        PasswordOutlinedField(
+                            state = passwordOrSecretState,
+                            label = "Password",
+                            isPasswordVisible = isPasswordVisible,
+                            onToggleVisibility = { isPasswordVisible = !isPasswordVisible },
+                            imeAction = ImeAction.Next
                         )
                         OutlinedTextField(
                             value = authToken,
@@ -536,10 +508,10 @@ fun ServiceConfigDialog(
                         // Hide manual token entry when logged in via OAuth
                         if (!isGoogleLoggedIn) {
                             OutlinedTextField(
-                                value = authToken.ifBlank { passwordOrSecret },
+                                value = authToken.ifBlank { passwordOrSecretState.text.toString() },
                                 onValueChange = {
                                     authToken = it
-                                    passwordOrSecret = it
+                                    passwordOrSecretState.setTextAndPlaceCursorAtEnd(it)
                                 },
                                 label = { Text("Access Token / Token String") },
                                 placeholder = { Text("ya29.a0...") },
@@ -616,26 +588,12 @@ fun ServiceConfigDialog(
                         }
 
                         if (sftpAuthMode == 0) {
-                            OutlinedTextField(
-                                value = passwordOrSecret,
-                                onValueChange = { passwordOrSecret = it },
-                                label = { Text("Password") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Password,
-                                    autoCorrectEnabled = false,
-                                    imeAction = ImeAction.Next
-                                ),
-                                visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                trailingIcon = {
-                                    IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                                        Icon(
-                                            imageVector = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                            contentDescription = "Toggle password visibility"
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
+                            PasswordOutlinedField(
+                                state = passwordOrSecretState,
+                                label = "Password",
+                                isPasswordVisible = isPasswordVisible,
+                                onToggleVisibility = { isPasswordVisible = !isPasswordVisible },
+                                imeAction = ImeAction.Next
                             )
                         } else {
                             OutlinedTextField(
@@ -651,18 +609,12 @@ fun ServiceConfigDialog(
                                 maxLines = 5,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedTextField(
-                                value = privateKeyPassphrase,
-                                onValueChange = { privateKeyPassphrase = it },
-                                label = { Text("Key Passphrase (Optional)") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Password,
-                                    autoCorrectEnabled = false,
-                                    imeAction = ImeAction.Next
-                                ),
-                                visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                modifier = Modifier.fillMaxWidth()
+                            PasswordOutlinedField(
+                                state = privateKeyPassphraseState,
+                                label = "Key Passphrase (Optional)",
+                                isPasswordVisible = isPasswordVisible,
+                                onToggleVisibility = null,
+                                imeAction = ImeAction.Next
                             )
                         }
 
@@ -754,26 +706,12 @@ fun ServiceConfigDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        OutlinedTextField(
-                            value = passwordOrSecret,
-                            onValueChange = { passwordOrSecret = it },
-                            label = { Text("Password") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Next
-                            ),
-                            visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                                    Icon(
-                                        imageVector = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                        contentDescription = "Toggle password visibility"
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                        PasswordOutlinedField(
+                            state = passwordOrSecretState,
+                            label = "Password",
+                            isPasswordVisible = isPasswordVisible,
+                            onToggleVisibility = { isPasswordVisible = !isPasswordVisible },
+                            imeAction = ImeAction.Next
                         )
 
                         OutlinedTextField(
@@ -876,26 +814,12 @@ fun ServiceConfigDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        OutlinedTextField(
-                            value = passwordOrSecret,
-                            onValueChange = { passwordOrSecret = it },
-                            label = { Text("Password") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Next
-                            ),
-                            visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                                    Icon(
-                                        imageVector = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                        contentDescription = "Toggle password visibility"
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                        PasswordOutlinedField(
+                            state = passwordOrSecretState,
+                            label = "Password",
+                            isPasswordVisible = isPasswordVisible,
+                            onToggleVisibility = { isPasswordVisible = !isPasswordVisible },
+                            imeAction = ImeAction.Next
                         )
 
                         OutlinedTextField(
@@ -1194,13 +1118,47 @@ fun ServiceConfigDialog(
                 if (creds != null) {
                     if (creds.serverUrl.isNotBlank()) serverUrl = creds.serverUrl
                     if (creds.username.isNotBlank()) username = creds.username
-                    if (creds.appPassword.isNotBlank()) passwordOrSecret = creds.appPassword
+                    if (creds.appPassword.isNotBlank()) {
+                        passwordOrSecretState.setTextAndPlaceCursorAtEnd(creds.appPassword)
+                    }
                 } else if (rawQrText.isNotBlank()) {
-                    passwordOrSecret = rawQrText.trim()
+                    passwordOrSecretState.setTextAndPlaceCursorAtEnd(rawQrText.trim())
                 }
                 showQrScannerDialog = false
             },
             onDismissRequest = { showQrScannerDialog = false }
         )
     }
+}
+
+@Composable
+private fun PasswordOutlinedField(
+    state: TextFieldState,
+    label: String,
+    isPasswordVisible: Boolean,
+    onToggleVisibility: (() -> Unit)?,
+    imeAction: ImeAction,
+    modifier: Modifier = Modifier
+) {
+    OutlinedSecureTextField(
+        state = state,
+        label = { Text(label) },
+        textObfuscationMode = if (isPasswordVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (isPasswordVisible) KeyboardType.Text else KeyboardType.Password,
+            autoCorrectEnabled = false,
+            imeAction = imeAction
+        ),
+        trailingIcon = onToggleVisibility?.let { toggle ->
+            {
+                IconButton(onClick = toggle) {
+                    Icon(
+                        imageVector = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                        contentDescription = "Toggle password visibility"
+                    )
+                }
+            }
+        },
+        modifier = modifier.fillMaxWidth()
+    )
 }

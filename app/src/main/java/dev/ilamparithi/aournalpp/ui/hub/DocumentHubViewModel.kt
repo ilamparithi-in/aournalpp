@@ -42,6 +42,9 @@ class DocumentHubViewModel @JvmOverloads constructor(
     )
     val folders: StateFlow<List<FolderItem>> = _folders.asStateFlow()
 
+    private val _siblingFolders = MutableStateFlow<List<File>>(emptyList())
+    val siblingFolders: StateFlow<List<File>> = _siblingFolders.asStateFlow()
+
     private val _notes = MutableStateFlow<List<NoteDocument>>(
         repository.getCachedDirectory(repository.getRootNotesDirectory(), "", false)?.second ?: emptyList()
     )
@@ -219,6 +222,9 @@ class DocumentHubViewModel @JvmOverloads constructor(
         )
         _folders.value = cached?.first ?: emptyList()
         _notes.value = cached?.second ?: emptyList()
+        if (directory == repository.getRootNotesDirectory()) {
+            _siblingFolders.value = emptyList()
+        }
     }
 
     fun setViewingTrash(viewing: Boolean) {
@@ -307,6 +313,16 @@ class DocumentHubViewModel @JvmOverloads constructor(
             )
             _folders.value = fList
             _notes.value = nList
+
+            val activeDir = _currentDirectory.value
+            val rootDir = repository.getRootNotesDirectory()
+            _siblingFolders.value = withContext(ioDispatcher) {
+                loadSiblingFolders(
+                    currentDirectory = activeDir,
+                    rootDirectory = rootDir,
+                    showHiddenFiles = _showHiddenFiles.value
+                )
+            }
 
             if (isAudioDir) {
                 _hasAnyNotesInAudioFolder.value = withContext(ioDispatcher) {

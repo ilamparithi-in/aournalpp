@@ -65,6 +65,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenuItem
 import dev.ilamparithi.aournalpp.ui.common.AppExposedDropdownMenu
+import dev.ilamparithi.aournalpp.ui.common.ResponsiveActionRow
 import dev.ilamparithi.aournalpp.ui.settings.components.SettingsIconBadge
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -1118,19 +1119,17 @@ fun InputSettingsScreen(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.tertiaryContainer
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        SettingsIconBadge(
-                            imageVector = Icons.Default.MicOff,
-                            containerColor = MaterialTheme.colorScheme.tertiary,
-                            iconTint = MaterialTheme.colorScheme.onTertiary
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
+                    ResponsiveActionRow(
+                        modifier = Modifier.padding(16.dp),
+                        stackThreshold = 520.dp,
+                        leadingIcon = {
+                            SettingsIconBadge(
+                                imageVector = Icons.Default.MicOff,
+                                containerColor = MaterialTheme.colorScheme.tertiary,
+                                iconTint = MaterialTheme.colorScheme.onTertiary
+                            )
+                        },
+                        content = {
                             Text(
                                 text = stringResource(R.string.audio_permission_missing_banner_title),
                                 style = MaterialTheme.typography.titleSmall,
@@ -1142,17 +1141,19 @@ fun InputSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                             )
+                        },
+                        action = {
+                            Button(
+                                onClick = { requestMicPermission() },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.action_grant_mic_permission),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
-                        Button(
-                            onClick = { requestMicPermission() },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_grant_mic_permission),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
+                    )
                 }
             }
 
@@ -1800,17 +1801,16 @@ fun InputSettingsScreen(
 
                     // Selectable Audio Storage Folder (offers to move existing audio files on change)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SettingsIconBadge(
-                                imageVector = Icons.Default.Folder,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                        ResponsiveActionRow(
+                            iconSpacing = 14.dp,
+                            leadingIcon = {
+                                SettingsIconBadge(
+                                    imageVector = Icons.Default.Folder,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    iconTint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            content = {
                                 Text(
                                     text = stringResource(R.string.pref_audio_folder_title),
                                     style = MaterialTheme.typography.titleMedium,
@@ -1822,15 +1822,16 @@ fun InputSettingsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            },
+                            action = {
+                                OutlinedButton(
+                                    onClick = { audioFolderPickerLauncher.launch(null) },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(stringResource(R.string.pref_audio_folder_change_action))
+                                }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            OutlinedButton(
-                                onClick = { audioFolderPickerLauncher.launch(null) },
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(stringResource(R.string.pref_audio_folder_change_action))
-                            }
-                        }
+                        )
                         Text(
                             text = stringResource(R.string.pref_audio_sync_note),
                             style = MaterialTheme.typography.bodySmall,

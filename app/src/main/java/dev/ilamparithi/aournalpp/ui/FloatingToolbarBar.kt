@@ -123,7 +123,7 @@ fun FloatingToolbarBar(
                 shape = RoundedCornerShape(24.dp)
             ),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surface,
         tonalElevation = 6.dp
     ) {
         val layoutModifier = if (maxLayoutWidth != Dp.Unspecified) {

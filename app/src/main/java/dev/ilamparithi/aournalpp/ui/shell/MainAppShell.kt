@@ -82,8 +82,12 @@ fun MainResponsiveAppShell(
     val reduceAnimations = LocalMotionPreferences.current.reduceAnimations
 
     var selectedTab by rememberSaveable { mutableIntStateOf(AppTab.HOME.id) }
+    var pendingCloudSubpage by remember { mutableStateOf<CloudSubpage?>(null) }
 
-    LaunchedEffect(targetTab) {
+    LaunchedEffect(targetTab, targetCloudSubpage) {
+        if (targetCloudSubpage != null) {
+            pendingCloudSubpage = targetCloudSubpage
+        }
         if (targetTab != null) {
             selectedTab = targetTab
             onNavigationHandled()
@@ -337,7 +341,12 @@ fun MainResponsiveAppShell(
                             tabId = tabId,
                             tabGenerations = tabGenerations,
                             saveableStateHolder = saveableStateHolder,
-                            targetCloudSubpage = targetCloudSubpage,
+                            targetCloudSubpage = pendingCloudSubpage,
+                            onCloudSubpageHandled = { pendingCloudSubpage = null },
+                            onOpenActiveTransfers = {
+                                pendingCloudSubpage = CloudSubpage.TRANSFER_QUEUE
+                                onTabSelect(AppTab.CLOUD.id)
+                            },
                             targetMassDeletionServiceId = targetMassDeletionServiceId,
                             onMassDeletionHandled = onMassDeletionHandled,
                             onTabSelect = onTabSelect
@@ -396,7 +405,12 @@ fun MainResponsiveAppShell(
                             tabId = tabId,
                             tabGenerations = tabGenerations,
                             saveableStateHolder = saveableStateHolder,
-                            targetCloudSubpage = targetCloudSubpage,
+                            targetCloudSubpage = pendingCloudSubpage,
+                            onCloudSubpageHandled = { pendingCloudSubpage = null },
+                            onOpenActiveTransfers = {
+                                pendingCloudSubpage = CloudSubpage.TRANSFER_QUEUE
+                                onTabSelect(AppTab.CLOUD.id)
+                            },
                             targetMassDeletionServiceId = targetMassDeletionServiceId,
                             onMassDeletionHandled = onMassDeletionHandled,
                             onTabSelect = onTabSelect
@@ -424,6 +438,8 @@ private fun TabHost(
     tabGenerations: Map<Int, Int>,
     saveableStateHolder: SaveableStateHolder,
     targetCloudSubpage: CloudSubpage? = null,
+    onCloudSubpageHandled: () -> Unit = {},
+    onOpenActiveTransfers: () -> Unit = {},
     targetMassDeletionServiceId: String? = null,
     onMassDeletionHandled: () -> Unit = {},
     onTabSelect: (Int) -> Unit
@@ -435,6 +451,8 @@ private fun TabHost(
             RenderTabContent(
                 tab = tabId,
                 targetCloudSubpage = targetCloudSubpage,
+                onCloudSubpageHandled = onCloudSubpageHandled,
+                onOpenActiveTransfers = onOpenActiveTransfers,
                 targetMassDeletionServiceId = targetMassDeletionServiceId,
                 onMassDeletionHandled = onMassDeletionHandled,
                 onTabSelect = onTabSelect
@@ -447,6 +465,8 @@ private fun TabHost(
 private fun RenderTabContent(
     tab: Int,
     targetCloudSubpage: CloudSubpage? = null,
+    onCloudSubpageHandled: () -> Unit = {},
+    onOpenActiveTransfers: () -> Unit = {},
     targetMassDeletionServiceId: String? = null,
     onMassDeletionHandled: () -> Unit = {},
     onTabSelect: (Int) -> Unit
@@ -455,17 +475,20 @@ private fun RenderTabContent(
         AppTab.HOME.id -> HomeScreen(
             onNavigateToFiles = { onTabSelect(AppTab.FILES.id) },
             onNavigateToSettings = { onTabSelect(AppTab.SETTINGS.id) },
-            onNavigateToAbout = { onTabSelect(AppTab.ABOUT.id) }
+            onNavigateToAbout = { onTabSelect(AppTab.ABOUT.id) },
+            onOpenActiveTransfers = onOpenActiveTransfers
         )
         AppTab.FILES.id -> DocumentHubScreen(
             onNavigateToSettings = { onTabSelect(AppTab.SETTINGS.id) },
-            onNavigateToLicenses = { onTabSelect(AppTab.ABOUT.id) }
+            onNavigateToLicenses = { onTabSelect(AppTab.ABOUT.id) },
+            onOpenActiveTransfers = onOpenActiveTransfers
         )
         AppTab.WORKSPACE.id -> ActiveWorkspacePortalScreen(
             onNavigateHome = { onTabSelect(AppTab.HOME.id) }
         )
         AppTab.CLOUD.id -> CloudScreen(
             initialSubpage = targetCloudSubpage ?: CloudSubpage.OVERVIEW,
+            onSubpageHandled = onCloudSubpageHandled,
             targetMassDeletionServiceId = targetMassDeletionServiceId,
             onMassDeletionHandled = onMassDeletionHandled,
             onNavigateToSettings = { onTabSelect(AppTab.SETTINGS.id) }
@@ -475,7 +498,8 @@ private fun RenderTabContent(
         else -> HomeScreen(
             onNavigateToFiles = { onTabSelect(AppTab.FILES.id) },
             onNavigateToSettings = { onTabSelect(AppTab.SETTINGS.id) },
-            onNavigateToAbout = { onTabSelect(AppTab.ABOUT.id) }
+            onNavigateToAbout = { onTabSelect(AppTab.ABOUT.id) },
+            onOpenActiveTransfers = onOpenActiveTransfers
         )
     }
 }

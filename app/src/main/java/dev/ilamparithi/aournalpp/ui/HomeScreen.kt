@@ -161,6 +161,8 @@ import dev.ilamparithi.aournalpp.model.FolderItem
 import dev.ilamparithi.aournalpp.model.NoteDocument
 import dev.ilamparithi.aournalpp.model.NoteFileType
 import dev.ilamparithi.aournalpp.ui.common.NoteFileTypeFilterRow
+import dev.ilamparithi.aournalpp.ui.common.ViewModeCycleButton
+import dev.ilamparithi.aournalpp.ui.common.ViewModeOption
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.runtime.ProcessSupervisor
 import dev.ilamparithi.aournalpp.utils.NoteOpenAction
@@ -209,6 +211,7 @@ fun HomeScreen(
     onNavigateToFiles: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToAbout: () -> Unit,
+    onOpenActiveTransfers: () -> Unit = {},
     viewModel: HomeViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -226,7 +229,6 @@ fun HomeScreen(
 
     val pullRefreshState = rememberPullToRefreshState()
     val scrollState = rememberScrollState()
-    val isScrolled by remember { derivedStateOf { scrollState.value > 100 } }
     val localView = LocalView.current
 
     LaunchedEffect(uiState.quarantinedEmergencyFile) {
@@ -457,11 +459,10 @@ fun HomeScreen(
             topBar = {
                 HomeTopAppBar(
                     isWideOrLandscape = isWideOrLandscape,
-                    isScrolled = isScrolled,
-                    funSubhero = funSubhero,
                     onSyncFinished = { message ->
                         scope.launch { snackbarHostState.showSnackbar(message) }
-                    }
+                    },
+                    onOpenActiveTransfers = onOpenActiveTransfers
                 )
             }
         ) { innerPadding ->
@@ -583,73 +584,23 @@ fun HomeScreen(
 
                     // 3. M3 Expressive Studio Notes (Collage vs Gallery)
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        @Composable
-                        fun ViewModeToggle(modifier: Modifier = Modifier) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                modifier = modifier
-                            ) {
-                                Row(modifier = Modifier.padding(3.dp)) {
-                                    Surface(
-                                        shape = RoundedCornerShape(9.dp),
-                                        color = if (uiState.viewMode == "EXPRESSIVE") MaterialTheme.colorScheme.primary else Color.Transparent,
-                                        modifier = Modifier.clickable {
-                                            viewModel.setViewMode("EXPRESSIVE")
-                                        }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                Icons.Default.AutoAwesome,
-                                                contentDescription = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_view_mode_collage),
-                                                tint = if (uiState.viewMode == "EXPRESSIVE") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_view_mode_collage),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (uiState.viewMode == "EXPRESSIVE") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(9.dp),
-                                        color = if (uiState.viewMode == "NORMAL") MaterialTheme.colorScheme.primary else Color.Transparent,
-                                        modifier = Modifier.clickable {
-                                            viewModel.setViewMode("NORMAL")
-                                        }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                Icons.Default.GridView,
-                                                contentDescription = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_view_mode_grid),
-                                                tint = if (uiState.viewMode == "NORMAL") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_view_mode_grid),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (uiState.viewMode == "NORMAL") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                        val homeViewModeOptions = remember {
+                            listOf(
+                                ViewModeOption(
+                                    mode = "EXPRESSIVE",
+                                    labelRes = dev.ilamparithi.aournalpp.R.string.home_view_mode_collage,
+                                    icon = Icons.Default.AutoAwesome
+                                ),
+                                ViewModeOption(
+                                    mode = "NORMAL",
+                                    labelRes = dev.ilamparithi.aournalpp.R.string.home_view_mode_grid,
+                                    icon = Icons.Default.GridView
+                                )
+                            )
                         }
 
                         if (isWideOrLandscape) {
-                            // Tablet or Landscape: Single Row with Title on Left, ViewModeToggle + Files Hub Button on Right
+                            // Tablet or Landscape: Single Row with Title on Left, Filter + ViewModeCycleButton + Files Hub Button on Right
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -682,7 +633,11 @@ fun HomeScreen(
                                         onToggleFileType = { viewModel.toggleFileType(it) }
                                     )
 
-                                    ViewModeToggle()
+                                    ViewModeCycleButton(
+                                        currentMode = uiState.viewMode,
+                                        options = homeViewModeOptions,
+                                        onModeSelected = { nextMode -> viewModel.setViewMode(nextMode) }
+                                    )
 
                                     TextButton(onClick = onNavigateToFiles) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -694,7 +649,7 @@ fun HomeScreen(
                                 }
                             }
                         } else {
-                            // Mobile / Portrait: Row 1 has Title + Files Hub Button, Row 2 has ViewModeToggle
+                            // Mobile / Portrait: Row 1 has Title + Files Hub Button, Row 2 has ViewModeCycleButton + Filter Chips
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -729,7 +684,11 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ViewModeToggle()
+                                ViewModeCycleButton(
+                                    currentMode = uiState.viewMode,
+                                    options = homeViewModeOptions,
+                                    onModeSelected = { nextMode -> viewModel.setViewMode(nextMode) }
+                                )
 
                                 NoteFileTypeFilterRow(
                                     enabledFileTypes = uiState.enabledFileTypes,

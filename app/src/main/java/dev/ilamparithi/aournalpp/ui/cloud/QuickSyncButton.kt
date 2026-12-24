@@ -6,50 +6,62 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.ilamparithi.aournalpp.backup.engine.BackupEngine
+import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.backup.model.TransferStatus
 import dev.ilamparithi.aournalpp.backup.queue.FileTransferQueueManager
 import dev.ilamparithi.aournalpp.backup.security.CredentialsVault
-import kotlinx.coroutines.launch
-
-import androidx.compose.ui.res.stringResource
-import dev.ilamparithi.aournalpp.R
-import dev.ilamparithi.aournalpp.utils.minTouchTarget
 import dev.ilamparithi.aournalpp.ui.common.AppTooltipBox
+import dev.ilamparithi.aournalpp.utils.minTouchTarget
+
+internal enum class QuickSyncAction {
+    OPEN_ACTIVE_TRANSFERS,
+    TRIGGER_SYNC
+}
+
+/**
+ * Pure decision helper determining what tapping [QuickSyncButton] should do.
+ * While a sync is active, tapping navigates to active transfers instead of starting another sync.
+ */
+internal fun resolveQuickSyncAction(isSyncing: Boolean): QuickSyncAction =
+    if (isSyncing) QuickSyncAction.OPEN_ACTIVE_TRANSFERS else QuickSyncAction.TRIGGER_SYNC
 
 @Composable
 fun QuickSyncButton(
     modifier: Modifier = Modifier,
-    onSyncFinished: ((String) -> Unit)? = null
+    onSyncFinished: ((String) -> Unit)? = null,
+    onOpenActiveTransfers: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
 
     val vault = remember { CredentialsVault.getInstance(context) }
@@ -77,49 +89,83 @@ fun QuickSyncButton(
         0f
     }
 
-    val syncTooltip = if (isSyncing) stringResource(R.string.cd_syncing) else stringResource(R.string.cd_quick_sync)
+    val syncTooltip = if (isSyncing) {
+        stringResource(R.string.cd_view_active_transfers)
+    } else {
+        stringResource(R.string.cd_quick_sync)
+    }
+
+    val extraEndPadding = when {
+        activeCount >= 100 -> 10.dp
+        activeCount >= 10 -> 4.dp
+        else -> 0.dp
+    }
 
     AppTooltipBox(tooltipText = syncTooltip) {
-        IconButton(
-            onClick = {
-                if (!isSyncing) {
-                    try {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    } catch (_: Exception) {}
-
-                    if (!vault.hasActiveEnabledServices()) {
-                        onSyncFinished?.invoke("No active cloud services configured")
-                        return@IconButton
-                    }
-
-                    val netCheck = dev.ilamparithi.aournalpp.utils.NetworkUtils.checkSyncNetworkPreconditions(
-                        context,
-                        wifiOnly = prefs.isWifiOnlyEnabled
-                    )
-                    if (!netCheck.canSync) {
-                        onSyncFinished?.invoke(netCheck.errorMessage ?: "Network not available")
-                        return@IconButton
-                    }
-
-                    dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.triggerImmediateSync(
-                        context,
-                        wifiOnly = prefs.isWifiOnlyEnabled
-                    )
-                    onSyncFinished?.invoke("Synchronization queued in background...")
+        // Use a non-clipped Box instead of IconButton so multi-digit transfer count badges
+        // are never clipped by IconButton's circular state-layer clip.
+        Box(
+            modifier = modifier
+                .padding(end = extraEndPadding)
+                .minTouchTarget()
+                .semantics {
+                    role = Role.Button
+                    contentDescription = syncTooltip
                 }
-            },
-            modifier = modifier.minTouchTarget()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = false, radius = 20.dp),
+                    onClick = {
+                        try {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        } catch (_: Exception) {}
+
+                        when (resolveQuickSyncAction(isSyncing)) {
+                            QuickSyncAction.OPEN_ACTIVE_TRANSFERS -> {
+                                onOpenActiveTransfers?.invoke()
+                            }
+                            QuickSyncAction.TRIGGER_SYNC -> {
+                                if (!vault.hasActiveEnabledServices()) {
+                                    onSyncFinished?.invoke("No active cloud services configured")
+                                    return@clickable
+                                }
+
+                                val netCheck = dev.ilamparithi.aournalpp.utils.NetworkUtils.checkSyncNetworkPreconditions(
+                                    context,
+                                    wifiOnly = prefs.isWifiOnlyEnabled
+                                )
+                                if (!netCheck.canSync) {
+                                    onSyncFinished?.invoke(netCheck.errorMessage ?: "Network not available")
+                                    return@clickable
+                                }
+
+                                dev.ilamparithi.aournalpp.backup.worker.BackupScheduler.triggerImmediateSync(
+                                    context,
+                                    wifiOnly = prefs.isWifiOnlyEnabled
+                                )
+                                onSyncFinished?.invoke("Synchronization queued in background...")
+                            }
+                        }
+                    }
+                ),
+            contentAlignment = Alignment.Center
         ) {
             BadgedBox(
                 badge = {
                     if (activeCount > 0) {
-                        Badge { Text(activeCount.toString()) }
+                        Badge {
+                            Text(
+                                text = activeCount.toString(),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             ) {
                 Icon(
                     imageVector = if (isSyncing) Icons.Default.Sync else Icons.Default.CloudDone,
-                    contentDescription = syncTooltip,
+                    contentDescription = null,
                     tint = if (isSyncing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(24.dp)

@@ -384,7 +384,7 @@ fun FloatingDetailsPill(
     modifier: Modifier = Modifier
 ) {
     val tintedBgColor = folderColor.copy(alpha = 0.22f)
-        .compositeOver(MaterialTheme.colorScheme.surface.copy(alpha = 0.90f))
+        .compositeOver(MaterialTheme.colorScheme.surface)
 
     Surface(
         shape = RoundedCornerShape(14.dp),

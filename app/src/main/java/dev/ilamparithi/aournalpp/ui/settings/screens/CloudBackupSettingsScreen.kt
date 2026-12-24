@@ -72,6 +72,7 @@ import dev.ilamparithi.aournalpp.backup.worker.BackupPreferences
 import dev.ilamparithi.aournalpp.backup.worker.BackupScheduler
 import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
 import dev.ilamparithi.aournalpp.ui.cloud.ExclusionFilterDialog
+import dev.ilamparithi.aournalpp.ui.common.ResponsiveActionRow
 import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenuItem
 import dev.ilamparithi.aournalpp.ui.common.AppExposedDropdownMenu
 import dev.ilamparithi.aournalpp.ui.common.AppMenuDefaults
@@ -718,12 +719,8 @@ fun CloudBackupSettingsScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                        ResponsiveActionRow(
+                            content = {
                                 Text(
                                     text = "Battery Optimization",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -743,31 +740,33 @@ fun CloudBackupSettingsScreen(
                                         MaterialTheme.colorScheme.error
                                     }
                                 )
-                            }
-                            if (!isBatteryOptimizationsIgnored) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                FilledTonalButton(
-                                    onClick = {
-                                        BatteryOptimizationHelper.requestIgnoreBatteryOptimization(context)
-                                        isBatteryOptimizationsIgnored = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
+                            },
+                            action = {
+                                if (!isBatteryOptimizationsIgnored) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            BatteryOptimizationHelper.requestIgnoreBatteryOptimization(context)
+                                            isBatteryOptimizationsIgnored = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
+                                        },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("Unrestrict")
+                                    }
+                                }
+                            },
+                            secondaryAction = {
+                                TextButton(
+                                    onClick = { BatteryOptimizationHelper.openDontKillMyApp(context) },
+                                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
                                 ) {
-                                    Text("Unrestrict")
+                                    Text(
+                                        text = "OEM setup guide ↗",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
                                 }
                             }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        TextButton(
-                            onClick = { BatteryOptimizationHelper.openDontKillMyApp(context) },
-                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "OEM setup guide (dontkillmyapp.com) ↗",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -795,45 +794,38 @@ fun CloudBackupSettingsScreen(
                         .padding(vertical = 4.dp)
                 ) {
                     // Option 1: Configure Filter Rules (Has icon)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    ResponsiveActionRow(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        iconSpacing = 14.dp,
+                        leadingIcon = {
                             SettingsIconBadge(
                                 imageVector = Icons.Default.FilterList,
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Filter Rules & Exclusions",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (exclusionFilter.isWhitelistMode) "Mode: Whitelist (Include only matches)" else "Mode: Blacklist (Exclude matches)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        },
+                        content = {
+                            Text(
+                                text = "Filter Rules & Exclusions",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (exclusionFilter.isWhitelistMode) "Mode: Whitelist (Include only matches)" else "Mode: Blacklist (Exclude matches)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        action = {
+                            FilledTonalButton(
+                                onClick = { showExclusionDialog = true },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Configure")
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        FilledTonalButton(
-                            onClick = { showExclusionDialog = true },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Configure")
-                        }
-                    }
+                    )
 
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -930,49 +922,42 @@ fun CloudBackupSettingsScreen(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    ResponsiveActionRow(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        iconSpacing = 14.dp,
+                        leadingIcon = {
                             SettingsIconBadge(
                                 imageVector = Icons.Default.Devices,
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = deviceName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Config domain: .devices/$deviceId/",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                        },
+                        content = {
+                            Text(
+                                text = deviceName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Config domain: .devices/$deviceId/",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        action = {
+                            FilledTonalButton(
+                                onClick = { showDeviceRenameDialog = true },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Rename")
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        FilledTonalButton(
-                            onClick = { showDeviceRenameDialog = true },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Rename")
-                        }
-                    }
+                    )
 
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),

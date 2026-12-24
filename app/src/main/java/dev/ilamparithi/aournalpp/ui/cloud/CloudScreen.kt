@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.ui.res.pluralStringResource
 import dev.ilamparithi.aournalpp.ui.common.AppIconButton
+import dev.ilamparithi.aournalpp.ui.common.ResponsiveActionRow
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -141,6 +142,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.compositeOver
 import dev.ilamparithi.aournalpp.utils.NetworkUtils
 import java.io.File
 import java.util.UUID
@@ -228,6 +230,7 @@ enum class CloudSubpage {
 fun CloudScreen(
     initialSubpage: CloudSubpage = CloudSubpage.OVERVIEW,
     initialFolderToMapPath: String? = null,
+    onSubpageHandled: () -> Unit = {},
     targetMassDeletionServiceId: String? = null,
     onMassDeletionHandled: () -> Unit = {},
     onNavigateToSettings: (() -> Unit)? = null
@@ -245,6 +248,7 @@ fun CloudScreen(
     LaunchedEffect(initialSubpage) {
         if (initialSubpage != CloudSubpage.OVERVIEW) {
             currentSubpage = initialSubpage
+            onSubpageHandled()
         }
     }
     var selectedDetailServiceId by remember { mutableStateOf<String?>(null) }
@@ -664,9 +668,13 @@ fun CloudScreen(
                         val nonPendingServices = services.filter { it.id !in pendingDeletedServiceIds }
                         val enabledCount = nonPendingServices.count { it.isEnabled }
 
-                        // 1. Sync All Active Cloud Services
+                        // 1. Sync All Active Cloud Services (or view active transfers while syncing)
                         AppIconButton(
                             onClick = {
+                                if (isGlobalSyncRunning) {
+                                    currentSubpage = CloudSubpage.TRANSFER_QUEUE
+                                    return@AppIconButton
+                                }
                                 val netCheck = NetworkUtils.checkSyncNetworkPreconditions(context, wifiOnly = isWifiOnly)
                                 if (!netCheck.canSync) {
                                     coroutineScope.launch {
@@ -682,8 +690,11 @@ fun CloudScreen(
                                     BackupScheduler.triggerImmediateSync(context, wifiOnly = isWifiOnly)
                                 }
                             },
-                            tooltip = stringResource(R.string.cloud_sync_all_button),
-                            enabled = !isGlobalSyncRunning && enabledCount > 0
+                            tooltip = stringResource(
+                                if (isGlobalSyncRunning) R.string.cd_view_active_transfers
+                                else R.string.cloud_sync_all_button
+                            ),
+                            enabled = isGlobalSyncRunning || enabledCount > 0
                         ) {
                             if (isGlobalSyncRunning) {
                                 CircularProgressIndicator(
@@ -753,18 +764,17 @@ fun CloudScreen(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
                     ) {
-                        Row(
+                        ResponsiveActionRow(
                             modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ReportProblem,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.ReportProblem,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            },
+                            content = {
                                 Text(
                                     text = pluralStringResource(R.plurals.cloud_conflicts_detected, activeConflicts.size, activeConflicts.size),
                                     style = MaterialTheme.typography.titleMedium,
@@ -776,17 +786,19 @@ fun CloudScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
                                 )
+                            },
+                            action = {
+                                Button(
+                                    onClick = {
+                                        detectedConflicts = activeConflicts
+                                        currentSubpage = CloudSubpage.CONFLICT_RESOLUTION
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(stringResource(R.string.cloud_conflicts_button))
+                                }
                             }
-                            Button(
-                                onClick = {
-                                    detectedConflicts = activeConflicts
-                                    currentSubpage = CloudSubpage.CONFLICT_RESOLUTION
-                                },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text(stringResource(R.string.cloud_conflicts_button))
-                            }
-                        }
+                        )
                     }
                 }
             }
@@ -796,24 +808,26 @@ fun CloudScreen(
                     ElevatedCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(vertical = 6.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                .copy(alpha = 0.7f)
+                                .compositeOver(MaterialTheme.colorScheme.surface)
                         )
                     ) {
-                        Row(
+                        ResponsiveActionRow(
                             modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.NotificationsActive,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            stackThreshold = 540.dp,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            },
+                            content = {
                                 Text(
                                     text = stringResource(R.string.onboarding_notification_title),
                                     style = MaterialTheme.typography.titleSmall,
@@ -825,43 +839,44 @@ fun CloudScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Button(
-                                onClick = {
-                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                        val runtimePrefs = dev.ilamparithi.aournalpp.runtime.AppPreferences(context)
-                                        val shouldShowRationale = context.findActivity()
-                                            ?.shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS) == true
-                                        when (
-                                            dev.ilamparithi.aournalpp.ui.onboarding.decideNotificationPermissionAction(
-                                                hasPermission = hasNotificationPermission,
-                                                wasRequestedBefore = runtimePrefs.wasNotificationPermissionRequested(),
-                                                shouldShowRationale = shouldShowRationale
-                                            )
-                                        ) {
-                                            dev.ilamparithi.aournalpp.ui.onboarding.PermissionRequestAction.ALLOW -> {
-                                                hasNotificationPermission = true
-                                            }
-                                            dev.ilamparithi.aournalpp.ui.onboarding.PermissionRequestAction.REQUEST_RUNTIME -> {
-                                                runtimePrefs.setNotificationPermissionRequested(true)
-                                                notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                            }
-                                            dev.ilamparithi.aournalpp.ui.onboarding.PermissionRequestAction.OPEN_APP_SETTINGS -> {
-                                                dev.ilamparithi.aournalpp.ui.onboarding.launchNotificationSettings(context)
+                            },
+                            action = {
+                                Button(
+                                    onClick = {
+                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                            val runtimePrefs = dev.ilamparithi.aournalpp.runtime.AppPreferences(context)
+                                            val shouldShowRationale = context.findActivity()
+                                                ?.shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS) == true
+                                            when (
+                                                dev.ilamparithi.aournalpp.ui.onboarding.decideNotificationPermissionAction(
+                                                    hasPermission = hasNotificationPermission,
+                                                    wasRequestedBefore = runtimePrefs.wasNotificationPermissionRequested(),
+                                                    shouldShowRationale = shouldShowRationale
+                                                )
+                                            ) {
+                                                dev.ilamparithi.aournalpp.ui.onboarding.PermissionRequestAction.ALLOW -> {
+                                                    hasNotificationPermission = true
+                                                }
+                                                dev.ilamparithi.aournalpp.ui.onboarding.PermissionRequestAction.REQUEST_RUNTIME -> {
+                                                    runtimePrefs.setNotificationPermissionRequested(true)
+                                                    notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                dev.ilamparithi.aournalpp.ui.onboarding.PermissionRequestAction.OPEN_APP_SETTINGS -> {
+                                                    dev.ilamparithi.aournalpp.ui.onboarding.launchNotificationSettings(context)
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    stringResource(R.string.action_grant_notification_permission),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        stringResource(R.string.action_grant_notification_permission),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
                             }
-                        }
+                        )
                     }
                 }
             }
@@ -872,56 +887,50 @@ fun CloudScreen(
                     ElevatedCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(vertical = 6.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.9f)
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer
                         )
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                        ResponsiveActionRow(
+                            modifier = Modifier.padding(16.dp),
+                            leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.ReportProblem,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier.size(24.dp)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Unrestricted Battery Required",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                    Text(
-                                        text = "Android power saver blocks background sync while the screen is off or in background. Set battery to 'Unrestricted' for reliable backups.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
+                            },
+                            content = {
+                                Text(
+                                    text = "Unrestricted Battery Required",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    text = "Android power saver blocks background sync while the screen is off or in background. Set battery to 'Unrestricted' for reliable backups.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                )
+                            },
+                            action = {
                                 Button(
                                     onClick = {
                                         dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.requestIgnoreBatteryOptimization(context)
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                                 ) {
                                     Text(
                                         "Unrestrict",
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 }
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
+                            },
+                            secondaryAction = {
                                 TextButton(
                                     onClick = {
                                         dev.ilamparithi.aournalpp.backup.util.BatteryOptimizationHelper.openDontKillMyApp(context)
@@ -929,13 +938,13 @@ fun CloudScreen(
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                                 ) {
                                     Text(
-                                        text = "OEM setup guide (dontkillmyapp.com) ↗",
+                                        text = "OEM setup guide ↗",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer
                                     )
                                 }
                             }
-                        }
+                        )
                     }
                 }
             }

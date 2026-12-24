@@ -2116,6 +2116,10 @@
     <string name="cd_quick_sync">Quick Sync</string>
     <!-- Accessibility content description: Syncing in progress -->
     <string name="cd_syncing">Syncing…</string>
+    <!-- Accessibility content description: Open active transfers in Cloud -->
+    <string name="cd_view_active_transfers">View active transfers</string>
+    <!-- Accessibility content description: Switch folder at the same directory level -->
+    <string name="cd_switch_sibling_folder">Switch folder</string>
 
     <!-- Custom accessibility actions -->
     <!-- Semantic action: Open note -->

@@ -487,7 +487,7 @@ fun StagePane(
             // Unified Top Overlay Header: Title, dirty indicator, REC badge, Share and Close buttons
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
