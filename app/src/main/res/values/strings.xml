@@ -2046,6 +2046,10 @@
     <!-- Audio player channel labels -->
     <string name="audio_player_mono">Mono</string>
     <string name="audio_player_stereo">Stereo</string>
+    <string name="audio_player_untagged_artist">Untagged recording</string>
+    <string name="audio_player_default_album">Audio recordings</string>
+    <string name="notification_channel_audio_playback_name">Audio Playback</string>
+    <string name="notification_channel_audio_playback_desc">System media controls for playing note audio recordings</string>
     <!-- Content description for play clip button -->
     <string name="cd_play_audio_clip">Play recording</string>
     <!-- Content description for open linked note icon button -->

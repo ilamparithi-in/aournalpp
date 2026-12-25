@@ -91,6 +91,7 @@ androidx-room-testing = { group = "androidx.room", name = "room-testing", versio
 androidx-work-testing = { group = "androidx.work", name = "work-testing", version.ref = "work" }
 simplemagic = { group = "com.j256.simplemagic", name = "simplemagic", version.ref = "simplemagic" }
 androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+androidx-media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 
 [plugins]

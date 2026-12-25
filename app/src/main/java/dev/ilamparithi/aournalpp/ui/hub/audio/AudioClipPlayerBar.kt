@@ -1,6 +1,11 @@
 package dev.ilamparithi.aournalpp.ui.hub.audio
 
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
+import android.os.Bundle
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -69,6 +74,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,15 +109,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.toColorInt
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import dev.ilamparithi.aournalpp.R
+import dev.ilamparithi.aournalpp.audio.AudioPlaybackSessionService
 import dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity
 import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
 import dev.ilamparithi.aournalpp.utils.FormatUtils
 import dev.ilamparithi.aournalpp.utils.minTouchTarget
 import java.io.File
@@ -135,6 +146,101 @@ private const val SEEK_STEP_MS = 10_000L
 private const val PREVIOUS_RESTART_THRESHOLD_MS = 4_000L
 private const val PENDING_SEEK_TOLERANCE_MS = 250L
 private const val PENDING_SEEK_TIMEOUT_NS = 600_000_000L
+const val SEEK_REWIND_ANIM_MS = 320
+
+/**
+ * Pure interpolation helper for animating the seekbar smoothly back from the previous
+ * clip's progress (`blendFactor = 1f`) to the new clip's live progress (`blendFactor = 0f`).
+ */
+fun computeTransitionSeekProgress(
+    fromProgress: Float,
+    liveProgress: Float,
+    blendFactor: Float
+): Float {
+    val t = blendFactor.coerceIn(0f, 1f)
+    val from = fromProgress.coerceIn(0f, 1f)
+    val live = liveProgress.coerceIn(0f, 1f)
+    return (from * t + live * (1f - t)).coerceIn(0f, 1f)
+}
+
+/**
+ * Returns `true` when the MediaController's current position belongs to [activeClipPath]
+ * and has settled after any pending seek/track switch. Prevents Binder lag from snapping
+ * elapsed time and the seekbar back to the previous clip's position.
+ */
+fun shouldAcceptControllerPosition(
+    controllerMediaId: String?,
+    activeClipPath: String,
+    controllerPosMs: Long,
+    pendingSeekTargetMs: Long,
+    elapsedSinceSeekNs: Long,
+    toleranceMs: Long = PENDING_SEEK_TOLERANCE_MS,
+    timeoutNs: Long = PENDING_SEEK_TIMEOUT_NS
+): Boolean {
+    if (controllerMediaId != activeClipPath) return false
+    if (pendingSeekTargetMs < 0L) return true
+    return abs(controllerPosMs - pendingSeekTargetMs) <= toleranceMs || elapsedSinceSeekNs > timeoutNs
+}
+
+/**
+ * Pure helper computing remaining rewind blend factor (`1f` at start -> `0f` at end)
+ * given elapsed nanoseconds and duration in milliseconds.
+ */
+fun computeRewindBlendFactor(
+    elapsedNanos: Long,
+    durationMs: Int,
+    easedProgress: (Float) -> Float = { it }
+): Float {
+    if (durationMs <= 0) return 0f
+    val raw = (elapsedNanos.coerceAtLeast(0L).toDouble() / (durationMs.toDouble() * 1_000_000.0))
+        .toFloat()
+        .coerceIn(0f, 1f)
+    return (1f - easedProgress(raw)).coerceIn(0f, 1f)
+}
+
+/**
+ * Returns `true` when the MediaController's current queue differs from [desiredQueuePaths].
+ */
+fun shouldReloadMediaQueue(
+    currentMediaIds: List<String>,
+    desiredQueuePaths: List<String>
+): Boolean = currentMediaIds != desiredQueuePaths
+
+/**
+ * Pure metadata model mapped onto AndroidX Media3 [MediaMetadata] for system media controls.
+ */
+data class AudioMediaItemMetadata(
+    val mediaId: String,
+    val title: String,
+    val artist: String,
+    val albumTitle: String,
+    val subtitle: String,
+    val durationMs: Long?
+)
+
+fun buildAudioMediaItemMetadata(
+    clip: IndexedAudioEntity,
+    linkedGroup: AudioNoteGroup?,
+    untaggedArtistLabel: String = "Untagged recording",
+    defaultAlbumLabel: String = "Audio recordings"
+): AudioMediaItemMetadata {
+    val artist = linkedGroup?.noteTitle?.takeIf { it.isNotBlank() } ?: untaggedArtistLabel
+    val album = linkedGroup?.folderName?.takeIf { it.isNotBlank() } ?: defaultAlbumLabel
+    return AudioMediaItemMetadata(
+        mediaId = clip.path,
+        title = clip.fileName,
+        artist = artist,
+        albumTitle = album,
+        subtitle = artist,
+        durationMs = clip.durationMs.takeIf { it > 0L }
+    )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 /**
  * Pure constant-velocity playback clock helper anchored to `(anchorPosMs, anchorFrameNanos)`.
@@ -338,13 +444,18 @@ fun AudioClipPlayerBar(
     val clipIndex = remember(clip.path, effectiveQueue) {
         effectiveQueue.indexOfFirst { it.path == clip.path }.coerceAtLeast(0)
     }
+    val desiredQueuePaths = remember(effectiveQueue) {
+        effectiveQueue.map { it.path }
+    }
 
     var drawerMode by remember { mutableStateOf(AudioPlayerDrawerMode.MINI) }
     var isPlaying by remember { mutableStateOf(false) }
     // Snapshot state kept inside MutableDoubleState so draw-phase lambdas read continuous 60/120fps
     // updates without recomposing the whole drawer; timestamp text reads second-granular derivedStateOf.
     val positionMsState = remember { mutableDoubleStateOf(0.0) }
-    var durationMs by remember(clip.path) { mutableLongStateOf(clip.durationMs.coerceAtLeast(0L)) }
+    var lastLoadedPath by remember { mutableStateOf(clip.path) }
+    var lastLoadedDurationMs by remember { mutableLongStateOf(clip.durationMs.coerceAtLeast(0L)) }
+    var durationMs by remember { mutableLongStateOf(clip.durationMs.coerceAtLeast(0L)) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var autoPlayEnabled by rememberSaveable { mutableStateOf(true) }
     var isSeeking by remember { mutableStateOf(false) }
@@ -352,75 +463,287 @@ fun AudioClipPlayerBar(
     val pendingSeekTargetMs = remember { mutableLongStateOf(-1L) }
     val pendingSeekSetAtNanos = remember { mutableLongStateOf(0L) }
 
-    val player = remember(context) {
-        ExoPlayer.Builder(context)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                    .build(),
-                true
-            )
-            .build()
+    // Synchronous rewind animation state (zero coroutine races on start or cancel).
+    // Blend factor goes 1f -> 0f in the draw phase via withFrameNanos.
+    val rewindActive = remember { mutableStateOf(false) }
+    val rewindFromProgressState = remember { mutableFloatStateOf(0f) }
+    val rewindBlendFactorState = remember { mutableFloatStateOf(0f) }
+    var rewindToken by remember { mutableIntStateOf(0) }
+
+    val startRewindFrom: (Float) -> Unit = { fromProgress ->
+        val clampedFrom = fromProgress.coerceIn(0f, 1f)
+        if (clampedFrom > 0.001f && !reduceAnimations) {
+            rewindFromProgressState.floatValue = clampedFrom
+            rewindBlendFactorState.floatValue = 1f
+            rewindActive.value = true
+            rewindToken += 1
+        } else {
+            rewindActive.value = false
+            rewindFromProgressState.floatValue = 0f
+            rewindBlendFactorState.floatValue = 0f
+        }
+    }
+
+    val cancelRewindAnimation: () -> Unit = {
+        rewindActive.value = false
+        rewindFromProgressState.floatValue = 0f
+        rewindBlendFactorState.floatValue = 0f
+    }
+
+    LaunchedEffect(rewindToken, reduceAnimations) {
+        if (!rewindActive.value || reduceAnimations) {
+            rewindActive.value = false
+            rewindBlendFactorState.floatValue = 0f
+            return@LaunchedEffect
+        }
+        var startFrameNanos = 0L
+        while (rewindActive.value) {
+            withFrameNanos { frameNanos ->
+                if (!rewindActive.value) return@withFrameNanos
+                if (startFrameNanos == 0L) {
+                    startFrameNanos = frameNanos
+                }
+                val blend = computeRewindBlendFactor(
+                    elapsedNanos = frameNanos - startFrameNanos,
+                    durationMs = SEEK_REWIND_ANIM_MS,
+                    easedProgress = M3Transitions.EmphasizedDecelerateEasing::transform
+                )
+                rewindBlendFactorState.floatValue = blend
+                if (blend <= 0f) {
+                    rewindActive.value = false
+                    rewindFromProgressState.floatValue = 0f
+                }
+            }
+        }
+    }
+
+    val untaggedArtistLabel = stringResource(R.string.audio_player_untagged_artist)
+    val defaultAlbumLabel = stringResource(R.string.audio_player_default_album)
+
+    var mediaController by remember(context) { mutableStateOf<MediaController?>(null) }
+
+    DisposableEffect(context) {
+        var disposed = false
+        val sessionToken = SessionToken(
+            context,
+            ComponentName(context, AudioPlaybackSessionService::class.java)
+        )
+        val controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
+        controllerFuture.addListener(
+            {
+                if (!disposed && !controllerFuture.isCancelled) {
+                    try {
+                        mediaController = controllerFuture.get()
+                    } catch (_: Exception) {
+                        mediaController = null
+                    }
+                }
+            },
+            ContextCompat.getMainExecutor(context)
+        )
+        onDispose {
+            disposed = true
+            val controller = mediaController
+            val isConfigChange = context.findActivity()?.isChangingConfigurations == true
+            if (controller != null && !isConfigChange) {
+                controller.stop()
+                controller.clearMediaItems()
+            }
+            mediaController = null
+            MediaController.releaseFuture(controllerFuture)
+        }
     }
 
     val latestSpeed by rememberUpdatedState(playbackSpeed)
-    val latestAutoPlay by rememberUpdatedState(autoPlayEnabled)
-    val latestClipIndex by rememberUpdatedState(clipIndex)
+    val latestClip by rememberUpdatedState(clip)
     val latestQueue by rememberUpdatedState(effectiveQueue)
     val latestOnSelectClip by rememberUpdatedState(onSelectClip)
+    val latestIsSeeking by rememberUpdatedState(isSeeking)
 
-    DisposableEffect(player) {
+    DisposableEffect(mediaController) {
+        val controller = mediaController ?: return@DisposableEffect onDispose {}
+        isPlaying = controller.isPlaying
+        val initialDuration = controller.duration
+        if (initialDuration > 0L && initialDuration != C.TIME_UNSET) {
+            durationMs = initialDuration
+            lastLoadedDurationMs = initialDuration
+        }
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                val playerDuration = player.duration
+                val playerDuration = controller.duration
                 if (playerDuration > 0L && playerDuration != C.TIME_UNSET) {
                     durationMs = playerDuration
+                    lastLoadedDurationMs = playerDuration
                 }
                 if (playbackState == Player.STATE_ENDED) {
-                    val nextIdx = resolveNextAutoplayClipIndex(
-                        currentIndex = latestClipIndex,
-                        queueSize = latestQueue.size,
-                        autoPlayEnabled = latestAutoPlay
-                    )
-                    if (nextIdx != null) {
-                        latestOnSelectClip(latestQueue[nextIdx])
-                    } else {
-                        isPlaying = false
-                        pendingSeekTargetMs.longValue = -1L
-                        positionMsState.doubleValue = durationMs.toDouble()
+                    isPlaying = false
+                    pendingSeekTargetMs.longValue = -1L
+                    val finalDur = durationMs.coerceAtLeast(latestClip.durationMs.coerceAtLeast(0L))
+                    if (finalDur > 0L) {
+                        positionMsState.doubleValue = finalDur.toDouble()
                     }
                 }
             }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val newPath = mediaItem?.mediaId ?: return
+                if (newPath != latestClip.path) {
+                    val matched = latestQueue.firstOrNull { it.path == newPath }
+                    if (matched != null) {
+                        latestOnSelectClip(matched)
+                    }
+                }
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && !latestIsSeeking) {
+                    val pos = newPosition.positionMs.coerceAtLeast(0L)
+                    if (newPosition.mediaItemIndex == oldPosition.mediaItemIndex &&
+                        controller.currentMediaItem?.mediaId == latestClip.path
+                    ) {
+                        val pending = pendingSeekTargetMs.longValue
+                        if (pending < 0L || abs(pos - pending) > PENDING_SEEK_TOLERANCE_MS) {
+                            // External seek (e.g., from lock screen or Quick Settings media controls)
+                            pendingSeekTargetMs.longValue = -1L
+                            pendingSeekSetAtNanos.longValue = System.nanoTime()
+                            positionMsState.doubleValue = pos.toDouble()
+                            cancelRewindAnimation()
+                        }
+                    }
+                }
+            }
+
+            override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                val spd = playbackParameters.speed
+                if (abs(spd - latestSpeed) > 0.01f) {
+                    playbackSpeed = spd
+                }
+            }
         }
-        player.addListener(listener)
+        controller.addListener(listener)
         onDispose {
-            player.removeListener(listener)
-            player.release()
+            controller.removeListener(listener)
         }
     }
 
+    // Track switch transition: capture current visual progress before resetting so both the mini
+    // progress bar and expanded wavy seekbar glide smoothly back to start with zero flash.
     LaunchedEffect(clip.path) {
-        val uri = Uri.fromFile(File(clip.path))
-        positionMsState.doubleValue = 0.0
-        pendingSeekTargetMs.longValue = -1L
-        isSeeking = false
-        player.setMediaItem(MediaItem.fromUri(uri))
-        player.setPlaybackSpeed(latestSpeed)
-        player.prepare()
-        player.playWhenReady = true
+        if (lastLoadedPath != clip.path) {
+            val prevLiveRatio = if (lastLoadedDurationMs <= 0L) {
+                0f
+            } else {
+                (positionMsState.doubleValue / lastLoadedDurationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+            }
+            val currentVisualRatio = if (rewindActive.value) {
+                computeTransitionSeekProgress(
+                    fromProgress = rewindFromProgressState.floatValue,
+                    liveProgress = prevLiveRatio,
+                    blendFactor = rewindBlendFactorState.floatValue
+                )
+            } else {
+                prevLiveRatio
+            }
+            lastLoadedPath = clip.path
+            lastLoadedDurationMs = clip.durationMs.coerceAtLeast(0L)
+            durationMs = clip.durationMs.coerceAtLeast(0L)
+            positionMsState.doubleValue = 0.0
+            pendingSeekTargetMs.longValue = 0L
+            pendingSeekSetAtNanos.longValue = System.nanoTime()
+            isSeeking = false
+            startRewindFrom(currentVisualRatio)
+        }
     }
 
-    LaunchedEffect(playbackSpeed) {
-        player.setPlaybackSpeed(playbackSpeed)
+    // Push autoplay preference to AudioPlaybackSessionService
+    LaunchedEffect(mediaController, autoPlayEnabled) {
+        val controller = mediaController ?: return@LaunchedEffect
+        val args = Bundle().apply {
+            putBoolean(AudioPlaybackSessionService.EXTRA_AUTOPLAY_ENABLED, autoPlayEnabled)
+        }
+        controller.sendCustomCommand(AudioPlaybackSessionService.COMMAND_SET_AUTOPLAY, args)
+    }
+
+    // Sync active clip & queue into the system-wired MediaSession player without restarting
+    // if ExoPlayer already transitioned to this item (autoplay, lockscreen, Bluetooth next/prev).
+    LaunchedEffect(mediaController, clip.path, desiredQueuePaths) {
+        val controller = mediaController ?: return@LaunchedEffect
+        val currentIds = (0 until controller.mediaItemCount).map { idx ->
+            controller.getMediaItemAt(idx).mediaId
+        }
+        val needsQueueReload = shouldReloadMediaQueue(currentIds, desiredQueuePaths)
+        val alreadyOnTargetClip = controller.currentMediaItem?.mediaId == clip.path
+
+        if (needsQueueReload) {
+            val mediaItems = effectiveQueue.map { item ->
+                val meta = buildAudioMediaItemMetadata(
+                    clip = item,
+                    linkedGroup = linkedGroup,
+                    untaggedArtistLabel = untaggedArtistLabel,
+                    defaultAlbumLabel = defaultAlbumLabel
+                )
+                MediaItem.Builder()
+                    .setMediaId(meta.mediaId)
+                    .setUri(Uri.fromFile(File(item.path)))
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(meta.title)
+                            .setDisplayTitle(meta.title)
+                            .setArtist(meta.artist)
+                            .setAlbumTitle(meta.albumTitle)
+                            .setSubtitle(meta.subtitle)
+                            .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                            .apply {
+                                if (meta.durationMs != null) {
+                                    setDurationMs(meta.durationMs)
+                                }
+                            }
+                            .build()
+                    )
+                    .build()
+            }
+            if (alreadyOnTargetClip) {
+                val preservedPos = controller.currentPosition.coerceAtLeast(0L)
+                val wasPlaying = controller.playWhenReady
+                controller.setMediaItems(mediaItems, clipIndex, preservedPos)
+                controller.setPlaybackSpeed(latestSpeed)
+                controller.prepare()
+                controller.playWhenReady = wasPlaying
+            } else {
+                controller.setMediaItems(mediaItems, clipIndex, 0L)
+                controller.setPlaybackSpeed(latestSpeed)
+                controller.prepare()
+                controller.playWhenReady = true
+            }
+        } else if (!alreadyOnTargetClip) {
+            controller.seekTo(clipIndex, 0L)
+            controller.setPlaybackSpeed(latestSpeed)
+            if (controller.playbackState == Player.STATE_IDLE) {
+                controller.prepare()
+            }
+            controller.playWhenReady = true
+        } else if (controller.playbackState == Player.STATE_IDLE) {
+            controller.setPlaybackSpeed(latestSpeed)
+            controller.prepare()
+            controller.playWhenReady = true
+        }
+    }
+
+    LaunchedEffect(mediaController, playbackSpeed) {
+        mediaController?.setPlaybackSpeed(playbackSpeed)
     }
 
     // Pure constant-velocity wall-clock anchor driven by withFrameNanos (zero per-frame wobble/jitter)
-    LaunchedEffect(player, isPlaying, isSeeking, playbackSpeed) {
+    LaunchedEffect(mediaController, clip.path, isPlaying, isSeeking, playbackSpeed) {
+        val controller = mediaController ?: return@LaunchedEffect
         if (!isPlaying || isSeeking) return@LaunchedEffect
         var anchorPosMs = positionMsState.doubleValue
         var anchorFrameNanos = 0L
@@ -433,16 +756,36 @@ fun AudioClipPlayerBar(
                     anchorPosMs = positionMsState.doubleValue
                     lastSeekToken = seekToken
                 }
-                val d = player.duration
+                val controllerMediaId = controller.currentMediaItem?.mediaId
+                if (controllerMediaId != clip.path) {
+                    // Only pin at 0:00 once LaunchedEffect(clip.path) has started switching to this clip.
+                    // If ExoPlayer auto-advanced or switched externally before Compose recomposed with
+                    // the new clip.path, preserve positionMsState so the rewind captures the real position.
+                    if (pendingSeekTargetMs.longValue == 0L) {
+                        positionMsState.doubleValue = 0.0
+                        anchorPosMs = 0.0
+                        anchorFrameNanos = frameNanos
+                    }
+                    return@withFrameNanos
+                }
+                val d = controller.duration
                 if (d > 0L && d != C.TIME_UNSET && d != durationMs) {
                     durationMs = d
+                    lastLoadedDurationMs = d
                 }
                 val effectiveDuration = durationMs.coerceAtLeast(clip.durationMs.coerceAtLeast(0L))
-                val rawPos = player.currentPosition.coerceAtLeast(0L)
+                val rawPos = controller.currentPosition.coerceAtLeast(0L)
                 val pending = pendingSeekTargetMs.longValue
+                val elapsedSinceSeekNs = frameNanos - pendingSeekSetAtNanos.longValue
                 if (pending >= 0L) {
-                    val elapsedNs = frameNanos - pendingSeekSetAtNanos.longValue
-                    if (abs(rawPos - pending) <= PENDING_SEEK_TOLERANCE_MS || elapsedNs > PENDING_SEEK_TIMEOUT_NS) {
+                    if (shouldAcceptControllerPosition(
+                            controllerMediaId = controllerMediaId,
+                            activeClipPath = clip.path,
+                            controllerPosMs = rawPos,
+                            pendingSeekTargetMs = pending,
+                            elapsedSinceSeekNs = elapsedSinceSeekNs
+                        )
+                    ) {
                         pendingSeekTargetMs.longValue = -1L
                         val sample = sampleContinuousPlaybackPositionMs(
                             anchorPosMs = anchorPosMs,
@@ -482,39 +825,84 @@ fun AudioClipPlayerBar(
     }
 
     val safeDurationMs = durationMs.coerceAtLeast(clip.durationMs.coerceAtLeast(0L))
-    val progressProvider: () -> Float = remember(safeDurationMs) {
+    val pendingTrackSwitch = lastLoadedPath != clip.path
+    val progressProvider: () -> Float = remember(safeDurationMs, isSeeking, pendingTrackSwitch, lastLoadedDurationMs) {
         {
-            if (safeDurationMs <= 0L) {
-                0f
-            } else {
-                val pos = if (isSeeking) dragPreviewMsState.doubleValue else positionMsState.doubleValue
-                (pos / safeDurationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+            when {
+                isSeeking -> {
+                    if (safeDurationMs <= 0L) 0f
+                    else (dragPreviewMsState.doubleValue / safeDurationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+                }
+                pendingTrackSwitch -> {
+                    val prevLive = if (lastLoadedDurationMs <= 0L) 0f
+                        else (positionMsState.doubleValue / lastLoadedDurationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+                    if (rewindActive.value) {
+                        computeTransitionSeekProgress(
+                            fromProgress = rewindFromProgressState.floatValue,
+                            liveProgress = prevLive,
+                            blendFactor = rewindBlendFactorState.floatValue
+                        )
+                    } else {
+                        prevLive
+                    }
+                }
+                else -> {
+                    val liveProgress = if (safeDurationMs <= 0L) 0f
+                        else (positionMsState.doubleValue / safeDurationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+                    if (rewindActive.value) {
+                        computeTransitionSeekProgress(
+                            fromProgress = rewindFromProgressState.floatValue,
+                            liveProgress = liveProgress,
+                            blendFactor = rewindBlendFactorState.floatValue
+                        )
+                    } else {
+                        liveProgress
+                    }
+                }
             }
         }
     }
-    val displaySeconds by remember(safeDurationMs) {
+    val displaySeconds by remember(safeDurationMs, isSeeking, pendingTrackSwitch) {
         derivedStateOf {
-            val pos = if (isSeeking) dragPreviewMsState.doubleValue else positionMsState.doubleValue
-            (pos / 1000.0).toLong().coerceAtLeast(0L)
+            if (pendingTrackSwitch) {
+                0L
+            } else {
+                val pos = if (isSeeking) dragPreviewMsState.doubleValue else positionMsState.doubleValue
+                (pos / 1000.0).toLong().coerceAtLeast(0L)
+            }
         }
     }
 
-    val commitSeek: (Long) -> Unit = { target ->
+    val commitSeek: (Long, Boolean) -> Unit = { target, shouldCancelRewind ->
+        if (shouldCancelRewind) {
+            cancelRewindAnimation()
+        }
         val clamped = target.coerceIn(0L, safeDurationMs)
         pendingSeekTargetMs.longValue = clamped
         pendingSeekSetAtNanos.longValue = System.nanoTime()
         positionMsState.doubleValue = clamped.toDouble()
-        player.seekTo(clamped)
+        mediaController?.seekTo(clamped)
+    }
+
+    val restartCurrentClipWithAnimation = {
+        val currentVisual = progressProvider()
+        commitSeek(0L, false)
+        startRewindFrom(currentVisual)
     }
 
     val togglePlayPause = {
-        if (player.playbackState == Player.STATE_ENDED) {
-            commitSeek(0L)
-            player.play()
-        } else if (player.isPlaying) {
-            player.pause()
-        } else {
-            player.play()
+        val controller = mediaController
+        if (controller != null) {
+            val atEnd = controller.playbackState == Player.STATE_ENDED ||
+                (!controller.isPlaying && safeDurationMs > 0L && controller.currentPosition >= safeDurationMs - 200L)
+            if (atEnd) {
+                restartCurrentClipWithAnimation()
+                controller.play()
+            } else if (controller.isPlaying) {
+                controller.pause()
+            } else {
+                controller.play()
+            }
         }
     }
 
@@ -522,19 +910,20 @@ fun AudioClipPlayerBar(
         val base = if (pendingSeekTargetMs.longValue >= 0L) {
             pendingSeekTargetMs.longValue
         } else {
-            player.currentPosition.coerceAtLeast(0L)
+            mediaController?.currentPosition?.coerceAtLeast(0L) ?: 0L
         }
-        commitSeek(resolveSeekPositionMs(base, delta, safeDurationMs))
+        commitSeek(resolveSeekPositionMs(base, delta, safeDurationMs), true)
     }
 
     val handlePrevious = {
+        val currentPos = mediaController?.currentPosition?.coerceAtLeast(0L) ?: 0L
         val targetIdx = resolvePreviousTrackAction(
-            currentPositionMs = player.currentPosition.coerceAtLeast(0L),
+            currentPositionMs = currentPos,
             currentIndex = clipIndex,
             queueSize = effectiveQueue.size
         )
         if (targetIdx == null) {
-            commitSeek(0L)
+            restartCurrentClipWithAnimation()
         } else {
             onSelectClip(effectiveQueue[targetIdx])
         }
@@ -558,7 +947,8 @@ fun AudioClipPlayerBar(
     }
 
     val handleDismiss = {
-        player.stop()
+        mediaController?.stop()
+        mediaController?.clearMediaItems()
         onDismiss()
     }
 
@@ -660,13 +1050,14 @@ fun AudioClipPlayerBar(
                         reduceAnimations = reduceAnimations,
                         onTogglePlay = togglePlayPause,
                         onSeekPreview = { ratio ->
+                            cancelRewindAnimation()
                             isSeeking = true
                             dragPreviewMsState.doubleValue = ratio.coerceIn(0f, 1f).toDouble() * safeDurationMs.toDouble()
                         },
                         onSeekCommit = { ratio ->
                             val target = (ratio.coerceIn(0f, 1f) * safeDurationMs).toLong()
                             isSeeking = false
-                            commitSeek(target)
+                            commitSeek(target, true)
                         },
                         onSeekCancel = {
                             isSeeking = false

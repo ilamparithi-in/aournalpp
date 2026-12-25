@@ -24,6 +24,9 @@ object NotificationIds {
     const val CANVAS_SESSION_ID = 2001
     const val CANVAS_ALERT_ID = 2002
 
+    // Audio Playback MediaSession ID
+    const val AUDIO_PLAYBACK_ID = 2100
+
     // Tags
     const val TAG_GLOBAL = "global"
 

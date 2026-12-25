@@ -20,6 +20,7 @@ object NotificationChannels {
     const val CHANNEL_SYNC_ACTION_REQUIRED = "channel_sync_action_required"
     const val CHANNEL_CANVAS_ACTIVE = "channel_canvas_active"
     const val CHANNEL_CANVAS_ALERTS = "channel_canvas_alerts"
+    const val CHANNEL_AUDIO_PLAYBACK = "channel_audio_playback"
 
     val RETIRED_CHANNEL_IDS = listOf(
         "aournal_cloud_backup_channel",
@@ -105,6 +106,14 @@ object NotificationChannels {
                 group = GROUP_CANVAS_SESSION
                 description = context.getString(R.string.notification_channel_canvas_alert_desc)
                 setShowBadge(true)
+            },
+            NotificationChannel(
+                CHANNEL_AUDIO_PLAYBACK,
+                context.getString(R.string.notification_channel_audio_playback_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = context.getString(R.string.notification_channel_audio_playback_desc)
+                setShowBadge(false)
             }
         )
         nm.createNotificationChannels(channels)

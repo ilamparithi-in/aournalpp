@@ -2,7 +2,9 @@ package dev.ilamparithi.aournalpp.ui.hub.audio
 
 import dev.ilamparithi.aournalpp.data.db.IndexedAudioEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioPlayerDrawerHelpersTest {
@@ -181,5 +183,122 @@ class AudioPlayerDrawerHelpersTest {
         assertEquals(2, resolveNextAutoplayClipIndex(currentIndex = 1, queueSize = 3, autoPlayEnabled = true))
         assertNull(resolveNextAutoplayClipIndex(currentIndex = 2, queueSize = 3, autoPlayEnabled = true))
         assertNull(resolveNextAutoplayClipIndex(currentIndex = 0, queueSize = 1, autoPlayEnabled = true))
+    }
+
+    @Test
+    fun computeTransitionSeekProgress_blendsFromPreviousToLiveProgress() {
+        // Start of rewind: holds previous clip's progress
+        assertEquals(0.8f, computeTransitionSeekProgress(fromProgress = 0.8f, liveProgress = 0.0f, blendFactor = 1.0f), 0.0001f)
+        // Midpoint of rewind toward a new clip already at 0.04
+        assertEquals(0.42f, computeTransitionSeekProgress(fromProgress = 0.8f, liveProgress = 0.04f, blendFactor = 0.5f), 0.0001f)
+        // End of rewind: hands off cleanly to live progress
+        assertEquals(0.12f, computeTransitionSeekProgress(fromProgress = 0.8f, liveProgress = 0.12f, blendFactor = 0.0f), 0.0001f)
+        // Clamps out-of-range inputs safely
+        assertEquals(1.0f, computeTransitionSeekProgress(fromProgress = 1.5f, liveProgress = -0.2f, blendFactor = 1.2f), 0.0001f)
+        assertEquals(0.0f, computeTransitionSeekProgress(fromProgress = 0.9f, liveProgress = -0.3f, blendFactor = -0.5f), 0.0001f)
+    }
+
+    @Test
+    fun shouldReloadMediaQueue_detectsOrderAndMembershipChanges() {
+        assertFalse(shouldReloadMediaQueue(listOf("/a.ogg", "/b.ogg"), listOf("/a.ogg", "/b.ogg")))
+        assertTrue(shouldReloadMediaQueue(listOf("/a.ogg", "/b.ogg"), listOf("/b.ogg", "/a.ogg")))
+        assertTrue(shouldReloadMediaQueue(listOf("/a.ogg"), listOf("/a.ogg", "/b.ogg")))
+        assertTrue(shouldReloadMediaQueue(emptyList(), listOf("/a.ogg")))
+    }
+
+    @Test
+    fun buildAudioMediaItemMetadata_mapsLinkedAndUntaggedClips() {
+        val c1 = clip("2026-12-25.ogg", durationMs = 95_000L)
+        val group = AudioNoteGroup(
+            key = "Physics/Lec1.xopp",
+            notePath = "/notes/Physics/Lec1.xopp",
+            noteRelPath = "Physics/Lec1.xopp",
+            noteTitle = "Quantum Lecture 1",
+            noteExtension = "xopp",
+            folderName = "Physics",
+            folderColorHex = "#3b82f6",
+            folderIconEmoji = null,
+            folderIconType = null,
+            noteExistsOnDisk = true,
+            clips = listOf(c1),
+            totalDurationMs = 95_000L,
+            totalSizeBytes = 1_500_000L
+        )
+        val linked = buildAudioMediaItemMetadata(
+            clip = c1,
+            linkedGroup = group,
+            untaggedArtistLabel = "Untagged",
+            defaultAlbumLabel = "Audio"
+        )
+        assertEquals("/notes/Audio/2026-12-25.ogg", linked.mediaId)
+        assertEquals("2026-12-25.ogg", linked.title)
+        assertEquals("Quantum Lecture 1", linked.artist)
+        assertEquals("Physics", linked.albumTitle)
+        assertEquals("Quantum Lecture 1", linked.subtitle)
+        assertEquals(95_000L, linked.durationMs)
+
+        val unknownDurationClip = clip("raw.ogg", durationMs = 0L)
+        val untagged = buildAudioMediaItemMetadata(
+            clip = unknownDurationClip,
+            linkedGroup = null,
+            untaggedArtistLabel = "Untagged recording",
+            defaultAlbumLabel = "Audio recordings"
+        )
+        assertEquals("Untagged recording", untagged.artist)
+        assertEquals("Audio recordings", untagged.albumTitle)
+        assertNull(untagged.durationMs)
+    }
+
+    @Test
+    fun shouldAcceptControllerPosition_guardsAgainstStaleTrackAndPendingSeek() {
+        // Rejects stale mediaId from previous track even with no pending seek or past timeout
+        assertFalse(
+            shouldAcceptControllerPosition(
+                controllerMediaId = "/notes/Audio/a.ogg",
+                activeClipPath = "/notes/Audio/b.ogg",
+                controllerPosMs = 45_000L,
+                pendingSeekTargetMs = -1L,
+                elapsedSinceSeekNs = 900_000_000L
+            )
+        )
+        // Accepts matching mediaId when no seek is pending
+        assertTrue(
+            shouldAcceptControllerPosition(
+                controllerMediaId = "/notes/Audio/b.ogg",
+                activeClipPath = "/notes/Audio/b.ogg",
+                controllerPosMs = 1_200L,
+                pendingSeekTargetMs = -1L,
+                elapsedSinceSeekNs = 0L
+            )
+        )
+        // Rejects unsettled position during pending seek before timeout
+        assertFalse(
+            shouldAcceptControllerPosition(
+                controllerMediaId = "/notes/Audio/b.ogg",
+                activeClipPath = "/notes/Audio/b.ogg",
+                controllerPosMs = 45_000L,
+                pendingSeekTargetMs = 0L,
+                elapsedSinceSeekNs = 100_000_000L
+            )
+        )
+        // Accepts once within tolerance
+        assertTrue(
+            shouldAcceptControllerPosition(
+                controllerMediaId = "/notes/Audio/b.ogg",
+                activeClipPath = "/notes/Audio/b.ogg",
+                controllerPosMs = 120L,
+                pendingSeekTargetMs = 0L,
+                elapsedSinceSeekNs = 100_000_000L
+            )
+        )
+    }
+
+    @Test
+    fun computeRewindBlendFactor_decreasesFromOneToZero() {
+        assertEquals(1.0f, computeRewindBlendFactor(elapsedNanos = 0L, durationMs = 320), 0.0001f)
+        assertEquals(0.5f, computeRewindBlendFactor(elapsedNanos = 160_000_000L, durationMs = 320), 0.0001f)
+        assertEquals(0.0f, computeRewindBlendFactor(elapsedNanos = 320_000_000L, durationMs = 320), 0.0001f)
+        assertEquals(0.0f, computeRewindBlendFactor(elapsedNanos = 500_000_000L, durationMs = 320), 0.0001f)
+        assertEquals(0.0f, computeRewindBlendFactor(elapsedNanos = 50_000_000L, durationMs = 0), 0.0001f)
     }
 }

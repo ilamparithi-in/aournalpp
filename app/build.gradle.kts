@@ -289,8 +289,9 @@ dependencies {
     // File Type & Magic Detection
     implementation(libs.simplemagic)
 
-    // Audio Preview Playback (Media3 ExoPlayer + Official UI, ADR 0023)
+    // Audio Preview Playback (Media3 ExoPlayer + MediaSession + Official UI, ADR 0023)
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui)
 
     testImplementation(libs.junit)
