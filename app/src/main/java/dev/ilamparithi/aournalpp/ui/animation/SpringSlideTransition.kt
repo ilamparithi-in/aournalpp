@@ -2,30 +2,20 @@ package dev.ilamparithi.aournalpp.ui.animation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 
 /**
- * Standardized spring slide and fade animation matching MainActivity.
- *
- * Parameters:
- * - Slide: spring(dampingRatio = 0.82f, stiffness = 380f)
- * - Fade: spring(dampingRatio = 0.9f, stiffness = 400f)
- * - Offset fraction: width / 3
- * - Direction offsets: enterOffset = 1 / -1, exitOffset = -1 / 1
+ * @deprecated Use [M3Transitions] instead (pure M3 easing & duration transitions).
+ * Retained temporarily as a non-bouncy shim for backwards compatibility with tests/callers.
  */
+@Deprecated(
+    message = "Use M3Transitions.forwardBackward(), M3Transitions.lateral(), or M3Transitions.topLevel() instead."
+)
 object SpringSlideTransition {
     const val DEFAULT_OFFSET_FRACTION = 3
-    const val SLIDE_DAMPING = 0.82f
-    const val SLIDE_STIFFNESS = 380f
-    const val FADE_DAMPING = 0.9f
-    const val FADE_STIFFNESS = 400f
+    const val SLIDE_DAMPING = AppAnimationSpecs.STANDARD_DEFAULT_SPATIAL_DAMPING
+    const val SLIDE_STIFFNESS = AppAnimationSpecs.DEFAULT_SPATIAL_STIFFNESS
+    const val FADE_DAMPING = AppAnimationSpecs.DEFAULT_EFFECTS_DAMPING
+    const val FADE_STIFFNESS = AppAnimationSpecs.DEFAULT_EFFECTS_STIFFNESS
 
     fun calculateInitialOffsetX(width: Int, isForward: Boolean, offsetFraction: Int = DEFAULT_OFFSET_FRACTION): Int {
         val enterOffset = if (isForward) 1 else -1
@@ -42,69 +32,24 @@ object SpringSlideTransition {
         reduceAnimations: Boolean = false,
         isRapid: Boolean = false,
         offsetFraction: Int = DEFAULT_OFFSET_FRACTION
-    ): AnimatedContentTransitionScope<T>.() -> ContentTransform = {
-        if (reduceAnimations) {
-            fadeIn(animationSpec = tween(120))
-                .togetherWith(fadeOut(animationSpec = tween(100)))
-        } else if (isRapid) {
-            // Rapid switching fallback: Fast, crisp directional slide & fade without residual spring bounce
-            (slideInHorizontally(
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                initialOffsetX = { calculateInitialOffsetX(it, isForward, offsetFraction) }
-            ) + fadeIn(
-                animationSpec = tween(durationMillis = 140)
-            ))
-                .togetherWith(
-                    slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                        targetOffsetX = { calculateTargetOffsetX(it, isForward, offsetFraction) }
-                    ) + fadeOut(
-                        animationSpec = tween(durationMillis = 120)
-                    )
-                )
-        } else {
-            (slideInHorizontally(
-                animationSpec = spring(
-                    dampingRatio = SLIDE_DAMPING,
-                    stiffness = SLIDE_STIFFNESS
-                ),
-                initialOffsetX = { calculateInitialOffsetX(it, isForward, offsetFraction) }
-            ) + fadeIn(
-                animationSpec = spring(
-                    dampingRatio = FADE_DAMPING,
-                    stiffness = FADE_STIFFNESS
-                )
-            ))
-                .togetherWith(
-                    slideOutHorizontally(
-                        animationSpec = spring(
-                            dampingRatio = SLIDE_DAMPING,
-                            stiffness = SLIDE_STIFFNESS
-                        ),
-                        targetOffsetX = { calculateTargetOffsetX(it, isForward, offsetFraction) }
-                    ) + fadeOut(
-                        animationSpec = spring(
-                            dampingRatio = FADE_DAMPING,
-                            stiffness = FADE_STIFFNESS
-                        )
-                    )
-                )
-        }
-    }
+    ): AnimatedContentTransitionScope<T>.() -> ContentTransform =
+        M3Transitions.forwardBackward(
+            isForward = isForward,
+            slideOffsetPx = if (isRapid) 60 else 90,
+            reduceAnimations = reduceAnimations
+        )
 
     fun <T> folderNavigationTransitionSpec(
         initialPath: String,
         targetPath: String,
         reduceAnimations: Boolean = false
-    ): AnimatedContentTransitionScope<T>.() -> ContentTransform {
-        val initialDepth = if (initialPath.isEmpty()) 0 else initialPath.trim('/').split('/').size
-        val targetDepth = if (targetPath.isEmpty()) 0 else targetPath.trim('/').split('/').size
-        val isForward = when {
-            targetDepth != initialDepth -> targetDepth > initialDepth
-            targetPath.startsWith(initialPath) -> targetPath != initialPath
-            initialPath.startsWith(targetPath) -> false
-            else -> targetPath > initialPath
-        }
-        return createSpec(isForward, reduceAnimations)
-    }
+    ): AnimatedContentTransitionScope<T>.() -> ContentTransform =
+        M3Transitions.folderNavigation(
+            initialPath = initialPath,
+            targetPath = targetPath,
+            initialIsTrash = false,
+            targetIsTrash = false,
+            slideOffsetPx = 90,
+            reduceAnimations = reduceAnimations
+        )
 }

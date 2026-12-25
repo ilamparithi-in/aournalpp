@@ -197,8 +197,8 @@ fun QrCodeScannerDialog(
                     .border(2.5.dp, primaryColor.copy(alpha = 0.85f), RoundedCornerShape(24.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                // Animated Scanning Line
-                val infiniteTransition = rememberInfiniteTransition(label = "scanLine")
+                // Animated Scanning Line (stops cleanly under reduced motion)
+                val infiniteTransition = dev.ilamparithi.aournalpp.ui.animation.rememberAppInfiniteTransition(label = "scanLine")
                 val scanProgress by infiniteTransition.animateFloat(
                     initialValue = 0.05f,
                     targetValue = 0.95f,

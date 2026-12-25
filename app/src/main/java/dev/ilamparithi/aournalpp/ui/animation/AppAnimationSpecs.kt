@@ -5,7 +5,6 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -15,25 +14,46 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 
+/**
+ * Component-level M3 Expressive & Standard motion physics tokens (springs for interactive
+ * controls, layout width/dp adjustments, and micro-interactions).
+ *
+ * For screen-to-screen transitions (Top Level, Forward/Backward, Lateral), use [M3Transitions]
+ * which applies M3's easing & duration transition specs.
+ */
 object AppAnimationSpecs {
     // -------------------------------------------------------------------------
-    // Google Material 3 Expressive Motion Physics Tokens
+    // Google Material 3 Expressive Motion Physics Tokens (components/gestures)
     // -------------------------------------------------------------------------
     // Fast Spatial: Component expansions, context menus, popups, chips, action items
     const val FAST_SPATIAL_DAMPING = 0.6f
     const val FAST_SPATIAL_STIFFNESS = 800f
 
-    // Default Spatial: Page slide transitions, broad container morphs (ADR 0017)
+    // Default Spatial: Partial-screen component moves (sheets, menus, FABs)
     const val DEFAULT_SPATIAL_DAMPING = 0.8f
     const val DEFAULT_SPATIAL_STIFFNESS = 380f
 
-    // Fast Effects: Non-oscillating, snappy opacity / alpha fades for small components
-    const val FAST_EFFECTS_DAMPING = 1.0f // Critical damping: zero alpha bounce
+    // Slow Spatial: Large spatial component moves
+    const val SLOW_SPATIAL_DAMPING = 0.8f
+    const val SLOW_SPATIAL_STIFFNESS = 200f
+
+    // Standard Motion Scheme Spatial Tokens (minimal/no bounce)
+    const val STANDARD_FAST_SPATIAL_DAMPING = 0.9f
+    const val STANDARD_FAST_SPATIAL_STIFFNESS = 1400f
+    const val STANDARD_DEFAULT_SPATIAL_DAMPING = 0.9f
+    const val STANDARD_DEFAULT_SPATIAL_STIFFNESS = 700f
+    const val STANDARD_SLOW_SPATIAL_DAMPING = 0.9f
+    const val STANDARD_SLOW_SPATIAL_STIFFNESS = 300f
+
+    // Effects Tokens (critically damped — identical across Expressive & Standard)
+    const val FAST_EFFECTS_DAMPING = 1.0f
     const val FAST_EFFECTS_STIFFNESS = 3800f
 
-    // Default Effects: Standard opacity / color fades
     const val DEFAULT_EFFECTS_DAMPING = 1.0f
     const val DEFAULT_EFFECTS_STIFFNESS = 1600f
+
+    const val SLOW_EFFECTS_DAMPING = 1.0f
+    const val SLOW_EFFECTS_STIFFNESS = 800f
 
     internal fun shouldUseSnapAnimation(reduceAnimations: Boolean): Boolean = reduceAnimations
 
@@ -61,40 +81,88 @@ object AppAnimationSpecs {
         else spring(dampingRatio = FAST_SPATIAL_DAMPING, stiffness = FAST_SPATIAL_STIFFNESS)
 
     @Composable
+    fun defaultSpatialSpring(): FiniteAnimationSpec<Float> =
+        if (LocalMotionPreferences.current.reduceAnimations) snap()
+        else spring(dampingRatio = DEFAULT_SPATIAL_DAMPING, stiffness = DEFAULT_SPATIAL_STIFFNESS)
+
+    @Composable
     fun fastEffectsSpring(): FiniteAnimationSpec<Float> =
         if (LocalMotionPreferences.current.reduceAnimations) snap()
         else spring(dampingRatio = FAST_EFFECTS_DAMPING, stiffness = FAST_EFFECTS_STIFFNESS)
 
     @Composable
+    fun defaultEffectsSpring(): FiniteAnimationSpec<Float> =
+        if (LocalMotionPreferences.current.reduceAnimations) snap()
+        else spring(dampingRatio = DEFAULT_EFFECTS_DAMPING, stiffness = DEFAULT_EFFECTS_STIFFNESS)
+
+    @Composable
     fun springColor(
-        durationMillis: Int = 150
+        durationMillis: Int = M3Transitions.SHORT_3_MS
     ): FiniteAnimationSpec<Color> =
         if (LocalMotionPreferences.current.reduceAnimations) snap()
-        else tween(durationMillis = durationMillis)
+        else tween(durationMillis = durationMillis, easing = M3Transitions.StandardEasing)
 
     @Composable
     fun fadeSpec(): FiniteAnimationSpec<Float> =
         if (LocalMotionPreferences.current.reduceAnimations) snap()
-        else tween(durationMillis = 220)
+        else tween(durationMillis = M3Transitions.SHORT_4_MS, easing = M3Transitions.StandardEasing)
 
     @Composable
-    fun enterFade(): EnterTransition =
-        if (LocalMotionPreferences.current.reduceAnimations) EnterTransition.None
-        else fadeIn(animationSpec = tween(durationMillis = 220))
+    fun enterFade(
+        durationMillis: Int = M3Transitions.MEDIUM_1_MS,
+        delayMillis: Int = 0
+    ): EnterTransition =
+        if (LocalMotionPreferences.current.reduceAnimations) {
+            fadeIn(
+                animationSpec = tween(
+                    durationMillis = M3Transitions.REDUCED_ENTER_MS,
+                    easing = M3Transitions.StandardDecelerateEasing
+                )
+            )
+        } else {
+            fadeIn(
+                animationSpec = tween(
+                    durationMillis = durationMillis,
+                    delayMillis = delayMillis,
+                    easing = M3Transitions.StandardDecelerateEasing
+                )
+            )
+        }
 
     @Composable
-    fun exitFade(): ExitTransition =
-        if (LocalMotionPreferences.current.reduceAnimations) ExitTransition.None
-        else fadeOut(animationSpec = tween(durationMillis = 220))
+    fun exitFade(
+        durationMillis: Int = M3Transitions.SHORT_4_MS
+    ): ExitTransition =
+        if (LocalMotionPreferences.current.reduceAnimations) {
+            fadeOut(
+                animationSpec = tween(
+                    durationMillis = M3Transitions.REDUCED_EXIT_MS,
+                    easing = M3Transitions.StandardAccelerateEasing
+                )
+            )
+        } else {
+            fadeOut(
+                animationSpec = tween(
+                    durationMillis = durationMillis,
+                    easing = M3Transitions.StandardAccelerateEasing
+                )
+            )
+        }
 
+    @Deprecated(
+        message = "Use M3Transitions.forwardBackward() or M3Transitions.topLevel() for screen transitions.",
+        replaceWith = ReplaceWith(
+            "M3Transitions.forwardBackward(isForward = isForward, slideOffsetPx = offsetFraction)"
+        )
+    )
     @Composable
     fun <T> contentTransformSpec(
         isForward: Boolean,
         offsetFraction: Int = SpringSlideTransition.DEFAULT_OFFSET_FRACTION
     ): AnimatedContentTransitionScope<T>.() -> ContentTransform =
-        SpringSlideTransition.createSpec(
+        M3Transitions.forwardBackward(
             isForward = isForward,
-            reduceAnimations = LocalMotionPreferences.current.reduceAnimations,
-            offsetFraction = offsetFraction
+            slideOffsetPx = M3Transitions.rememberSharedAxisOffsetPx(),
+            reduceAnimations = LocalMotionPreferences.current.reduceAnimations
         )
 }

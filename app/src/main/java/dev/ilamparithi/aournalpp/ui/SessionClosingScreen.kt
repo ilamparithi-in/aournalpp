@@ -58,7 +58,7 @@ fun SessionClosingScreen(
     BackHandler(enabled = true) { /* no-op */ }
 
     val reduceMotion = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
-    val infiniteTransition = rememberInfiniteTransition(label = "ClosingHeroAnimations")
+    val infiniteTransition = dev.ilamparithi.aournalpp.ui.animation.rememberAppInfiniteTransition(label = "ClosingHeroAnimations")
     val animatedRotation by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,

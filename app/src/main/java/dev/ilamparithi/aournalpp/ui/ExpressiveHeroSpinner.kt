@@ -66,7 +66,7 @@ fun ExpressiveHeroSpinner(
         pulseScale = 1f
         iconRotation = 0f
     } else {
-        val infiniteTransition = rememberInfiniteTransition(label = "expressiveHeroSpinnerTransition")
+        val infiniteTransition = dev.ilamparithi.aournalpp.ui.animation.rememberAppInfiniteTransition(label = "expressiveHeroSpinnerTransition")
         val animatedRotation by infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,

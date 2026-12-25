@@ -503,22 +503,13 @@ fun OrganicCollageView(
 
         AppAnimatedContent(
             targetState = layoutState,
-            transitionSpec = {
-                (fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
-                 scaleIn(initialScale = 0.96f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)))
-                    .togetherWith(
-                        fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
-                        scaleOut(targetScale = 0.96f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
-                    )
-            },
+            transitionSpec = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.topLevel(),
             label = "collageLayoutTransition"
         ) { layout ->
             if (layout == null) {
-                // Material 3 Expressive Morphing/Jumping Shapes Loading Screen
-                Material3ExpressiveLoadingScreen(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp)
+                dev.ilamparithi.aournalpp.ui.components.CollageSkeletonPlaceholder(
+                    availableWidthDp = availableWidthDp,
+                    modifier = Modifier.padding(vertical = 4.dp)
                 )
             } else {
                 val (cards, totalW, totalH) = layout

@@ -97,7 +97,7 @@ import androidx.compose.ui.zIndex
 import dev.ilamparithi.aournalpp.ui.SafeAreaInsets
 import dev.ilamparithi.aournalpp.ui.animation.AppAnimationSpecs
 import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
-import dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
 import dev.ilamparithi.aournalpp.ui.rememberCutoutPlacement
 import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutMode
 import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutToolbarButton
@@ -380,14 +380,15 @@ fun FloatingToolbarOverlay(
         }
     }
 
+    val sharedAxisOffsetPx = M3Transitions.rememberSharedAxisOffsetPx()
     val animatedTitleWidthDp by appAnimateDpAsState(
         targetValue = targetTitleWidthDp,
         animationSpec = if (isRapidTitleSwitch) {
-            tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            tween(durationMillis = M3Transitions.SHORT_4_MS, easing = M3Transitions.StandardEasing)
         } else {
             AppAnimationSpecs.springDp(
-                dampingRatio = SpringSlideTransition.SLIDE_DAMPING,
-                stiffness = SpringSlideTransition.SLIDE_STIFFNESS
+                dampingRatio = AppAnimationSpecs.STANDARD_DEFAULT_SPATIAL_DAMPING,
+                stiffness = AppAnimationSpecs.STANDARD_DEFAULT_SPATIAL_STIFFNESS
             )
         },
         label = "ToolbarTitleWidthSpring"
@@ -556,16 +557,35 @@ fun FloatingToolbarOverlay(
                 targetState = isHeaderExpanded,
                 transitionSpec = {
                     if (reduceMotion) {
-                        fadeIn(animationSpec = snap()) togetherWith
-                                fadeOut(animationSpec = snap()) using
-                                SizeTransform(clip = true, sizeAnimationSpec = { _, _ -> snap() })
+                        fadeIn(
+                            animationSpec = tween(
+                                durationMillis = M3Transitions.REDUCED_ENTER_MS,
+                                easing = M3Transitions.StandardDecelerateEasing
+                            )
+                        ) togetherWith fadeOut(
+                            animationSpec = tween(
+                                durationMillis = M3Transitions.REDUCED_EXIT_MS,
+                                easing = M3Transitions.StandardAccelerateEasing
+                            )
+                        ) using SizeTransform(clip = true, sizeAnimationSpec = { _, _ -> snap() })
                     } else {
-                        fadeIn(animationSpec = tween(durationMillis = 180, easing = m3MorphEasing)) togetherWith
-                                fadeOut(animationSpec = tween(durationMillis = 120, easing = m3MorphEasing)) using
-                                SizeTransform(
-                                    clip = true,
-                                    sizeAnimationSpec = { _, _ -> tween(durationMillis = 300, easing = m3MorphEasing) }
-                                )
+                        fadeIn(
+                            animationSpec = tween(
+                                durationMillis = M3Transitions.SHORT_4_MS,
+                                delayMillis = M3Transitions.TOP_LEVEL_EXIT_MS,
+                                easing = M3Transitions.StandardDecelerateEasing
+                            )
+                        ) togetherWith fadeOut(
+                            animationSpec = tween(
+                                durationMillis = M3Transitions.TOP_LEVEL_EXIT_MS,
+                                easing = M3Transitions.StandardAccelerateEasing
+                            )
+                        ) using SizeTransform(
+                            clip = true,
+                            sizeAnimationSpec = { _, _ ->
+                                tween(durationMillis = M3Transitions.MEDIUM_2_MS, easing = M3Transitions.StandardEasing)
+                            }
+                        )
                     }
                 },
                 contentAlignment = Alignment.Center,
@@ -666,10 +686,10 @@ fun FloatingToolbarOverlay(
                                     targetState = currentTitleState,
                                     transitionSpec = {
                                         val isForward = targetState.index >= initialState.index
-                                        SpringSlideTransition.createSpec<TitleDisplayState>(
+                                        M3Transitions.lateral<TitleDisplayState>(
                                             isForward = isForward,
-                                            reduceAnimations = reduceMotion,
-                                            isRapid = isRapidTitleSwitch
+                                            slideOffsetPx = sharedAxisOffsetPx,
+                                            reduceAnimations = reduceMotion
                                         )(this)
                                     },
                                     label = "windowTitleSwitchTransition"
@@ -883,10 +903,10 @@ fun FloatingToolbarOverlay(
                                     targetState = currentTitleState,
                                     transitionSpec = {
                                         val isForward = targetState.index >= initialState.index
-                                        SpringSlideTransition.createSpec<TitleDisplayState>(
+                                        M3Transitions.lateral<TitleDisplayState>(
                                             isForward = isForward,
-                                            reduceAnimations = reduceMotion,
-                                            isRapid = isRapidTitleSwitch
+                                            slideOffsetPx = sharedAxisOffsetPx,
+                                            reduceAnimations = reduceMotion
                                         )(this)
                                     },
                                     label = "collapsedWindowTitleSwitchTransition"

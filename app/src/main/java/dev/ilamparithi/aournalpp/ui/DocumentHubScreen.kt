@@ -12,7 +12,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
+import dev.ilamparithi.aournalpp.ui.animation.PredictiveBackContainer
+import dev.ilamparithi.aournalpp.ui.components.documentHubSkeletonItems
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -190,6 +192,8 @@ fun DocumentHubScreen(
     val selectedFolderPaths by viewModel.selectedFolderPaths.collectAsState()
     val lastSelectedFolderPath by viewModel.lastSelectedFolderPath.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val isDirectoryLoading by viewModel.isDirectoryLoading.collectAsState()
+    val isTrashLoading by viewModel.isTrashLoading.collectAsState()
     val isPdfConverting by viewModel.isPdfConverting.collectAsState()
     val convertingMessage by viewModel.convertingMessage.collectAsState()
     val quarantinedEmergencySave by viewModel.quarantinedEmergencySave.collectAsState()
@@ -424,18 +428,22 @@ fun DocumentHubScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    var hasCompletedInitialHubLoad by remember { mutableStateOf(false) }
     LaunchedEffect(currentDirectory, showHiddenFiles, isViewingTrash, searchQuery, enabledFileTypes) {
         if (!hasPermission) {
             hasPermission = hasStoragePermission(context)
             if (!hasPermission) return@LaunchedEffect
         }
+        val hasWarmDataOnEntry = !hasCompletedInitialHubLoad &&
+            (folders.isNotEmpty() || notes.isNotEmpty() || recentNotes.isNotEmpty())
         if (searchQuery.isNotEmpty()) {
             delay(SEARCH_DEBOUNCE_DURATION)
-        } else {
-            // Give the entering spring animation (duration ~300ms) uninterrupted UI thread time
-            // before scanning disk and updating folders/notes state.
-            delay(250.milliseconds)
+        } else if (hasCompletedInitialHubLoad || hasWarmDataOnEntry) {
+            // Wait past the 300ms M3 slide transition (both tab entry with warm cache and
+            // folder navigation) before refreshing disk/recents to avoid first-frame jank.
+            delay((dev.ilamparithi.aournalpp.ui.animation.M3Transitions.FORWARD_BACKWARD_SLIDE_MS + 60L).milliseconds)
         }
+        hasCompletedInitialHubLoad = true
         viewModel.loadContent()
     }
 
@@ -542,13 +550,11 @@ fun DocumentHubScreen(
         { viewModel.toggleFileType(it) }
     }
 
-    BackHandler(enabled = isSelectionMode || isViewingTrash || !isRootDirectory) {
+    BackHandler(enabled = isSelectionMode || isViewingTrash) {
         if (isSelectionMode) {
             viewModel.setSelectionMode(false)
         } else if (isViewingTrash) {
             viewModel.setViewingTrash(false)
-        } else if (!isRootDirectory) {
-            viewModel.setCurrentDirectory(currentDirectory.parentFile ?: repository.getRootNotesDirectory())
         }
     }
 
@@ -606,10 +612,8 @@ fun DocumentHubScreen(
                 onBackClick = {
                     if (isViewingTrash) {
                         viewModel.setViewingTrash(false)
-                        viewModel.loadContent()
                     } else if (!isRootDirectory) {
                         viewModel.setCurrentDirectory(currentDirectory.parentFile ?: repository.getRootNotesDirectory())
-                        viewModel.loadContent()
                     }
                 },
                 onOpenSearch = { viewModel.setSearchActive(true) },
@@ -618,7 +622,6 @@ fun DocumentHubScreen(
                 },
                 onOpenTrash = {
                     viewModel.setViewingTrash(true)
-                    viewModel.loadContent()
                 },
                 onQuickSyncMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                 onOpenActiveTransfers = onOpenActiveTransfers,
@@ -717,34 +720,63 @@ fun DocumentHubScreen(
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     val reduceAnimations = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
+                    val sharedAxisOffsetPx = M3Transitions.rememberSharedAxisOffsetPx()
+                    val rootGridState = rememberSaveable(rootCanonicalPath, saver = LazyGridState.Saver) { LazyGridState() }
+                    val rootRecentsCarouselState = rememberCarouselState { recentNotes.size }
+                    PredictiveBackContainer(
+                        enabled = !isSelectionMode && !isViewingTrash && !isRootDirectory,
+                        onBack = {
+                            viewModel.setCurrentDirectory(currentDirectory.parentFile ?: repository.getRootNotesDirectory())
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
                     AnimatedContent(
                         targetState = currentDirCanonicalPath to isViewingTrash,
                         transitionSpec = {
-                            dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.folderNavigationTransitionSpec<Pair<String, Boolean>>(
+                            M3Transitions.folderNavigation<Pair<String, Boolean>>(
                                 initialPath = initialState.first,
                                 targetPath = targetState.first,
+                                initialIsTrash = initialState.second,
+                                targetIsTrash = targetState.second,
+                                slideOffsetPx = sharedAxisOffsetPx,
                                 reduceAnimations = reduceAnimations
                             )(this)
                         },
                         label = "folderNavigationTransition",
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxSize()
                     ) { (targetPath, targetIsTrash) ->
-                        val displayFolders = remember(targetPath, targetIsTrash, folders, currentDirCanonicalPath) {
+                        val cachedTarget = remember(targetPath, targetIsTrash, searchQuery, showHiddenFiles) {
+                            if (targetIsTrash) null
+                            else repository.getCachedDirectory(File(targetPath), searchQuery, showHiddenFiles)
+                        }
+                        val isTargetLoading = if (targetIsTrash) {
+                            isTrashLoading
+                        } else if (targetPath == currentDirCanonicalPath) {
+                            isDirectoryLoading
+                        } else {
+                            cachedTarget == null
+                        }
+                        val displayFolders = remember(targetPath, targetIsTrash, folders, currentDirCanonicalPath, cachedTarget) {
                             if (targetIsTrash) emptyList()
                             else if (targetPath == currentDirCanonicalPath) folders
-                            else repository.getCachedDirectory(File(targetPath), searchQuery, showHiddenFiles)?.first ?: emptyList()
+                            else cachedTarget?.first ?: emptyList()
                         }
-                        val displayNotes = remember(targetPath, targetIsTrash, notes, trashedNotes, currentDirCanonicalPath) {
+                        val displayNotes = remember(targetPath, targetIsTrash, notes, trashedNotes, currentDirCanonicalPath, cachedTarget) {
                             if (targetIsTrash) trashedNotes
                             else if (targetPath == currentDirCanonicalPath) notes
-                            else repository.getCachedDirectory(File(targetPath), searchQuery, showHiddenFiles)?.second ?: emptyList()
+                            else cachedTarget?.second ?: emptyList()
                         }
 
-                        val pageGridState = rememberSaveable(targetPath, saver = LazyGridState.Saver) { LazyGridState() }
-                        val recentsCarouselState = rememberCarouselState { recentNotes.size }
                         val isPageRoot = targetPath == rootCanonicalPath
-                        val targetIsAudioFolder = !targetIsTrash &&
-                            repository.isDesignatedAudioFolder(File(targetPath))
+                        val pageGridState = if (isPageRoot && !targetIsTrash) {
+                            rootGridState
+                        } else {
+                            rememberSaveable(targetPath, saver = LazyGridState.Saver) { LazyGridState() }
+                        }
+                        val recentsCarouselState = rootRecentsCarouselState
+                        val targetIsAudioFolder = remember(targetPath, targetIsTrash, repository) {
+                            !targetIsTrash && repository.isDesignatedAudioFolder(File(targetPath))
+                        }
                         val effectiveGridColumns = if (targetIsAudioFolder) {
                             audioViewMode == dev.ilamparithi.aournalpp.ui.hub.audio.AudioFolderViewMode.GRID
                         } else {
@@ -1094,33 +1126,15 @@ fun DocumentHubScreen(
                             if (isPageRoot && !targetIsTrash && searchQuery.isBlank()) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "recents_carousel_section", contentType = "recents_carousel") {
                                     val reduceAnimations = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
-                                    val springSizeSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(
-                                        dampingRatio = 0.82f,
-                                        stiffness = 380f
-                                    )
-                                    val springOffsetSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
-                                        dampingRatio = 0.82f,
-                                        stiffness = 380f
-                                    )
                                     dev.ilamparithi.aournalpp.ui.animation.AppAnimatedVisibility(
                                         visible = recentNotes.isNotEmpty() && !isSelectionMode,
-                                        enter = if (reduceAnimations) androidx.compose.animation.fadeIn() else (
-                                            androidx.compose.animation.slideInVertically(
-                                                initialOffsetY = { -it },
-                                                animationSpec = springOffsetSpec
-                                            ) + androidx.compose.animation.expandVertically(
-                                                animationSpec = springSizeSpec,
-                                                expandFrom = androidx.compose.ui.Alignment.Top
-                                            ) + androidx.compose.animation.fadeIn()
+                                        enter = M3Transitions.inBoundsEnter(
+                                            axis = M3Transitions.Axis.VERTICAL,
+                                            reduceAnimations = reduceAnimations
                                         ),
-                                        exit = if (reduceAnimations) androidx.compose.animation.fadeOut() else (
-                                            androidx.compose.animation.slideOutVertically(
-                                                targetOffsetY = { -it },
-                                                animationSpec = springOffsetSpec
-                                            ) + androidx.compose.animation.shrinkVertically(
-                                                animationSpec = springSizeSpec,
-                                                shrinkTowards = androidx.compose.ui.Alignment.Top
-                                            ) + androidx.compose.animation.fadeOut()
+                                        exit = M3Transitions.inBoundsExit(
+                                            axis = M3Transitions.Axis.VERTICAL,
+                                            reduceAnimations = reduceAnimations
                                         )
                                     ) {
                                         DynamicRecentsCarousel(
@@ -1156,6 +1170,18 @@ fun DocumentHubScreen(
                                 }
                             }
 
+                            // Skeleton placeholders while loading uncached directories or Trash
+                            val showSkeleton = isTargetLoading &&
+                                displayFolders.isEmpty() &&
+                                displayNotes.isEmpty() &&
+                                (!targetIsAudioFolder || (audioModel.groups.isEmpty() && audioModel.untagged.isEmpty()))
+                            if (showSkeleton) {
+                                documentHubSkeletonItems(
+                                    isFolderGridView = isGridView,
+                                    isNoteGridView = effectiveNoteGridCards,
+                                    showFolderPlaceholders = !targetIsTrash
+                                )
+                            } else {
                             // Folders Section
                             if (displayFolders.isNotEmpty()) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "folders_header_section", contentType = "section_header") {
@@ -1454,7 +1480,14 @@ fun DocumentHubScreen(
                                         actionLabels = noteActionLabels
                                     )
                                 }
-                            } else if (displayFolders.isEmpty() && (!targetIsAudioFolder || (audioModel.groups.isEmpty() && audioModel.untagged.isEmpty()))) {
+                            } else if (
+                                dev.ilamparithi.aournalpp.ui.hub.DocumentHubViewModel.shouldShowEmptyState(
+                                    isLoading = isTargetLoading,
+                                    hasFolders = displayFolders.isNotEmpty(),
+                                    hasNotes = displayNotes.isNotEmpty(),
+                                    hasAudioItems = targetIsAudioFolder && (audioModel.groups.isNotEmpty() || audioModel.untagged.isNotEmpty())
+                                )
+                            ) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "empty_state", contentType = "empty_state") {
                                     Box(
                                         modifier = Modifier
@@ -1488,7 +1521,9 @@ fun DocumentHubScreen(
                                     }
                                 }
                             }
+                            }
                         }
+                    }
                     }
 
                     // Pinned Material 3 Expressive Audio Player Drawer (inside Audio folder when a clip is selected)

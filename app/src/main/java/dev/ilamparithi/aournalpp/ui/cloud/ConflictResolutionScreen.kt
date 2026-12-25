@@ -112,9 +112,7 @@ fun ConflictResolutionScreen(
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
 
-    BackHandler {
-        onNavigateBack()
-    }
+    // Back handling is driven by CloudScreen's PredictiveBackContainer wrapper.
 
     // Partition groups into Notes and Configs
     val noteConflicts = remember(conflictGroups) {

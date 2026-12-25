@@ -128,6 +128,8 @@ fun DynamicRecentsCarousel(
                     onCopyMove = onCopyMoveNote,
                     onDelete = onDeleteNote,
                     showLastPage = showLastPage,
+                    enableOuterShadow = false,
+                    applyOuterClip = false,
                     actionLabels = actionLabels
                 )
             }

@@ -158,49 +158,55 @@ class FloatingToolbarWindowSwitcherTest {
 
     @Test
     fun testDebouncedResizeUsesStandardSpringAnimationParameters() {
-        // Verifies spring animation specifications match SpringSlideTransition
-        assertEquals(0.82f, dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.SLIDE_DAMPING, 0.001f)
-        assertEquals(380f, dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.SLIDE_STIFFNESS, 0.001f)
+        // Verifies toolbar width resize uses M3 Standard spatial spring tokens (minimal/no bounce)
+        assertEquals(0.9f, dev.ilamparithi.aournalpp.ui.animation.AppAnimationSpecs.STANDARD_DEFAULT_SPATIAL_DAMPING, 0.001f)
+        assertEquals(700f, dev.ilamparithi.aournalpp.ui.animation.AppAnimationSpecs.STANDARD_DEFAULT_SPATIAL_STIFFNESS, 0.001f)
     }
 
     @Test
-    fun testSpringSlideTransitionDirectionalOffsets() {
-        val width = 900
-        val offsetFraction = 3
+    fun testLateralTransitionDirectionalOffsets() {
+        val offsetPx = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.dpToPx(
+            dev.ilamparithi.aournalpp.ui.animation.M3Transitions.FORWARD_BACKWARD_OFFSET_VALUE_DP,
+            density = 3f
+        )
 
-        // Forward transition (e.g. Home -> Files):
-        // Incoming page enters from right (+width/3 -> 0)
-        // Outgoing page exits to left (0 -> -width/3)
-        val forwardInitial = dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.calculateInitialOffsetX(width, isForward = true, offsetFraction)
-        val forwardTarget = dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.calculateTargetOffsetX(width, isForward = true, offsetFraction)
-        assertEquals(300, forwardInitial)
-        assertEquals(-300, forwardTarget)
+        // Forward transition: incoming enters from right (+offset), outgoing exits left (-offset)
+        assertEquals(
+            90,
+            dev.ilamparithi.aournalpp.ui.animation.M3Transitions.calculateEnterOffsetPx(offsetPx, isForward = true)
+        )
+        assertEquals(
+            -90,
+            dev.ilamparithi.aournalpp.ui.animation.M3Transitions.calculateExitOffsetPx(offsetPx, isForward = true)
+        )
 
-        // Backward transition (e.g. Files -> Home):
-        // Incoming page enters from left (-width/3 -> 0)
-        // Outgoing page exits to right (0 -> +width/3)
-        val backwardInitial = dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.calculateInitialOffsetX(width, isForward = false, offsetFraction)
-        val backwardTarget = dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.calculateTargetOffsetX(width, isForward = false, offsetFraction)
-        assertEquals(-300, backwardInitial)
-        assertEquals(300, backwardTarget)
+        // Backward transition: incoming enters from left (-offset), outgoing exits right (+offset)
+        assertEquals(
+            -90,
+            dev.ilamparithi.aournalpp.ui.animation.M3Transitions.calculateEnterOffsetPx(offsetPx, isForward = false)
+        )
+        assertEquals(
+            90,
+            dev.ilamparithi.aournalpp.ui.animation.M3Transitions.calculateExitOffsetPx(offsetPx, isForward = false)
+        )
     }
 
     @Test
-    fun testSpringSlideTransitionRapidSpecNonNull() {
-        val spec = dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.createSpec<Int>(
+    fun testLateralTransitionSpecNonNull() {
+        val spec = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.lateral<Int>(
             isForward = true,
-            reduceAnimations = false,
-            isRapid = true
+            slideOffsetPx = 90,
+            reduceAnimations = false
         )
         assertNotNull(spec)
     }
 
     @Test
-    fun testSpringSlideTransitionReduceAnimationsSpecNonNull() {
-        val spec = dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition.createSpec<Int>(
+    fun testLateralTransitionReduceAnimationsSpecNonNull() {
+        val spec = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.lateral<Int>(
             isForward = true,
-            reduceAnimations = true,
-            isRapid = true
+            slideOffsetPx = 90,
+            reduceAnimations = true
         )
         assertNotNull(spec)
     }

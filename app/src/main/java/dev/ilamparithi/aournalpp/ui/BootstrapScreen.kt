@@ -506,10 +506,30 @@ fun BootstrapScreen(
                             AppAnimatedContent(
                                 targetState = TIPS_LIST[tipIndex],
                                 transitionSpec = {
-                                    (slideInVertically(animationSpec = spring(stiffness = 380f)) { it / 2 } + fadeIn())
-                                        .togetherWith(
-                                            slideOutVertically(animationSpec = spring(stiffness = 380f)) { -it / 2 } + fadeOut()
+                                    (slideInVertically(
+                                        animationSpec = tween(
+                                            durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.MEDIUM_2_MS,
+                                            easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardEasing
                                         )
+                                    ) { it / 2 } + fadeIn(
+                                        animationSpec = tween(
+                                            durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_ENTER_MS,
+                                            delayMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_ENTER_DELAY_MS,
+                                            easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardDecelerateEasing
+                                        )
+                                    )).togetherWith(
+                                        slideOutVertically(
+                                            animationSpec = tween(
+                                                durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.MEDIUM_2_MS,
+                                                easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardEasing
+                                            )
+                                        ) { -it / 2 } + fadeOut(
+                                            animationSpec = tween(
+                                                durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_EXIT_MS,
+                                                easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardAccelerateEasing
+                                            )
+                                        )
+                                    )
                                 },
                                 label = "tipCarousel",
                                 modifier = Modifier.weight(1f)

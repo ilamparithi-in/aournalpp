@@ -1,6 +1,6 @@
 package dev.ilamparithi.aournalpp
 
-import dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
 import dev.ilamparithi.aournalpp.ui.settings.SettingsCategory
 import dev.ilamparithi.aournalpp.ui.settings.SettingsTransitionHelper
 import org.junit.Assert.assertFalse
@@ -117,37 +117,28 @@ class SettingsTransitionTest {
     }
 
     @Test
-    fun testSettingsCategorySpringSlideTransitionSpecs() {
-        // Verify standard spring spec instantiation for SettingsCategory
-        val standardSpec = SpringSlideTransition.createSpec<SettingsCategory>(
-            isForward = true,
-            reduceAnimations = false,
-            isRapid = false
-        )
-        assertNotNull(standardSpec)
+    fun testSettingsCategoryM3TransitionSpecs() {
+        // Wide-screen sidebar category switching uses M3 Top level sequential fade
+        val topLevelSpec = M3Transitions.topLevel<SettingsCategory>(reduceAnimations = false)
+        assertNotNull(topLevelSpec)
 
-        // Verify rapid spring spec instantiation
-        val rapidSpec = SpringSlideTransition.createSpec<SettingsCategory>(
-            isForward = false,
-            reduceAnimations = false,
-            isRapid = true
-        )
-        assertNotNull(rapidSpec)
-
-        // Verify reduced motion fallback spec instantiation
-        val reducedSpec = SpringSlideTransition.createSpec<SettingsCategory>(
-            isForward = true,
-            reduceAnimations = true,
-            isRapid = false
-        )
+        // Reduced motion fallback
+        val reducedSpec = M3Transitions.topLevel<SettingsCategory>(reduceAnimations = true)
         assertNotNull(reducedSpec)
 
-        // Verify nullable category spec for compact mode
-        val compactSpec = SpringSlideTransition.createSpec<SettingsCategory?>(
+        // Compact push-pop navigation uses M3 Forward & backward (30dp easing + clean fade)
+        val compactForwardSpec = M3Transitions.forwardBackward<SettingsCategory?>(
             isForward = true,
-            reduceAnimations = false,
-            isRapid = false
+            slideOffsetPx = 90,
+            reduceAnimations = false
         )
-        assertNotNull(compactSpec)
+        assertNotNull(compactForwardSpec)
+
+        val compactBackwardSpec = M3Transitions.forwardBackward<SettingsCategory?>(
+            isForward = false,
+            slideOffsetPx = 90,
+            reduceAnimations = true
+        )
+        assertNotNull(compactBackwardSpec)
     }
 }

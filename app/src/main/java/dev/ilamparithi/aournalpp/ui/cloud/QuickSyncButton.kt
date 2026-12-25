@@ -92,7 +92,7 @@ fun QuickSyncButton(
 
     // Keep as State<Float> and read strictly inside graphicsLayer so spinning stays in the draw layer
     val rotationState: State<Float>? = if (isSyncing) {
-        val infiniteTransition = rememberInfiniteTransition(label = "quickSyncSpin")
+        val infiniteTransition = dev.ilamparithi.aournalpp.ui.animation.rememberAppInfiniteTransition(label = "quickSyncSpin")
         infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,

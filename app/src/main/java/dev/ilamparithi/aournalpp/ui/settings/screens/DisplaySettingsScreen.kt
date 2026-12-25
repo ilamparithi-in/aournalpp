@@ -446,10 +446,33 @@ fun DisplaySettingsScreen(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        AnimatedContent(
+                        dev.ilamparithi.aournalpp.ui.animation.AppAnimatedContent(
                             targetState = resMode,
                             transitionSpec = {
-                                (fadeIn() + slideInVertically { it / 3 }).togetherWith(fadeOut() + slideOutVertically { -it / 3 })
+                                (fadeIn(
+                                    animationSpec = androidx.compose.animation.core.tween(
+                                        durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_ENTER_MS,
+                                        delayMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_ENTER_DELAY_MS,
+                                        easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardDecelerateEasing
+                                    )
+                                ) + slideInVertically(
+                                    animationSpec = androidx.compose.animation.core.tween(
+                                        durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.MEDIUM_2_MS,
+                                        easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardEasing
+                                    )
+                                ) { it / 3 }).togetherWith(
+                                    fadeOut(
+                                        animationSpec = androidx.compose.animation.core.tween(
+                                            durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_EXIT_MS,
+                                            easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardAccelerateEasing
+                                        )
+                                    ) + slideOutVertically(
+                                        animationSpec = androidx.compose.animation.core.tween(
+                                            durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.MEDIUM_2_MS,
+                                            easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardEasing
+                                        )
+                                    ) { -it / 3 }
+                                )
                             },
                             label = "ResModeExplanation"
                         ) { mode ->

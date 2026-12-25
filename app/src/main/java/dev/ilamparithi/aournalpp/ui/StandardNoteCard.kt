@@ -135,6 +135,8 @@ fun StandardNoteCard(
     enableFloatingPreview: Boolean = true,
     highQualityThumbnail: Boolean = false,
     showLastPage: Boolean? = null,
+    enableOuterShadow: Boolean = true,
+    applyOuterClip: Boolean = true,
     thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current,
     actionLabels: NoteActionLabels = rememberNoteActionLabels()
 ) {
@@ -183,6 +185,8 @@ fun StandardNoteCard(
         enableFloatingPreview = enableFloatingPreview,
         highQualityThumbnail = highQualityThumbnail,
         showLastPage = showLastPage,
+        enableOuterShadow = enableOuterShadow,
+        applyOuterClip = applyOuterClip,
         thumbnailManager = thumbnailManager,
         actionLabels = actionLabels
     )
@@ -219,6 +223,8 @@ fun StandardNoteCard(
     enableFloatingPreview: Boolean = true,
     highQualityThumbnail: Boolean = false,
     showLastPage: Boolean? = null,
+    enableOuterShadow: Boolean = true,
+    applyOuterClip: Boolean = true,
     thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current,
     actionLabels: NoteActionLabels = rememberNoteActionLabels()
 ) {
@@ -250,6 +256,8 @@ fun StandardNoteCard(
         enableFloatingPreview = enableFloatingPreview,
         highQualityThumbnail = highQualityThumbnail,
         showLastPage = showLastPage,
+        enableOuterShadow = enableOuterShadow,
+        applyOuterClip = applyOuterClip,
         thumbnailManager = thumbnailManager,
         actionLabels = actionLabels
     )
@@ -284,6 +292,8 @@ private fun StandardNoteCardInternal(
     enableFloatingPreview: Boolean,
     highQualityThumbnail: Boolean,
     showLastPage: Boolean?,
+    enableOuterShadow: Boolean,
+    applyOuterClip: Boolean,
     thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager,
     actionLabels: NoteActionLabels
 ) {
@@ -353,8 +363,8 @@ private fun StandardNoteCardInternal(
     )
 
     val baseModifier = modifier
-        .shadow(elevation = 2.dp, shape = shape)
-        .clip(shape)
+        .then(if (enableOuterShadow) Modifier.shadow(elevation = 2.dp, shape = shape) else Modifier)
+        .then(if (applyOuterClip) Modifier.clip(shape) else Modifier)
         .background(MaterialTheme.colorScheme.surfaceVariant)
         .border(
             width = if (isSelected) 2.5.dp else 1.dp,

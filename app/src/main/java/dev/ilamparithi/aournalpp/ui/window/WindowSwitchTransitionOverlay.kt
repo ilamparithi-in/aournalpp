@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.zIndex
-import dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -103,7 +103,7 @@ fun WindowSwitchTransitionOverlay(
 
         val reduceMotion = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
         transition.AnimatedContent(
-            transitionSpec = SpringSlideTransition.createSpec(
+            transitionSpec = M3Transitions.lateralFullWidth(
                 isForward = isForward,
                 reduceAnimations = reduceMotion
             ),

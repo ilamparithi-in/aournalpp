@@ -56,7 +56,7 @@ import dev.ilamparithi.aournalpp.ui.LicensesScreen
 import dev.ilamparithi.aournalpp.ui.SessionClosingScreen
 import dev.ilamparithi.aournalpp.ui.animation.AppAnimatedVisibility
 import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
-import dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
 import dev.ilamparithi.aournalpp.ui.cloud.CloudScreen
 import dev.ilamparithi.aournalpp.ui.cloud.CloudSubpage
 import dev.ilamparithi.aournalpp.ui.workspace.ActiveWorkspacePortalScreen
@@ -268,14 +268,15 @@ fun MainResponsiveAppShell(
     val unresolvedConflicts by ConflictPersistenceManager.getInstance(context).unresolvedConflicts.collectAsStateWithLifecycle()
     val hasUnresolvedConflicts = unresolvedConflicts.isNotEmpty()
 
+    val sharedAxisOffsetPx = M3Transitions.rememberSharedAxisOffsetPx()
     val tabTransitionSpec: androidx.compose.animation.AnimatedContentTransitionScope<Int>.() -> androidx.compose.animation.ContentTransform = {
         val fromIndex = allTabs.indexOfFirst { it.id == initialState }
         val toIndex = allTabs.indexOfFirst { it.id == targetState }
         val isForward = if (fromIndex != -1 && toIndex != -1) toIndex > fromIndex else targetState > initialState
-        SpringSlideTransition.createSpec<Int>(
+        M3Transitions.forwardBackward<Int>(
             isForward = isForward,
-            reduceAnimations = reduceAnimations,
-            isRapid = isRapidSwitch
+            slideOffsetPx = sharedAxisOffsetPx,
+            reduceAnimations = reduceAnimations
         )(this)
     }
 
@@ -423,8 +424,8 @@ fun MainResponsiveAppShell(
 
     AppAnimatedVisibility(
         visible = isClosingSession,
-        enter = fadeIn(tween(300)),
-        exit = fadeOut(tween(300))
+        enter = fadeIn(tween(M3Transitions.MEDIUM_1_MS, easing = M3Transitions.StandardDecelerateEasing)),
+        exit = fadeOut(tween(M3Transitions.SHORT_4_MS, easing = M3Transitions.StandardAccelerateEasing))
     ) {
         SessionClosingScreen(
             documentTitle = isCanvasSessionActive?.documentTitle

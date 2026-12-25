@@ -710,9 +710,10 @@ fun FloatingToolbarContent(
                         modifier = Modifier.size(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Crossfade(
+                        dev.ilamparithi.aournalpp.ui.animation.AppAnimatedContent(
                             targetState = isSyncing,
-                            animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+                            transitionSpec = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.subtleFade(),
+                            contentAlignment = Alignment.Center,
                             label = "SyncButtonState"
                         ) { syncing ->
                             if (syncing) {

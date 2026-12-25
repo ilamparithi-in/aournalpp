@@ -451,22 +451,25 @@ fun CloudScreen(
         }
     }
 
-    BackHandler(enabled = currentSubpage != CloudSubpage.OVERVIEW || selectedDetailServiceId != null) {
-        if (currentSubpage != CloudSubpage.OVERVIEW) {
-            currentSubpage = CloudSubpage.OVERVIEW
-        } else if (selectedDetailServiceId != null) {
-            selectedDetailServiceId = null
+    val sharedAxisOffsetPx = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.rememberSharedAxisOffsetPx()
+    dev.ilamparithi.aournalpp.ui.animation.PredictiveBackContainer(
+        enabled = currentSubpage != CloudSubpage.OVERVIEW || selectedDetailServiceId != null,
+        onBack = {
+            if (currentSubpage != CloudSubpage.OVERVIEW) {
+                currentSubpage = CloudSubpage.OVERVIEW
+            } else if (selectedDetailServiceId != null) {
+                selectedDetailServiceId = null
+            }
         }
-    }
-
+    ) {
     AppAnimatedContent(
         targetState = currentSubpage,
         transitionSpec = {
-            if (targetState.ordinal > initialState.ordinal) {
-                slideInHorizontally { width -> width } togetherWith slideOutHorizontally { width -> -width }
-            } else {
-                slideInHorizontally { width -> -width } togetherWith slideOutHorizontally { width -> width }
-            }
+            dev.ilamparithi.aournalpp.ui.animation.M3Transitions.forwardBackward<CloudSubpage>(
+                isForward = targetState.ordinal > initialState.ordinal,
+                slideOffsetPx = sharedAxisOffsetPx,
+                reduceAnimations = reduceAnimations
+            )(this)
         },
         label = "CloudSubpageTransition"
     ) { subpage ->
@@ -556,12 +559,23 @@ fun CloudScreen(
                 AppAnimatedContent(
                     targetState = selectedDetailServiceId,
                     transitionSpec = {
-                        if (targetState != null && initialState == null) {
-                            slideInHorizontally { width -> width } togetherWith slideOutHorizontally { width -> -width }
-                        } else if (targetState == null && initialState != null) {
-                            slideInHorizontally { width -> -width } togetherWith slideOutHorizontally { width -> width }
-                        } else {
-                            fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(150))
+                        when {
+                            targetState != null && initialState == null ->
+                                dev.ilamparithi.aournalpp.ui.animation.M3Transitions.forwardBackward<String?>(
+                                    isForward = true,
+                                    slideOffsetPx = sharedAxisOffsetPx,
+                                    reduceAnimations = reduceAnimations
+                                )(this)
+                            targetState == null && initialState != null ->
+                                dev.ilamparithi.aournalpp.ui.animation.M3Transitions.forwardBackward<String?>(
+                                    isForward = false,
+                                    slideOffsetPx = sharedAxisOffsetPx,
+                                    reduceAnimations = reduceAnimations
+                                )(this)
+                            else ->
+                                dev.ilamparithi.aournalpp.ui.animation.M3Transitions.topLevel<String?>(
+                                    reduceAnimations = reduceAnimations
+                                )(this)
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -1629,6 +1643,7 @@ fun CloudScreen(
 }
 }
 }
+    }
 
     if (showServiceDialog) {
         key(editingService?.id ?: "new_service") {

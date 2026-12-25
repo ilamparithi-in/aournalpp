@@ -452,10 +452,20 @@ private fun CrashReportsTabContent(
             )
 
             // Scroll to bottom floating button
-            AnimatedVisibility(
+            dev.ilamparithi.aournalpp.ui.animation.AppAnimatedVisibility(
                 visible = listState.canScrollForward,
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut(),
+                enter = fadeIn(
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.SHORT_4_MS,
+                        easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardDecelerateEasing
+                    )
+                ),
+                exit = fadeOut(
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_EXIT_MS,
+                        easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardAccelerateEasing
+                    )
+                ),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(bottom = 16.dp, end = 24.dp)
@@ -864,10 +874,20 @@ private fun LiveLogsTabContent(
                 )
 
                 // Scroll to bottom floating action button
-                androidx.compose.animation.AnimatedVisibility(
+                dev.ilamparithi.aournalpp.ui.animation.AppAnimatedVisibility(
                     visible = scrollState.canScrollForward,
-                    enter = fadeIn() + scaleIn(),
-                    exit = fadeOut() + scaleOut(),
+                    enter = fadeIn(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.SHORT_4_MS,
+                            easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardDecelerateEasing
+                        )
+                    ),
+                    exit = fadeOut(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_EXIT_MS,
+                            easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardAccelerateEasing
+                        )
+                    ),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(bottom = 16.dp, end = 24.dp)

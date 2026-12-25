@@ -4,12 +4,23 @@ import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
+import dev.ilamparithi.aournalpp.ui.animation.ProvideMotionPreferences
+import dev.ilamparithi.aournalpp.ui.animation.rememberSpringOverscrollFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -110,6 +121,26 @@ internal fun resolveAppDarkTheme(pref: String, systemInDark: Boolean): Boolean =
     else -> systemInDark
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val ReducedMotionScheme: MotionScheme = object : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = tween(
+        durationMillis = M3Transitions.REDUCED_ENTER_MS,
+        easing = M3Transitions.StandardDecelerateEasing
+    )
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = tween(
+        durationMillis = M3Transitions.REDUCED_EXIT_MS,
+        easing = M3Transitions.StandardAccelerateEasing
+    )
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = tween(
+        durationMillis = M3Transitions.REDUCED_ENTER_MS,
+        easing = M3Transitions.StandardDecelerateEasing
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AournalppTheme(
     useDarkTheme: Boolean = rememberAppDarkTheme(),
@@ -141,11 +172,19 @@ fun AournalppTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme
-    ) {
-        dev.ilamparithi.aournalpp.ui.animation.ProvideMotionPreferences {
-            content()
+    // Wrap ProvideMotionPreferences OUTSIDE MaterialTheme so motionScheme reacts live to both
+    // the in-app "Reduce animations" setting and Android's Accessibility "Remove animations" flags.
+    ProvideMotionPreferences {
+        val reduceAnimations = LocalMotionPreferences.current.reduceAnimations
+        val activeMotionScheme = if (reduceAnimations) ReducedMotionScheme else MotionScheme.expressive()
+        val overscrollFactory = if (reduceAnimations) null else rememberSpringOverscrollFactory()
+        MaterialTheme(
+            colorScheme = colorScheme,
+            motionScheme = activeMotionScheme
+        ) {
+            CompositionLocalProvider(LocalOverscrollFactory provides overscrollFactory) {
+                content()
+            }
         }
     }
 }

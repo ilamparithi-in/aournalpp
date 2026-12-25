@@ -590,13 +590,30 @@ fun AudioClipPlayerBar(
                 targetState = drawerMode == AudioPlayerDrawerMode.MINI,
                 transitionSpec = {
                     if (reduceAnimations) {
-                        fadeIn(snap()) togetherWith fadeOut(snap())
+                        dev.ilamparithi.aournalpp.ui.animation.M3Transitions.reducedFade<Boolean>()(this)
                     } else {
-                        (fadeIn(tween(180)) + expandVertically(
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                        (fadeIn(
+                            animationSpec = tween(
+                                durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_ENTER_MS,
+                                delayMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_ENTER_DELAY_MS,
+                                easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardDecelerateEasing
+                            )
+                        ) + expandVertically(
+                            animationSpec = tween(
+                                durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.MEDIUM_2_MS,
+                                easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardEasing
+                            ),
                             expandFrom = Alignment.Bottom
-                        )) togetherWith (fadeOut(tween(140)) + shrinkVertically(
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                        )) togetherWith (fadeOut(
+                            animationSpec = tween(
+                                durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.TOP_LEVEL_EXIT_MS,
+                                easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardAccelerateEasing
+                            )
+                        ) + shrinkVertically(
+                            animationSpec = tween(
+                                durationMillis = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.SHORT_4_MS,
+                                easing = dev.ilamparithi.aournalpp.ui.animation.M3Transitions.StandardAccelerateEasing
+                            ),
                             shrinkTowards = Alignment.Bottom
                         ))
                     }

@@ -573,7 +573,7 @@ fun StagePane(
 fun AudioRecordingWaveformBadge(
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "audioWaveform")
+    val infiniteTransition = dev.ilamparithi.aournalpp.ui.animation.rememberAppInfiniteTransition(label = "audioWaveform")
     val bar1Height by infiniteTransition.animateFloat(
         initialValue = 0.3f,
         targetValue = 1.0f,

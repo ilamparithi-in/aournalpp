@@ -106,7 +106,8 @@ import dev.ilamparithi.aournalpp.model.NoteDocument
 import dev.ilamparithi.aournalpp.runtime.ProcessSupervisor
 import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
 import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
-import dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
+import dev.ilamparithi.aournalpp.ui.animation.PredictiveBackContainer
 import dev.ilamparithi.aournalpp.ui.common.AppIconButton
 import dev.ilamparithi.aournalpp.ui.hub.ExpressiveNoteCard
 import dev.ilamparithi.aournalpp.ui.hub.FolderBreadcrumbsBar
@@ -349,14 +350,6 @@ fun FolderBrowserDialog(
             onDispose {}
         }
 
-        BackHandler {
-            if (currentRelativePath.isNotEmpty()) {
-                navigateUp()
-            } else {
-                onDismissRequest()
-            }
-        }
-
         // Breadcrumbs segments
         val rootLabel = if (mode == FolderBrowserMode.LOCAL) (localRoot.name.ifBlank { "Notes" }) else "Cloud Root"
         val pathSegments = remember(currentRelativePath, rootLabel) {
@@ -364,6 +357,18 @@ fun FolderBrowserDialog(
             else listOf(rootLabel) + currentRelativePath.split('/').filter { it.isNotEmpty() }
         }
 
+        val dialogAxisOffsetPx = M3Transitions.rememberSharedAxisOffsetPx()
+        PredictiveBackContainer(
+            enabled = true,
+            onBack = {
+                if (currentRelativePath.isNotEmpty()) {
+                    navigateUp()
+                } else {
+                    onDismissRequest()
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.surface,
@@ -623,9 +628,12 @@ fun FolderBrowserDialog(
                 AnimatedContent(
                     targetState = currentRelativePath,
                     transitionSpec = {
-                        SpringSlideTransition.folderNavigationTransitionSpec<String>(
+                        M3Transitions.folderNavigation<String>(
                             initialPath = initialState,
                             targetPath = targetState,
+                            initialIsTrash = false,
+                            targetIsTrash = false,
+                            slideOffsetPx = dialogAxisOffsetPx,
                             reduceAnimations = reduceAnimations
                         )(this)
                     },
@@ -851,6 +859,7 @@ fun FolderBrowserDialog(
                     }
                 }
             }
+        }
         }
     }
 

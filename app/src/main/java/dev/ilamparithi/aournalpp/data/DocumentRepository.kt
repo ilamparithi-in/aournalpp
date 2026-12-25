@@ -2414,6 +2414,40 @@ class DocumentRepository internal constructor(
         val homeNotes = enrichNotesWithAudioMeta((pinnedDocs + dynamicDocs).take(limit))
         homeNotesCache[limit] = homeNotes
 
+        // Warm recentNotesCache[10] from the exact same in-memory scan so DocumentHubScreen
+        // renders the recents carousel immediately on first visit after cold start.
+        if (recentNotesCache[10] == null) {
+            val recentDocs = mutableListOf<NoteDocument>()
+            val recentSeen = mutableSetOf<String>()
+            for (path in getRecentlyOpenedPaths()) {
+                val file = File(path)
+                if (file.exists() && file.isFile && isOpenableFile(file) && !isExcludedFromRecents(file, cache)) {
+                    val canonical = canonicalOf(file)
+                    if (!recentSeen.contains(file.absolutePath) && !recentSeen.contains(canonical)) {
+                        recentSeen.add(file.absolutePath)
+                        recentSeen.add(canonical)
+                        buildNoteDocument(file, cache)?.let { recentDocs.add(it) }
+                    }
+                }
+                if (recentDocs.size >= 10) break
+            }
+            if (recentDocs.size < 10) {
+                val sortedRemaining = allOpenableFiles
+                    .filter { !isExcludedFromRecents(it, cache) }
+                    .sortedByDescending { it.lastModified() }
+                for (file in sortedRemaining) {
+                    val canonical = canonicalOf(file)
+                    if (!recentSeen.contains(file.absolutePath) && !recentSeen.contains(canonical)) {
+                        recentSeen.add(file.absolutePath)
+                        recentSeen.add(canonical)
+                        buildNoteDocument(file, cache)?.let { recentDocs.add(it) }
+                    }
+                    if (recentDocs.size >= 10) break
+                }
+            }
+            recentNotesCache[10] = enrichNotesWithAudioMeta(recentDocs.take(10))
+        }
+
         HomeDataResult(
             notes = homeNotes,
             totalNotesCount = totalNotes,

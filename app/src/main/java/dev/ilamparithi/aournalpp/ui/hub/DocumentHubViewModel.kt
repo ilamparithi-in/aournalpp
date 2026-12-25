@@ -37,26 +37,45 @@ class DocumentHubViewModel @JvmOverloads constructor(
     private val _currentDirectory = MutableStateFlow(repository.getRootNotesDirectory())
     val currentDirectory: StateFlow<File> = _currentDirectory.asStateFlow()
 
-    private val _folders = MutableStateFlow<List<FolderItem>>(
-        repository.getCachedDirectory(repository.getRootNotesDirectory(), "", false)?.first ?: emptyList()
+    private val initialRootCache = repository.getCachedDirectory(
+        repository.getRootNotesDirectory(), "", false
     )
+
+    private val _folders = MutableStateFlow<List<FolderItem>>(initialRootCache?.first ?: emptyList())
     val folders: StateFlow<List<FolderItem>> = _folders.asStateFlow()
 
     private val _siblingFolders = MutableStateFlow<List<File>>(emptyList())
     val siblingFolders: StateFlow<List<File>> = _siblingFolders.asStateFlow()
 
-    private val _notes = MutableStateFlow<List<NoteDocument>>(
-        repository.getCachedDirectory(repository.getRootNotesDirectory(), "", false)?.second ?: emptyList()
-    )
+    private val _notes = MutableStateFlow<List<NoteDocument>>(initialRootCache?.second ?: emptyList())
     val notes: StateFlow<List<NoteDocument>> = _notes.asStateFlow()
 
     private val _trashedNotes = MutableStateFlow<List<NoteDocument>>(emptyList())
     val trashedNotes: StateFlow<List<NoteDocument>> = _trashedNotes.asStateFlow()
 
+    private val _isDirectoryLoading = MutableStateFlow(initialRootCache == null)
+    val isDirectoryLoading: StateFlow<Boolean> = _isDirectoryLoading.asStateFlow()
+
+    private val _isTrashLoading = MutableStateFlow(false)
+    val isTrashLoading: StateFlow<Boolean> = _isTrashLoading.asStateFlow()
+
+    private var hasLoadedTrashOnce = false
+
     private val _recentNotes = MutableStateFlow<List<NoteDocument>>(
         repository.getCachedRecentNotes(10) ?: emptyList()
     )
     val recentNotes: StateFlow<List<NoteDocument>> = _recentNotes.asStateFlow()
+
+    init {
+        if (_recentNotes.value.isEmpty()) {
+            viewModelScope.launch(ioDispatcher) {
+                val recents = repository.getAllRecentNotes(10)
+                if (recents.isNotEmpty() && _recentNotes.value.isEmpty()) {
+                    _recentNotes.value = recents
+                }
+            }
+        }
+    }
 
     private val _isViewingTrash = MutableStateFlow(false)
     val isViewingTrash: StateFlow<Boolean> = _isViewingTrash.asStateFlow()
@@ -222,6 +241,7 @@ class DocumentHubViewModel @JvmOverloads constructor(
         )
         _folders.value = cached?.first ?: emptyList()
         _notes.value = cached?.second ?: emptyList()
+        _isDirectoryLoading.value = cached == null
         if (directory == repository.getRootNotesDirectory()) {
             _siblingFolders.value = emptyList()
         }
@@ -229,6 +249,9 @@ class DocumentHubViewModel @JvmOverloads constructor(
 
     fun setViewingTrash(viewing: Boolean) {
         _isViewingTrash.value = viewing
+        if (viewing && !hasLoadedTrashOnce) {
+            _isTrashLoading.value = true
+        }
     }
 
     fun setSearchQuery(query: String) {
@@ -301,18 +324,39 @@ class DocumentHubViewModel @JvmOverloads constructor(
             _currentDirectory.value = repository.getRootNotesDirectory()
         }
         if (_isViewingTrash.value) {
-            _trashedNotes.value = repository.scanTrash()
+            if (!hasLoadedTrashOnce) {
+                _isTrashLoading.value = true
+            }
+            try {
+                _trashedNotes.value = repository.scanTrash()
+                hasLoadedTrashOnce = true
+            } finally {
+                _isTrashLoading.value = false
+            }
         } else {
             val isAudioDir = repository.isDesignatedAudioFolder(_currentDirectory.value)
             val activeExts = _enabledFileTypes.value.map { it.extension }.toSet()
-            val (fList, nList) = repository.scanDirectory(
-                targetDir = _currentDirectory.value,
-                query = _searchQuery.value,
-                showHidden = _showHiddenFiles.value,
-                enabledExtensions = activeExts
-            )
-            _folders.value = fList
-            _notes.value = nList
+            val hasCache = repository.getCachedDirectory(
+                _currentDirectory.value,
+                _searchQuery.value,
+                _showHiddenFiles.value,
+                activeExts
+            ) != null
+            if (!hasCache) {
+                _isDirectoryLoading.value = true
+            }
+            try {
+                val (fList, nList) = repository.scanDirectory(
+                    targetDir = _currentDirectory.value,
+                    query = _searchQuery.value,
+                    showHidden = _showHiddenFiles.value,
+                    enabledExtensions = activeExts
+                )
+                _folders.value = fList
+                _notes.value = nList
+            } finally {
+                _isDirectoryLoading.value = false
+            }
 
             val activeDir = _currentDirectory.value
             val rootDir = repository.getRootNotesDirectory()
@@ -346,7 +390,9 @@ class DocumentHubViewModel @JvmOverloads constructor(
 
             if (repository.isRootNotesDirectory(_currentDirectory.value)) {
                 val recents = repository.getAllRecentNotes(10)
-                _recentNotes.value = recents
+                if (recents != _recentNotes.value) {
+                    _recentNotes.value = recents
+                }
             }
 
             val emergencyFile = withContext(ioDispatcher) {
@@ -385,5 +431,18 @@ class DocumentHubViewModel @JvmOverloads constructor(
                 _isRefreshing.value = false
             }
         }
+    }
+
+    companion object {
+        /**
+         * Pure helper deciding whether the empty state ("No files" / empty trash) may be shown.
+         * Never returns true while a directory or trash scan is still loading.
+         */
+        fun shouldShowEmptyState(
+            isLoading: Boolean,
+            hasFolders: Boolean,
+            hasNotes: Boolean,
+            hasAudioItems: Boolean
+        ): Boolean = !isLoading && !hasFolders && !hasNotes && !hasAudioItems
     }
 }

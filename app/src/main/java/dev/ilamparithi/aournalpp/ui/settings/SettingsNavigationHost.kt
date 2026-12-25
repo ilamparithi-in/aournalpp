@@ -56,7 +56,8 @@ import dev.ilamparithi.aournalpp.ui.LicensesScreen
 import dev.ilamparithi.aournalpp.ui.ScreenSafeAreaEditorScreen
 import dev.ilamparithi.aournalpp.ui.ToolbarPositionEditorScreen
 import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
-import dev.ilamparithi.aournalpp.ui.animation.SpringSlideTransition
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
+import dev.ilamparithi.aournalpp.ui.animation.PredictiveBackContainer
 import dev.ilamparithi.aournalpp.ui.settings.screens.AppearanceCanvasSettingsScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.CloudBackupSettingsScreen
 import dev.ilamparithi.aournalpp.ui.settings.screens.DisplaySettingsScreen
@@ -143,8 +144,12 @@ fun SettingsNavigationHost(onFinish: () -> Unit) {
         }
     }
 
-    // Back handling
-    BackHandler(enabled = true) {
+    // Back handling: only intercept when inside a subpage, compact category, or pending restart notice
+    // so Android's native predictive back-to-previous-activity works at Settings root.
+    val sharedAxisOffsetPx = M3Transitions.rememberSharedAxisOffsetPx()
+    val hasPendingRestartNotice = dev.ilamparithi.aournalpp.data.CanvasRestartNoticeManager.hasPendingNotice(context)
+    val shouldInterceptBack = activeDialogSubpage != null || activeCompactCategory != null || hasPendingRestartNotice
+    val onBackAction: () -> Unit = {
         when {
             activeDialogSubpage != null -> activeDialogSubpage = null
             activeCompactCategory != null -> onCompactCategorySelect(null)
@@ -169,18 +174,24 @@ fun SettingsNavigationHost(onFinish: () -> Unit) {
         val target = targetState
         val isForward = (initial == null && target != null) ||
             (initial != null && target != null && target.ordinal > initial.ordinal)
-        SpringSlideTransition.createSpec<SettingsSubpage?>(
+        M3Transitions.forwardBackward<SettingsSubpage?>(
             isForward = isForward,
+            slideOffsetPx = sharedAxisOffsetPx,
             reduceAnimations = reduceAnimations
         )(this)
     }
 
-    AnimatedContent(
-        targetState = fullPageSubpage,
-        transitionSpec = fullPageTransitionSpec,
-        label = "FullPageSettingsTransition",
+    PredictiveBackContainer(
+        enabled = shouldInterceptBack,
+        onBack = onBackAction,
         modifier = Modifier.fillMaxSize()
-    ) { currentSubpage ->
+    ) {
+        AnimatedContent(
+            targetState = fullPageSubpage,
+            transitionSpec = fullPageTransitionSpec,
+            label = "FullPageSettingsTransition",
+            modifier = Modifier.fillMaxSize()
+        ) { currentSubpage ->
         if (currentSubpage == null) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isTwoPane = maxWidth >= 720.dp
@@ -241,11 +252,8 @@ fun SettingsNavigationHost(onFinish: () -> Unit) {
                                 .fillMaxHeight()
                         ) {
                             val detailTransitionSpec: androidx.compose.animation.AnimatedContentTransitionScope<SettingsCategory>.() -> androidx.compose.animation.ContentTransform = {
-                                val isForward = SettingsTransitionHelper.isForwardCategoryTransition(initialState, targetState)
-                                SpringSlideTransition.createSpec<SettingsCategory>(
-                                    isForward = isForward,
-                                    reduceAnimations = reduceAnimations,
-                                    isRapid = isRapidCategorySwitch
+                                M3Transitions.topLevel<SettingsCategory>(
+                                    reduceAnimations = reduceAnimations
                                 )(this)
                             }
 
@@ -270,10 +278,10 @@ fun SettingsNavigationHost(onFinish: () -> Unit) {
                     // =================================================================
                     val compactTransitionSpec: androidx.compose.animation.AnimatedContentTransitionScope<SettingsCategory?>.() -> androidx.compose.animation.ContentTransform = {
                         val isForward = SettingsTransitionHelper.isForwardCompactTransition(initialState, targetState)
-                        SpringSlideTransition.createSpec<SettingsCategory?>(
+                        M3Transitions.forwardBackward<SettingsCategory?>(
                             isForward = isForward,
-                            reduceAnimations = reduceAnimations,
-                            isRapid = isRapidCompactSwitch
+                            slideOffsetPx = sharedAxisOffsetPx,
+                            reduceAnimations = reduceAnimations
                         )(this)
                     }
 
@@ -351,6 +359,7 @@ fun SettingsNavigationHost(onFinish: () -> Unit) {
                 else -> {}
             }
         }
+    }
     }
 
     // Modal Fullscreen Dialog Editors
