@@ -66,4 +66,39 @@ class ThumbnailManagerCacheTest {
         assertTrue(lastHq.endsWith("_1000_last_hq.webp"))
         assertEquals(4, setOf(firstStd, lastStd, firstHq, lastHq).size)
     }
+
+    @Test
+    fun testGetOrCreateHighQualityThumbnailFileReusesDiskCacheWithoutMemoryPin() = kotlinx.coroutines.test.runTest {
+        val tempCacheDir = kotlin.io.path.createTempDirectory("thumb_test").toFile()
+        try {
+            val mockContext = io.mockk.mockk<android.content.Context>()
+            io.mockk.every { mockContext.cacheDir } returns tempCacheDir
+
+            val noteFile = File(tempCacheDir, "sample.xopp").apply { writeText("dummy") }
+            val thumbDir = File(tempCacheDir, "thumbnails").apply { mkdirs() }
+            val expectedKey = ThumbnailManager.cacheKeyFor(noteFile, 1234L, lastPage = false, highQuality = true)
+            val preCachedHqFile = File(thumbDir, expectedKey).apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+
+            val resolved = ThumbnailManager.getOrCreateHighQualityThumbnailFile(
+                context = mockContext,
+                noteFile = noteFile,
+                pdfExportManager = null,
+                lastModifiedMs = 1234L,
+                lastPage = false
+            )
+
+            assertNotNull(resolved)
+            assertEquals(preCachedHqFile.absolutePath, resolved?.absolutePath)
+            assertEquals(
+                preCachedHqFile.absolutePath,
+                ThumbnailManager.getCachedThumbnailFile(noteFile, 1234L, highQuality = true, lastPage = false)?.absolutePath
+            )
+            assertNull(
+                "Disk-only HQ lookup must not populate in-memory card cache",
+                ThumbnailManager.getCachedThumbnail(noteFile, 1234L, highQuality = true, lastPage = false)
+            )
+        } finally {
+            tempCacheDir.deleteRecursively()
+        }
+    }
 }

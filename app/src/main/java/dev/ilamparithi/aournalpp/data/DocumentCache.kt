@@ -4,6 +4,7 @@ import dev.ilamparithi.aournalpp.model.FolderItem
 import dev.ilamparithi.aournalpp.model.NoteDocument
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Thread-safe in-memory cache layer for DocumentRepository.
@@ -14,6 +15,10 @@ class DocumentCache {
     val homeNotesCache = ConcurrentHashMap<Int, List<NoteDocument>>()
     val recentNotesCache = ConcurrentHashMap<Int, List<NoteDocument>>()
     val folderMetaCache = ConcurrentHashMap<String, Pair<Long, FolderMetaData>>()
+
+    private val revisionCounter = AtomicLong(0L)
+    val revision: Long
+        get() = revisionCounter.get()
 
     @Volatile var cachedContinueNote: NoteDocument? = null
     @Volatile var cachedTotalNotesCount: Int? = null
@@ -41,6 +46,7 @@ class DocumentCache {
         cachedPinnedFolders = null
         cachedOpenedNotesHistory = null
         cachedOpenedNotesTimestamps = null
+        revisionCounter.incrementAndGet()
     }
 
     fun getDirectory(

@@ -67,10 +67,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
@@ -228,8 +230,18 @@ fun HomeScreen(
     val showLastPage by ThumbnailManager.showLastPageFlow.collectAsStateWithLifecycle()
     val noteActionLabels = rememberNoteActionLabels()
 
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
     val localView = LocalView.current
+
+    // Defer disk-only 1200px HQ long-press prewarming until scrolling settles
+    LaunchedEffect(listState, uiState.rawRecentNotes, uiState.continueNote) {
+        snapshotFlow { listState.isScrollInProgress }
+            .collect { isScrolling ->
+                if (!isScrolling) {
+                    viewModel.prewarmHighQualityPreviews()
+                }
+            }
+    }
 
     LaunchedEffect(uiState.quarantinedEmergencyFile) {
         val emergencyFile = uiState.quarantinedEmergencyFile
@@ -500,162 +512,202 @@ fun HomeScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                val homeViewModeOptions = remember {
+                    listOf(
+                        ViewModeOption(
+                            mode = "EXPRESSIVE",
+                            labelRes = dev.ilamparithi.aournalpp.R.string.home_view_mode_collage,
+                            icon = Icons.Default.AutoAwesome
+                        ),
+                        ViewModeOption(
+                            mode = "NORMAL",
+                            labelRes = dev.ilamparithi.aournalpp.R.string.home_view_mode_grid,
+                            icon = Icons.Default.GridView
+                        )
+                    )
+                }
+                val galleryPinnedRows = remember(uiState.recentNotes, uiState.viewMode) {
+                    if (uiState.viewMode == "NORMAL") uiState.recentNotes.filter { it.isPinned }.chunked(2) else emptyList()
+                }
+                val galleryRegularRows = remember(uiState.recentNotes, uiState.viewMode) {
+                    if (uiState.viewMode == "NORMAL") uiState.recentNotes.filter { !it.isPinned }.chunked(2) else emptyList()
+                }
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     // 1. Dynamic Hero Header & Stats
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = greeting,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Black,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            letterSpacing = (-0.5).sp,
-                            modifier = Modifier.a11yHeading()
-                        )
+                    item(key = "home_header", contentType = "header") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = greeting,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Black,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                letterSpacing = (-0.5).sp,
+                                modifier = Modifier.a11yHeading()
+                            )
 
-                        Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
 
-                        Text(
-                            text = funSubhero,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
+                            Text(
+                                text = funSubhero,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
+                            )
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(14.dp))
 
-                        // Expressive Stats Row
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                            // Expressive Stats Row
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                                 ) {
-                                    Icon(
-                                        Icons.Default.Description,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        androidx.compose.ui.res.pluralStringResource(
-                                            dev.ilamparithi.aournalpp.R.plurals.home_stat_notes_count,
-                                            uiState.totalNotesCount,
-                                            uiState.totalNotesCount
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Description,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            androidx.compose.ui.res.pluralStringResource(
+                                                dev.ilamparithi.aournalpp.R.plurals.home_stat_notes_count,
+                                                uiState.totalNotesCount,
+                                                uiState.totalNotesCount
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
-                            }
 
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                                 ) {
-                                    Icon(
-                                        Icons.Default.Folder,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.tertiary
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        androidx.compose.ui.res.pluralStringResource(
-                                            dev.ilamparithi.aournalpp.R.plurals.home_stat_folders_count,
-                                            uiState.totalFoldersCount,
-                                            uiState.totalFoldersCount
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Folder,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.tertiary
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            androidx.compose.ui.res.pluralStringResource(
+                                                dev.ilamparithi.aournalpp.R.plurals.home_stat_folders_count,
+                                                uiState.totalFoldersCount,
+                                                uiState.totalFoldersCount
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
                     // 2. Enlarged "Continue where you left off" Section
-                    uiState.continueNote?.let { note ->
-                        EnlargedContinueHeroSection(
-                            note = note,
-                            pdfExportManager = pdfExportManager,
-                            showLastPage = showLastPage,
-                            onResume = onNoteClick
-                        )
-                    }
-
-                    // 3. M3 Expressive Studio Notes (Collage vs Gallery)
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val homeViewModeOptions = remember {
-                            listOf(
-                                ViewModeOption(
-                                    mode = "EXPRESSIVE",
-                                    labelRes = dev.ilamparithi.aournalpp.R.string.home_view_mode_collage,
-                                    icon = Icons.Default.AutoAwesome
-                                ),
-                                ViewModeOption(
-                                    mode = "NORMAL",
-                                    labelRes = dev.ilamparithi.aournalpp.R.string.home_view_mode_grid,
-                                    icon = Icons.Default.GridView
-                                )
+                    val continueNote = uiState.continueNote
+                    if (continueNote != null) {
+                        item(key = "home_hero", contentType = "hero") {
+                            EnlargedContinueHeroSection(
+                                note = continueNote,
+                                pdfExportManager = pdfExportManager,
+                                showLastPage = showLastPage,
+                                onResume = onNoteClick
                             )
                         }
+                    }
 
-                        if (isWideOrLandscape) {
-                            // Tablet or Landscape: Single Row with Title on Left, Filter + ViewModeCycleButton + Files Hub Button on Right
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                    // 3. Recent Notes Header & Controls
+                    item(key = "home_recent_header", contentType = "recent_header") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (isWideOrLandscape) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.a11yHeading()
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        Icons.Default.History,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_title_recent_notes),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Black
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.a11yHeading()
+                                    ) {
+                                        Icon(
+                                            Icons.Default.History,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_title_recent_notes),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        NoteFileTypeFilterRow(
+                                            enabledFileTypes = uiState.enabledFileTypes,
+                                            onToggleFileType = onToggleFileType
+                                        )
+
+                                        ViewModeCycleButton(
+                                            currentMode = uiState.viewMode,
+                                            options = homeViewModeOptions,
+                                            onModeSelected = onViewModeSelected
+                                        )
+
+                                        TextButton(onClick = onNavigateToFiles) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.tab_files), fontWeight = FontWeight.Bold)
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
                                 }
-
+                            } else {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    NoteFileTypeFilterRow(
-                                        enabledFileTypes = uiState.enabledFileTypes,
-                                        onToggleFileType = onToggleFileType
-                                    )
-
-                                    ViewModeCycleButton(
-                                        currentMode = uiState.viewMode,
-                                        options = homeViewModeOptions,
-                                        onModeSelected = onViewModeSelected
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Default.History,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_title_recent_notes),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
 
                                     TextButton(onClick = onNavigateToFiles) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -665,59 +717,34 @@ fun HomeScreen(
                                         }
                                     }
                                 }
-                            }
-                        } else {
-                            // Mobile / Portrait: Row 1 has Title + Files Hub Button, Row 2 has ViewModeCycleButton + Filter Chips
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Default.History,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ViewModeCycleButton(
+                                        currentMode = uiState.viewMode,
+                                        options = homeViewModeOptions,
+                                        onModeSelected = onViewModeSelected
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_title_recent_notes),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Black
+
+                                    NoteFileTypeFilterRow(
+                                        enabledFileTypes = uiState.enabledFileTypes,
+                                        onToggleFileType = onToggleFileType
                                     )
                                 }
-
-                                TextButton(onClick = onNavigateToFiles) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.tab_files), fontWeight = FontWeight.Bold)
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ViewModeCycleButton(
-                                    currentMode = uiState.viewMode,
-                                    options = homeViewModeOptions,
-                                    onModeSelected = onViewModeSelected
-                                )
-
-                                NoteFileTypeFilterRow(
-                                    enabledFileTypes = uiState.enabledFileTypes,
-                                    onToggleFileType = onToggleFileType
-                                )
                             }
                         }
+                    }
 
-                        if (uiState.recentNotes.isEmpty()) {
+                    // 4. Studio Notes Content (Viewport-culled Collage or Row-recycled Gallery)
+                    if (uiState.recentNotes.isEmpty()) {
+                        item(key = "home_empty", contentType = "empty") {
                             CreativeEmptyCollageState(onNewNoteClick = onNewNoteClick)
-                        } else if (uiState.viewMode == "EXPRESSIVE") {
+                        }
+                    } else if (uiState.viewMode == "EXPRESSIVE") {
+                        item(key = "home_collage", contentType = "collage") {
                             OrganicCollageView(
                                 notes = uiState.recentNotes,
                                 pdfExportManager = pdfExportManager,
@@ -731,26 +758,31 @@ fun HomeScreen(
                                 onDuplicate = onDuplicate,
                                 onDelete = onDelete,
                                 showLastPage = showLastPage,
-                                actionLabels = noteActionLabels
-                            )
-                        } else {
-                            NormalHomeGalleryView(
-                                notes = uiState.recentNotes,
-                                pdfExportManager = pdfExportManager,
-                                onNoteClick = onNoteClick,
-                                onOpenAs = onOpenAs,
-                                onTogglePin = onTogglePin,
-                                onShareExport = onShareExport,
-                                onRename = onRename,
-                                onDuplicate = onDuplicate,
-                                onDelete = onDelete,
-                                showLastPage = showLastPage,
-                                actionLabels = noteActionLabels
+                                actionLabels = noteActionLabels,
+                                lazyListState = listState,
+                                lazyItemKey = "home_collage"
                             )
                         }
+                    } else {
+                        normalHomeGalleryItems(
+                            pinnedRows = galleryPinnedRows,
+                            regularRows = galleryRegularRows,
+                            pdfExportManager = pdfExportManager,
+                            onNoteClick = onNoteClick,
+                            onOpenAs = onOpenAs,
+                            onTogglePin = onTogglePin,
+                            onShareExport = onShareExport,
+                            onRename = onRename,
+                            onDuplicate = onDuplicate,
+                            onDelete = onDelete,
+                            showLastPage = showLastPage,
+                            actionLabels = noteActionLabels
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    item(key = "home_bottom_spacer", contentType = "spacer") {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                 }
             }
         }
@@ -1292,10 +1324,10 @@ private fun EnlargedContinueHeroSection(
     )
 
     val thumbnailImage by produceState<ImageBitmap?>(
-        initialValue = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = true, lastPage = showLastPage),
+        initialValue = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = false, lastPage = showLastPage),
         key1 = "${note.path}_${note.lastModifiedMs}_$showLastPage"
     ) {
-        val cached = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = true, lastPage = showLastPage)
+        val cached = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = false, lastPage = showLastPage)
         if (cached != null) {
             value = cached
             return@produceState
@@ -1305,12 +1337,12 @@ private fun EnlargedContinueHeroSection(
             noteFile = note.file,
             pdfExportManager = pdfExportManager,
             lastModifiedMs = note.lastModifiedMs,
-            highQuality = true,
+            highQuality = false,
             lastPage = showLastPage
         )
     }
     val thumbnailFile = remember(thumbnailImage, showLastPage) {
-        ThumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs, highQuality = true, lastPage = showLastPage)
+        ThumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs, highQuality = false, lastPage = showLastPage)
     }
 
     val heroFolderAccent = remember(note.folderColorHex) {
@@ -1503,9 +1535,12 @@ private fun EnlargedContinueHeroSection(
 /**
  * Normal Gallery View for Home Screen (with Pinned section on top and folder palette detail pills).
  */
-@Composable
-private fun NormalHomeGalleryView(
-    notes: List<NoteDocument>,
+/**
+ * Emits Home Gallery Mode sections as individual lazy rows so off-screen cards are recycled.
+ */
+private fun LazyListScope.normalHomeGalleryItems(
+    pinnedRows: List<List<NoteDocument>>,
+    regularRows: List<List<NoteDocument>>,
     pdfExportManager: PdfExportManager,
     onNoteClick: (NoteDocument) -> Unit,
     onOpenAs: ((NoteDocument) -> Unit)? = null,
@@ -1518,127 +1553,124 @@ private fun NormalHomeGalleryView(
     onDuplicate: ((NoteDocument) -> Unit)? = null,
     onDelete: ((NoteDocument) -> Unit)? = null,
     showLastPage: Boolean? = null,
-    actionLabels: NoteActionLabels = rememberNoteActionLabels()
+    actionLabels: NoteActionLabels
 ) {
-    val pinnedNotes = remember(notes) { notes.filter { it.isPinned } }
-    val regularNotes = remember(notes) { notes.filter { !it.isPinned } }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        // 1. Pinned Notes Section (if any)
-        if (pinnedNotes.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.a11yHeading()
-                ) {
-                    Icon(
-                        Icons.Default.PushPin,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_section_pinned),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                val chunkedPinned = remember(pinnedNotes) { pinnedNotes.chunked(2) }
-                chunkedPinned.forEach { rowNotes ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        rowNotes.forEach { note ->
-                            androidx.compose.runtime.key(note.path) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(240.dp)
-                                ) {
-                                    CollageCardView(
-                                        note = note,
-                                        shape = RoundedCornerShape(18.dp),
-                                        pdfExportManager = pdfExportManager,
-                                        onNoteClick = onNoteClick,
-                                        onOpenAs = onOpenAs,
-                                        onTogglePin = onTogglePin,
-                                        onShareExport = onShareExport,
-                                        onExportPdf = onExportPdf,
-                                        onSharePdf = onSharePdf,
-                                        onShareXopp = onShareXopp,
-                                        onRename = onRename,
-                                        onDuplicate = onDuplicate,
-                                        onDelete = onDelete,
-                                        showLastPage = showLastPage,
-                                        actionLabels = actionLabels
-                                    )
-                                }
-                            }
-                        }
-                        if (rowNotes.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
+    if (pinnedRows.isNotEmpty()) {
+        item(key = "home_pinned_header", contentType = "section_header") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.a11yHeading()
+            ) {
+                Icon(
+                    Icons.Default.PushPin,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_section_pinned),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
 
-        // 2. Recent Notes Section
-        if (regularNotes.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (pinnedNotes.isNotEmpty()) {
-                    Text(
-                        androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_section_recent),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                val chunked = remember(regularNotes) { regularNotes.chunked(2) }
-                chunked.forEach { rowNotes ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        rowNotes.forEach { note ->
-                            androidx.compose.runtime.key(note.path) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(230.dp)
-                                ) {
-                                    CollageCardView(
-                                        note = note,
-                                        shape = RoundedCornerShape(16.dp),
-                                        pdfExportManager = pdfExportManager,
-                                        onNoteClick = onNoteClick,
-                                        onOpenAs = onOpenAs,
-                                        onTogglePin = onTogglePin,
-                                        onShareExport = onShareExport,
-                                        onExportPdf = onExportPdf,
-                                        onSharePdf = onSharePdf,
-                                        onShareXopp = onShareXopp,
-                                        onRename = onRename,
-                                        onDuplicate = onDuplicate,
-                                        onDelete = onDelete,
-                                        showLastPage = showLastPage,
-                                        actionLabels = actionLabels
-                                    )
-                                }
-                            }
-                        }
-                        if (rowNotes.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+        items(
+            items = pinnedRows,
+            key = { row -> "pinned_${row.joinToString("|") { it.path }}" },
+            contentType = { "gallery_row" }
+        ) { rowNotes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rowNotes.forEach { note ->
+                    androidx.compose.runtime.key(note.path) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(240.dp)
+                        ) {
+                            CollageCardView(
+                                note = note,
+                                shape = RoundedCornerShape(18.dp),
+                                pdfExportManager = pdfExportManager,
+                                onNoteClick = onNoteClick,
+                                onOpenAs = onOpenAs,
+                                onTogglePin = onTogglePin,
+                                onShareExport = onShareExport,
+                                onExportPdf = onExportPdf,
+                                onSharePdf = onSharePdf,
+                                onShareXopp = onShareXopp,
+                                onRename = onRename,
+                                onDuplicate = onDuplicate,
+                                onDelete = onDelete,
+                                showLastPage = showLastPage,
+                                actionLabels = actionLabels
+                            )
                         }
                     }
+                }
+                if (rowNotes.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+
+    if (regularRows.isNotEmpty()) {
+        if (pinnedRows.isNotEmpty()) {
+            item(key = "home_recent_section_header", contentType = "section_header") {
+                Text(
+                    androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_section_recent),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
+
+        items(
+            items = regularRows,
+            key = { row -> "recent_${row.joinToString("|") { it.path }}" },
+            contentType = { "gallery_row" }
+        ) { rowNotes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rowNotes.forEach { note ->
+                    androidx.compose.runtime.key(note.path) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(230.dp)
+                        ) {
+                            CollageCardView(
+                                note = note,
+                                shape = RoundedCornerShape(16.dp),
+                                pdfExportManager = pdfExportManager,
+                                onNoteClick = onNoteClick,
+                                onOpenAs = onOpenAs,
+                                onTogglePin = onTogglePin,
+                                onShareExport = onShareExport,
+                                onExportPdf = onExportPdf,
+                                onSharePdf = onSharePdf,
+                                onShareXopp = onShareXopp,
+                                onRename = onRename,
+                                onDuplicate = onDuplicate,
+                                onDelete = onDelete,
+                                showLastPage = showLastPage,
+                                actionLabels = actionLabels
+                            )
+                        }
+                    }
+                }
+                if (rowNotes.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

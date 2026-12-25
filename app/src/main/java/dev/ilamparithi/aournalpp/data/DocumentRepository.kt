@@ -146,6 +146,7 @@ class DocumentRepository internal constructor(
     ): Pair<List<FolderItem>, List<NoteDocument>>? = cache.getDirectory(targetDir, query, showHidden, enabledExtensions)
 
     fun getCachedHomeNotes(limit: Int = 16): List<NoteDocument>? = cache.homeNotesCache[limit]
+    fun getCacheRevision(): Long = cache.revision
 
     fun getCachedRecentNotes(limit: Int = 10): List<NoteDocument>? = cache.recentNotesCache[limit]
 
@@ -2335,7 +2336,9 @@ class DocumentRepository internal constructor(
         val totalNotes = allOpenableFiles.size
         cachedTotalNotesCount = totalNotes
 
-        val rootFolders = scanDirectory(rootDir).first.size
+        val rootFolders = rootDir.listFiles()?.count {
+            it.isDirectory && !it.name.equals(TRASH_DIR_NAME, ignoreCase = true)
+        } ?: 0
         cachedTotalFoldersCount = rootFolders
 
         val seenPaths = mutableSetOf<String>()

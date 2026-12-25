@@ -118,8 +118,9 @@ class HomeViewModel @JvmOverloads constructor(
     private val _dialogState = MutableStateFlow<HomeDialogState>(HomeDialogState.None)
     val dialogState: StateFlow<HomeDialogState> = _dialogState.asStateFlow()
 
-    private var lastLoadedTimestamp: Long = 0L
+    private var lastLoadedRevision: Long = -1L
     private var loadJob: Job? = null
+    private var prewarmJob: Job? = null
     private var initialChecksDone: Boolean = false
 
     private val sessionClosedReceiver = object : BroadcastReceiver() {
@@ -154,7 +155,8 @@ class HomeViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Debounced lifecycle resume handler with a 2-second cooldown to eliminate redundant disk scans.
+     * Revision-gated lifecycle resume handler: skips redundant disk rescans when the repository
+     * cache has not been invalidated since the last load.
      */
     fun onAppResume(force: Boolean = false) {
         ActiveSessionTracker.notifySessionChanged()
@@ -167,22 +169,22 @@ class HomeViewModel @JvmOverloads constructor(
                 )
             }
         }
-        val now = System.currentTimeMillis()
-        if (!force && (now - lastLoadedTimestamp < 2000L)) {
+        val currentRevision = repository.getCacheRevision()
+        if (!force && lastLoadedRevision != -1L && lastLoadedRevision == currentRevision) {
             return
         }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            delay(200.milliseconds)
             loadHomeDataNow()
         }
     }
 
     suspend fun loadHomeDataNow(checkEmergencyAndAutoload: Boolean = false) {
+        val revisionAtStart = repository.getCacheRevision()
         val payload = withContext(ioDispatcher) {
             repository.getHomeData(16)
         }
-        lastLoadedTimestamp = System.currentTimeMillis()
+        lastLoadedRevision = revisionAtStart
 
         val activeTypes = AppPreferences.loadEnabledFileTypes(prefs)
         val filteredNotes = payload.notes.filter { activeTypes.contains(it.fileType) }
@@ -200,13 +202,16 @@ class HomeViewModel @JvmOverloads constructor(
             )
         }
 
-        // Prefetch high-quality recent thumbnails on low-priority background executor for Home screen
+        // Include continueNote even if pinned notes fill the 16-item cap or file-type filters hide it
+        val prefetchList = buildHomePrefetchList(payload.continueNote, payload.notes)
+
+        // Prefetch lightweight 600px RGB_565 card thumbnails into pinned memory cache
         ThumbnailManager.prefetchRecentThumbnails(
             context = getApplication(),
-            notes = payload.notes,
+            notes = prefetchList,
             pdfExportManager = pdfExportManager,
             scope = viewModelScope,
-            highQuality = true
+            highQuality = false
         )
 
         // Perform emergency save & autoload checks once or on session closed trigger
@@ -223,6 +228,35 @@ class HomeViewModel @JvmOverloads constructor(
             }
         }
     }
+
+    /**
+     * Triggers disk-only prewarming of 1200px ARGB_8888 (`_hq`) long-press previews for Home.
+     * Intended to run once scrolling settles so scrolling never competes with HQ WebP encoding.
+     */
+    fun prewarmHighQualityPreviews() {
+        val state = _uiState.value
+        val prefetchList = buildHomePrefetchList(state.continueNote, state.rawRecentNotes)
+        if (prefetchList.isEmpty()) return
+        prewarmJob?.cancel()
+        prewarmJob = viewModelScope.launch {
+            ThumbnailManager.prewarmHighQualityThumbnailsOnDisk(
+                context = getApplication(),
+                notes = prefetchList,
+                pdfExportManager = pdfExportManager,
+                scope = this
+            )
+        }
+    }
+
+    private fun buildHomePrefetchList(continueNote: NoteDocument?, notes: List<NoteDocument>): List<NoteDocument> =
+        buildList {
+            continueNote?.let { add(it) }
+            for (note in notes) {
+                if (continueNote == null || note.path != continueNote.path) {
+                    add(note)
+                }
+            }
+        }
 
     fun loadHomeData(force: Boolean = false, checkEmergencyAndAutoload: Boolean = false) {
         loadJob?.cancel()

@@ -74,6 +74,29 @@ interface IThumbnailManager {
     ) {
         prefetchThumbnails(context, notes, pdfExportManager, scope, highQuality)
     }
+
+    /**
+     * Warms high-quality (1200px ARGB_8888) WebP previews on disk strictly for on-demand
+     * long-press overlays without pinning them in memory/GPU caches.
+     */
+    fun prewarmHighQualityThumbnailsOnDisk(
+        context: Context,
+        notes: List<NoteDocument>,
+        pdfExportManager: PdfExportManager?,
+        scope: CoroutineScope
+    ) {}
+
+    /**
+     * Resolves (or renders directly to disk) a high-quality 1200px WebP preview file
+     * without retaining the 1200px bitmap inside in-memory card caches.
+     */
+    suspend fun getOrCreateHighQualityThumbnailFile(
+        context: Context,
+        noteFile: File,
+        pdfExportManager: PdfExportManager? = null,
+        lastModifiedMs: Long = 0L,
+        lastPage: Boolean = showLastPageFlow.value
+    ): File? = getCachedThumbnailFile(noteFile, lastModifiedMs, highQuality = true, lastPage = lastPage)
 }
 
 private val DefaultShowLastPageFlow: StateFlow<Boolean> = MutableStateFlow(false)

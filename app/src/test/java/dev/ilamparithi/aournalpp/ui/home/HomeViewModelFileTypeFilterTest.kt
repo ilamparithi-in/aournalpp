@@ -62,6 +62,7 @@ class HomeViewModelFileTypeFilterTest {
         mockkObject(ThumbnailManager)
         every { ThumbnailManager.prefetchThumbnails(any(), any(), any(), any(), any()) } returns Unit
         every { ThumbnailManager.prefetchRecentThumbnails(any(), any(), any(), any(), any()) } returns Unit
+        every { ThumbnailManager.prewarmHighQualityThumbnailsOnDisk(any(), any(), any(), any()) } returns Unit
 
         prefs = TestSharedPreferences()
         mockApp = mockk<Application>(relaxed = true)
@@ -198,5 +199,80 @@ class HomeViewModelFileTypeFilterTest {
         assertEquals(setOf(NoteFileType.XOPP), state.enabledFileTypes)
         assertEquals(1, state.recentNotes.size)
         assertEquals(NoteFileType.XOPP, state.recentNotes.first().fileType)
+    }
+
+    @Test
+    fun `test loadHomeDataNow prefetches standard card thumbnails and prewarms HQ on disk including continueNote`() = runTest(testDispatcher) {
+        val continueOnlyFile = tempFolder.newFile("continue_only.xopp")
+        val continueOnlyDoc = NoteDocument(file = continueOnlyFile, title = "ContinueOnly")
+        coEvery { repository.getHomeData(any()) } returns DocumentRepository.HomeDataResult(
+            notes = listOf(xoppDoc, xojDoc),
+            continueNote = continueOnlyDoc,
+            totalNotesCount = 3,
+            totalFoldersCount = 0
+        )
+
+        val viewModel = HomeViewModel(
+            application = mockApp,
+            repository = repository,
+            env = env,
+            supervisor = supervisor,
+            pdfExportManager = pdfExportManager,
+            prefs = prefs,
+            ioDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+
+        io.mockk.verify {
+            ThumbnailManager.prefetchRecentThumbnails(
+                context = mockApp,
+                notes = listOf(continueOnlyDoc, xoppDoc, xojDoc),
+                pdfExportManager = pdfExportManager,
+                scope = any(),
+                highQuality = false
+            )
+        }
+
+        viewModel.prewarmHighQualityPreviews()
+        advanceUntilIdle()
+
+        io.mockk.verify {
+            ThumbnailManager.prewarmHighQualityThumbnailsOnDisk(
+                context = mockApp,
+                notes = listOf(continueOnlyDoc, xoppDoc, xojDoc),
+                pdfExportManager = pdfExportManager,
+                scope = any()
+            )
+        }
+    }
+
+    @Test
+    fun `test onAppResume skips rescan when cache revision is unchanged and reloads when bumped`() = runTest(testDispatcher) {
+        var revision = 1L
+        every { repository.getCacheRevision() } answers { revision }
+
+        val viewModel = HomeViewModel(
+            application = mockApp,
+            repository = repository,
+            env = env,
+            supervisor = supervisor,
+            pdfExportManager = pdfExportManager,
+            prefs = prefs,
+            ioDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+
+        io.mockk.coVerify(exactly = 1) { repository.getHomeData(16) }
+
+        // Same revision -> should skip redundant disk scan
+        viewModel.onAppResume(force = false)
+        advanceUntilIdle()
+        io.mockk.coVerify(exactly = 1) { repository.getHomeData(16) }
+
+        // Bumped revision -> should reload immediately
+        revision = 2L
+        viewModel.onAppResume(force = false)
+        advanceUntilIdle()
+        io.mockk.coVerify(exactly = 2) { repository.getHomeData(16) }
     }
 }

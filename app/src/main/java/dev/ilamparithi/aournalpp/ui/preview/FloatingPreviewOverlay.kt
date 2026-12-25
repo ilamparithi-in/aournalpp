@@ -223,34 +223,71 @@ private fun FloatingPreviewOverlay(
     val currentAlpha = fadeAlpha.value
     if (currentAlpha <= 0.001f) return
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     val bitmapState by produceState<Bitmap?>(
         initialValue = null,
         key1 = data.thumbnailFile,
-        key2 = data.note.path
+        key2 = data.note.path,
+        key3 = data.note.lastModifiedMs
     ) {
-        value = withContext(Dispatchers.IO) {
-            val showLastPage = dev.ilamparithi.aournalpp.utils.ThumbnailManager.showLastPage
-            val hqFile = dev.ilamparithi.aournalpp.utils.ThumbnailManager.getCachedThumbnailFile(
+        val showLastPage = dev.ilamparithi.aournalpp.utils.ThumbnailManager.showLastPage
+        fun decodeArgb8888(file: File): Bitmap? = try {
+            val opts = BitmapFactory.Options().apply {
+                inScaled = false
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+        } catch (_: Exception) {
+            null
+        }
+
+        val hqCachedFile = withContext(Dispatchers.IO) {
+            dev.ilamparithi.aournalpp.utils.ThumbnailManager.getCachedThumbnailFile(
                 noteFile = data.note.file,
                 lastModifiedMs = data.note.lastModifiedMs,
                 highQuality = true,
                 lastPage = showLastPage
-            )
-            val candidateFile = when {
-                hqFile != null && hqFile.exists() && hqFile.length() > 0 -> hqFile
-                data.thumbnailFile != null && data.thumbnailFile.exists() && data.thumbnailFile.length() > 0 -> data.thumbnailFile
-                else -> null
+            )?.takeIf { it.exists() && it.length() > 0L }
+        }
+
+        // Fast path: _hq preview already cached on disk
+        if (hqCachedFile != null) {
+            val hqBitmap = withContext(Dispatchers.IO) { decodeArgb8888(hqCachedFile) }
+            if (hqBitmap != null) {
+                value = hqBitmap
+                return@produceState
             }
-            candidateFile?.let { file ->
-                try {
-                    val opts = BitmapFactory.Options().apply {
-                        inScaled = false
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }
-                    BitmapFactory.decodeFile(file.absolutePath, opts)
-                } catch (_: Exception) {
-                    null
-                }
+        }
+
+        // Instant fallback: show the standard card thumbnail while _hq renders on demand
+        val fallbackFile = withContext(Dispatchers.IO) {
+            data.thumbnailFile?.takeIf { it.exists() && it.length() > 0L }
+                ?: dev.ilamparithi.aournalpp.utils.ThumbnailManager.getCachedThumbnailFile(
+                    noteFile = data.note.file,
+                    lastModifiedMs = data.note.lastModifiedMs,
+                    highQuality = false,
+                    lastPage = showLastPage
+                )?.takeIf { it.exists() && it.length() > 0L }
+        }
+        if (fallbackFile != null) {
+            val fallbackBitmap = withContext(Dispatchers.IO) { decodeArgb8888(fallbackFile) }
+            if (fallbackBitmap != null) {
+                value = fallbackBitmap
+            }
+        }
+
+        // Render (or resolve across restarts) the 1200px _hq WebP directly on disk without pinning in card caches
+        val resolvedHqFile = dev.ilamparithi.aournalpp.utils.ThumbnailManager.getOrCreateHighQualityThumbnailFile(
+            context = context,
+            noteFile = data.note.file,
+            pdfExportManager = null,
+            lastModifiedMs = data.note.lastModifiedMs,
+            lastPage = showLastPage
+        )
+        if (resolvedHqFile != null && resolvedHqFile.exists() && resolvedHqFile.length() > 0L) {
+            val hqBitmap = withContext(Dispatchers.IO) { decodeArgb8888(resolvedHqFile) }
+            if (hqBitmap != null) {
+                value = hqBitmap
             }
         }
     }

@@ -532,6 +532,73 @@ object ThumbnailManager : IThumbnailManager {
     }
 
     /**
+     * Resolves a cached `_hq` WebP file on disk (even across app restarts before [resolved]
+     * is warmed), or renders it directly to disk without inserting the 1200px bitmap into
+     * [strongCache] or [pinnedRecentsCache].
+     */
+    override suspend fun getOrCreateHighQualityThumbnailFile(
+        context: Context,
+        noteFile: File,
+        pdfExportManager: PdfExportManager?,
+        lastModifiedMs: Long,
+        lastPage: Boolean
+    ): File? {
+        val modTime = if (lastModifiedMs > 0L) lastModifiedMs else 0L
+        val cacheKey = cacheKeyFor(noteFile, modTime, lastPage = lastPage, highQuality = true)
+        return withContext(renderDispatcher) {
+            val thumbDir = File(context.cacheDir, "thumbnails").apply { if (!exists()) mkdirs() }
+            val cachedFile = File(thumbDir, cacheKey)
+            if (cachedFile.exists() && cachedFile.length() > 0L) {
+                resolved[cacheKey] = cachedFile
+                return@withContext cachedFile
+            }
+            if (!noteFile.exists() || noteFile.length() == 0L) return@withContext null
+
+            val lock = fileLocks.getOrPut(cacheKey) { Mutex() }
+            lock.withLock {
+                if (cachedFile.exists() && cachedFile.length() > 0L) {
+                    resolved[cacheKey] = cachedFile
+                    return@withLock cachedFile
+                }
+
+                val rendered = renderThumbnailBitmap(
+                    context = context,
+                    noteFile = noteFile,
+                    pdfExportManager = pdfExportManager,
+                    targetWidth = HIGH_QUALITY_THUMBNAIL_WIDTH,
+                    lastPage = lastPage,
+                    preferRgb565 = false
+                ) ?: return@withLock null
+
+                try {
+                    val tempFile = File(thumbDir, "$cacheKey.tmp.${System.nanoTime()}")
+                    try {
+                        FileOutputStream(tempFile).use { out ->
+                            rendered.compress(webpCompressFormat, HIGH_QUALITY_WEBP_QUALITY, out)
+                        }
+                        if (tempFile.length() > 0L && (tempFile.renameTo(cachedFile) || cachedFile.exists())) {
+                            resolved[cacheKey] = cachedFile
+                            scheduleAsyncTrim(thumbDir)
+                            cachedFile
+                        } else {
+                            tempFile.delete()
+                            null
+                        }
+                    } catch (e: Exception) {
+                        tempFile.delete()
+                        Log.w(TAG, "Failed to save HQ thumbnail to disk for ${noteFile.name}", e)
+                        null
+                    }
+                } finally {
+                    try {
+                        if (!rendered.isRecycled) rendered.recycle()
+                    } catch (_: Throwable) {}
+                }
+            }
+        }
+    }
+
+    /**
      * Core renderer:
      * - Fast path: [XoppNativeRenderer] for .xopp/.xoj (2-5ms)
      * - Direct path: [PdfRenderer] for .pdf (3-5ms)
@@ -711,6 +778,7 @@ object ThumbnailManager : IThumbnailManager {
         }.toSet()
         pinnedRecentKeys.clear()
         pinnedRecentKeys.addAll(currentKeys)
+        pinnedRecentsCache.keys.retainAll(currentKeys)
 
         scope.launch(renderDispatcher) {
             // Load and pin recent thumbnails using the shared low-priority 2-thread executor
@@ -737,6 +805,36 @@ object ThumbnailManager : IThumbnailManager {
                     }
                 }
             }.awaitAll()
+        }
+    }
+
+    /**
+     * Gently warms 1200px ARGB_8888 (`_hq`) WebP files on disk sequentially on the low-priority
+     * background render executor strictly for Home's long-press preview overlay, without keeping
+     * the 1200px bitmaps pinned in RAM/GPU caches.
+     */
+    override fun prewarmHighQualityThumbnailsOnDisk(
+        context: Context,
+        notes: List<NoteDocument>,
+        pdfExportManager: PdfExportManager?,
+        scope: CoroutineScope
+    ) {
+        if (notes.isEmpty()) return
+        val lastPage = showLastPage
+        scope.launch(renderDispatcher) {
+            for (note in notes) {
+                try {
+                    getOrCreateHighQualityThumbnailFile(
+                        context = context,
+                        noteFile = note.file,
+                        pdfExportManager = pdfExportManager,
+                        lastModifiedMs = note.lastModifiedMs,
+                        lastPage = lastPage
+                    )
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                }
+            }
         }
     }
 

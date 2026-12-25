@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,21 +52,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -449,7 +450,9 @@ fun OrganicCollageView(
     onDuplicate: ((NoteDocument) -> Unit)? = null,
     onDelete: ((NoteDocument) -> Unit)? = null,
     showLastPage: Boolean? = null,
-    actionLabels: NoteActionLabels = rememberNoteActionLabels()
+    actionLabels: NoteActionLabels = rememberNoteActionLabels(),
+    lazyListState: LazyListState? = null,
+    lazyItemKey: Any? = null
 ) {
     if (notes.isEmpty()) {
         CreativeEmptyCollageState(onNewNoteClick = onNewNoteClick)
@@ -520,36 +523,56 @@ fun OrganicCollageView(
             } else {
                 val (cards, totalW, totalH) = layout
                 val notesMap = remember(notes) { notes.associateBy { it.path } }
+                val density = LocalDensity.current
+                val visibleWindowDp by remember(lazyListState, lazyItemKey, density) {
+                    derivedStateOf {
+                        val state = lazyListState ?: return@derivedStateOf (Float.NEGATIVE_INFINITY to Float.POSITIVE_INFINITY)
+                        val info = state.layoutInfo
+                        val item = info.visibleItemsInfo.firstOrNull { it.key == lazyItemKey }
+                            ?: return@derivedStateOf null
+                        val containerPaddingPx = with(density) { 14.dp.toPx() }
+                        val overscanPx = with(density) { 220.dp.toPx() }
+                        val topPx = info.viewportStartOffset - item.offset - containerPaddingPx - overscanPx
+                        val bottomPx = info.viewportEndOffset - item.offset - containerPaddingPx + overscanPx
+                        with(density) { topPx.toDp().value to bottomPx.toDp().value }
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .width(totalW.dp)
                         .height(totalH.dp)
                 ) {
-                    cards.forEachIndexed { index, (cardNote, cardX, cardY, cardW, cardH, cardShape) ->
-                        val liveNote = notesMap[cardNote.path] ?: notes.getOrNull(index) ?: cardNote
-                        androidx.compose.runtime.key(liveNote.path) {
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = cardX.dp, y = cardY.dp)
-                                    .size(cardW.dp, cardH.dp)
-                            ) {
-                                CollageCardView(
-                                    note = liveNote,
-                                    shape = cardShape,
-                                    pdfExportManager = pdfExportManager,
-                                    onNoteClick = onNoteClick,
-                                    onOpenAs = onOpenAs,
-                                    onTogglePin = onTogglePin,
-                                    onShareExport = onShareExport,
-                                    onExportPdf = onExportPdf,
-                                    onSharePdf = onSharePdf,
-                                    onShareXopp = onShareXopp,
-                                    onRename = onRename,
-                                    onDuplicate = onDuplicate,
-                                    onDelete = onDelete,
-                                    showLastPage = showLastPage,
-                                    actionLabels = actionLabels
-                                )
+                    val window = visibleWindowDp
+                    if (window != null) {
+                        val (minY, maxY) = window
+                        cards.forEachIndexed { index, (cardNote, cardX, cardY, cardW, cardH, cardShape) ->
+                            if (cardY + cardH >= minY && cardY <= maxY) {
+                                val liveNote = notesMap[cardNote.path] ?: notes.getOrNull(index) ?: cardNote
+                                androidx.compose.runtime.key(liveNote.path) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = cardX.dp, y = cardY.dp)
+                                            .size(cardW.dp, cardH.dp)
+                                    ) {
+                                        CollageCardView(
+                                            note = liveNote,
+                                            shape = cardShape,
+                                            pdfExportManager = pdfExportManager,
+                                            onNoteClick = onNoteClick,
+                                            onOpenAs = onOpenAs,
+                                            onTogglePin = onTogglePin,
+                                            onShareExport = onShareExport,
+                                            onExportPdf = onExportPdf,
+                                            onSharePdf = onSharePdf,
+                                            onShareXopp = onShareXopp,
+                                            onRename = onRename,
+                                            onDuplicate = onDuplicate,
+                                            onDelete = onDelete,
+                                            showLastPage = showLastPage,
+                                            actionLabels = actionLabels
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -578,9 +601,11 @@ fun CollageCardView(
     onRename: ((NoteDocument) -> Unit)? = null,
     onDuplicate: ((NoteDocument) -> Unit)? = null,
     onDelete: ((NoteDocument) -> Unit)? = null,
-    highQualityThumbnail: Boolean = true,
+    highQualityThumbnail: Boolean = false,
     showLastPage: Boolean? = null,
-    actionLabels: NoteActionLabels = rememberNoteActionLabels()
+    actionLabels: NoteActionLabels = rememberNoteActionLabels(),
+    lazyListState: LazyListState? = null,
+    lazyItemKey: Any? = null
 ) {
     dev.ilamparithi.aournalpp.ui.StandardNoteCard(
         note = note,
@@ -614,7 +639,8 @@ fun Material3ExpressiveLoadingScreen(
     message: String = "Arranging studio notes..."
 ) {
     val infiniteTransition = rememberAppInfiniteTransition(label = "m3eLoadingInfinite")
-    val rotation by infiniteTransition.animateFloat(
+    val density = LocalDensity.current
+    val rotationState = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -623,7 +649,7 @@ fun Material3ExpressiveLoadingScreen(
         ),
         label = "shapeRotation"
     )
-    val jumpOffset1 by infiniteTransition.animateFloat(
+    val jumpOffset1State = infiniteTransition.animateFloat(
         initialValue = -12f,
         targetValue = 12f,
         animationSpec = infiniteRepeatable(
@@ -632,7 +658,7 @@ fun Material3ExpressiveLoadingScreen(
         ),
         label = "jump1"
     )
-    val jumpOffset2 by infiniteTransition.animateFloat(
+    val jumpOffset2State = infiniteTransition.animateFloat(
         initialValue = 10f,
         targetValue = -10f,
         animationSpec = infiniteRepeatable(
@@ -641,7 +667,7 @@ fun Material3ExpressiveLoadingScreen(
         ),
         label = "jump2"
     )
-    val jumpOffset3 by infiniteTransition.animateFloat(
+    val jumpOffset3State = infiniteTransition.animateFloat(
         initialValue = -8f,
         targetValue = 8f,
         animationSpec = infiniteRepeatable(
@@ -650,7 +676,7 @@ fun Material3ExpressiveLoadingScreen(
         ),
         label = "jump3"
     )
-    val pulseScale by infiniteTransition.animateFloat(
+    val pulseScaleState = infiniteTransition.animateFloat(
         initialValue = 0.92f,
         targetValue = 1.08f,
         animationSpec = infiniteRepeatable(
@@ -660,6 +686,11 @@ fun Material3ExpressiveLoadingScreen(
         label = "pulse"
     )
 
+    val cloverShape = remember { CloverShape() }
+    val sunnyShape = remember { SunnyShape(vertices = 8, roundness = 0.25f) }
+    val archShape = remember { ArchShape(cornerRadiusRatio = 0.45f) }
+    val scallopShape = remember { ScallopShape(lobes = 8, depth = 0.10f) }
+
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
@@ -668,52 +699,63 @@ fun Material3ExpressiveLoadingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Expressive Shapes Cluster
+            // Expressive Shapes Cluster — animate strictly in graphicsLayer to avoid layout invalidation
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Shape 1: CloverShape (Primary)
                 Box(
                     modifier = Modifier
-                        .offset(y = jumpOffset1.dp)
                         .size(44.dp)
-                        .scale(pulseScale)
-                        .rotate(rotation)
-                        .clip(CloverShape())
+                        .graphicsLayer {
+                            translationY = jumpOffset1State.value * density.density
+                            val s = pulseScaleState.value
+                            scaleX = s
+                            scaleY = s
+                            rotationZ = rotationState.value
+                        }
+                        .clip(cloverShape)
                         .background(MaterialTheme.colorScheme.primary)
                 )
 
-                // Shape 2: SunnyShape (Tertiary)
                 Box(
                     modifier = Modifier
-                        .offset(y = jumpOffset2.dp)
                         .size(50.dp)
-                        .scale(2f - pulseScale)
-                        .rotate(-rotation)
-                        .clip(SunnyShape(vertices = 8, roundness = 0.25f))
+                        .graphicsLayer {
+                            translationY = jumpOffset2State.value * density.density
+                            val s = 2f - pulseScaleState.value
+                            scaleX = s
+                            scaleY = s
+                            rotationZ = -rotationState.value
+                        }
+                        .clip(sunnyShape)
                         .background(MaterialTheme.colorScheme.tertiary)
                 )
 
-                // Shape 3: ArchShape (Secondary)
                 Box(
                     modifier = Modifier
-                        .offset(y = jumpOffset3.dp)
                         .size(46.dp)
-                        .scale(pulseScale)
-                        .rotate(rotation)
-                        .clip(ArchShape(cornerRadiusRatio = 0.45f))
+                        .graphicsLayer {
+                            translationY = jumpOffset3State.value * density.density
+                            val s = pulseScaleState.value
+                            scaleX = s
+                            scaleY = s
+                            rotationZ = rotationState.value
+                        }
+                        .clip(archShape)
                         .background(MaterialTheme.colorScheme.secondary)
                 )
 
-                // Shape 4: ScallopShape (Primary Container)
                 Box(
                     modifier = Modifier
-                        .offset(y = -jumpOffset1.dp)
                         .size(40.dp)
-                        .scale(1.1f)
-                        .rotate(-rotation)
-                        .clip(ScallopShape(lobes = 8, depth = 0.10f))
+                        .graphicsLayer {
+                            translationY = -jumpOffset1State.value * density.density
+                            scaleX = 1.1f
+                            scaleY = 1.1f
+                            rotationZ = -rotationState.value
+                        }
+                        .clip(scallopShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
                 )
             }
@@ -793,6 +835,11 @@ fun CreativeEmptyCollageState(
     val floatAnim1 = animF1
     val floatAnim2 = animF2
     val rotAnim = animRot
+    val sunnyShape = remember { SunnyShape(vertices = 8, roundness = 0.25f) }
+    val scallopShape = remember { ScallopShape(lobes = 8, depth = 0.10f) }
+    val cloverShape = remember { CloverShape() }
+    val archShape = remember { ArchShape(cornerRadiusRatio = 0.45f) }
+    val density = LocalDensity.current
 
     Box(
         modifier = modifier
@@ -803,50 +850,64 @@ fun CreativeEmptyCollageState(
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Floating M3 Expressive Background Shapes (4-5 shapes)
+        // Floating M3 Expressive Background Shapes
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .offset(x = 18.dp, y = (18f + floatAnim1).dp)
+                .offset(x = 18.dp, y = 18.dp)
                 .size(76.dp)
-                .rotate(rotAnim)
-                .clip(SunnyShape(vertices = 8, roundness = 0.25f))
+                .graphicsLayer {
+                    translationY = floatAnim1 * density.density
+                    rotationZ = rotAnim
+                }
+                .clip(sunnyShape)
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
         )
 
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = (-20).dp, y = ((-20f) + floatAnim2).dp)
+                .offset(x = (-20).dp, y = (-20).dp)
                 .size(88.dp)
-                .rotate(-rotAnim / 2)
-                .clip(ScallopShape(lobes = 8, depth = 0.10f))
+                .graphicsLayer {
+                    translationY = floatAnim2 * density.density
+                    rotationZ = -rotAnim / 2
+                }
+                .clip(scallopShape)
                 .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f))
         )
 
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = (-30).dp, y = (24f + floatAnim2).dp)
+                .offset(x = (-30).dp, y = 24.dp)
                 .size(68.dp)
-                .rotate(rotAnim / 2)
-                .clip(CloverShape())
+                .graphicsLayer {
+                    translationY = floatAnim2 * density.density
+                    rotationZ = rotAnim / 2
+                }
+                .clip(cloverShape)
                 .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))
         )
 
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .offset(x = 26.dp, y = ((-16f) + floatAnim1).dp)
+                .offset(x = 26.dp, y = (-16).dp)
                 .size(72.dp)
-                .clip(ArchShape(cornerRadiusRatio = 0.45f))
+                .graphicsLayer {
+                    translationY = floatAnim1 * density.density
+                }
+                .clip(archShape)
                 .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f))
         )
 
         Box(
             modifier = Modifier
                 .size(140.dp, 80.dp)
-                .rotate(15f + floatAnim1)
+                .graphicsLayer {
+                    rotationZ = 15f + floatAnim1
+                }
                 .clip(RoundedCornerShape(30.dp))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f))
         )
