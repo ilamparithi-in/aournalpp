@@ -26,11 +26,44 @@ class CanvasSessionManager @JvmOverloads constructor(
 ) {
     companion object {
         private const val TAG = "CanvasSessionManager"
+        const val ACTION_SESSION_CLOSED = "dev.ilamparithi.aournalpp.ACTION_SESSION_CLOSED"
+        const val EXTRA_AUTO_DELETED_EMPTY_PATHS = "extra_auto_deleted_empty_paths"
     }
+
+    /**
+     * Snapshot of a note's filesystem metadata taken when it was first opened during this session.
+     */
+    data class NoteSnapshot(
+        val lastModifiedMs: Long,
+        val sizeBytes: Long
+    )
 
     var isSessionRunning = false
     private var isPreferencesSession = false
     private var cmdEntryPoint: CmdEntryPoint? = null
+    private val sessionNoteSnapshots = java.util.concurrent.ConcurrentHashMap<String, NoteSnapshot>()
+
+    /**
+     * Optional callback invoked on session close when `pref_auto_delete_empty_notes_on_close`
+     * is enabled. Receives the notes root directory and per-note snapshots captured at open time;
+     * returns canonical paths of empty notes that were safely moved to Trash.
+     */
+    var emptyNoteAutoCleanupHandler: ((notesDir: File, snapshots: Map<String, NoteSnapshot>) -> List<String>)? = null
+
+    private fun recordSessionNoteSnapshot(filePath: String?) {
+        if (filePath.isNullOrBlank()) return
+        try {
+            val file = File(filePath)
+            if (!file.exists() || !file.isFile) return
+            val key = try { file.canonicalPath } catch (_: Exception) { file.absolutePath }
+            sessionNoteSnapshots.putIfAbsent(
+                key,
+                NoteSnapshot(lastModifiedMs = file.lastModified(), sizeBytes = file.length())
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to snapshot opened note metadata for $filePath", e)
+        }
+    }
 
     fun startSession(
         lorieView: LorieView,
@@ -171,6 +204,8 @@ class CanvasSessionManager @JvmOverloads constructor(
                 AudioBridgeServer.writeActiveNoteTag(context, initialRelTag)
 
                 // 5. Launch Xournal++ (passes targetFilePath if opening an existing file; launches blank if null)
+                sessionNoteSnapshots.clear()
+                recordSessionNoteSnapshot(targetFilePath)
                 val initialDocTitle = if (targetFilePath != null) {
                     File(targetFilePath).name
                 } else if (openPreferencesOnLaunch) {
@@ -611,6 +646,7 @@ class CanvasSessionManager @JvmOverloads constructor(
         if (!isSessionRunning) return
         scope.launch(Dispatchers.IO) {
             Log.i(TAG, "Opening note in new window within existing session: $filePath")
+            recordSessionNoteSnapshot(filePath)
             val proc = supervisor.startXournal(filePath)
             if (proc != null) {
                 val newCount = supervisor.getActiveXournalCount()
@@ -955,11 +991,34 @@ class CanvasSessionManager @JvmOverloads constructor(
         File(env.tmpDir, ".X11-unix/X0").delete()
         ActiveSessionTracker.clearActiveSession(context, env)
         ActiveWorkspaceTracker.clearWorkspaceState(context, env)
+
+        val autoDeletedPaths = try {
+            val autoDeleteEnabled = AppPreferences.getGeneralPrefs(context)
+                .getBoolean(AppPreferences.PREF_KEY_AUTO_DELETE_EMPTY_NOTES_ON_CLOSE, false)
+            if (autoDeleteEnabled && sessionNoteSnapshots.isNotEmpty()) {
+                val snapshots = sessionNoteSnapshots.toMap()
+                sessionNoteSnapshots.clear()
+                emptyNoteAutoCleanupHandler?.invoke(env.getNotesDirectory(), snapshots).orEmpty()
+            } else {
+                sessionNoteSnapshots.clear()
+                emptyList()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed during empty note auto-cleanup on session close", e)
+            sessionNoteSnapshots.clear()
+            emptyList()
+        }
+
         try {
-            context.sendBroadcast(
-                android.content.Intent("dev.ilamparithi.aournalpp.ACTION_SESSION_CLOSED")
-                    .setPackage(context.packageName)
-            )
+            val closedIntent = android.content.Intent(ACTION_SESSION_CLOSED)
+                .setPackage(context.packageName)
+            if (autoDeletedPaths.isNotEmpty()) {
+                closedIntent.putStringArrayListExtra(
+                    EXTRA_AUTO_DELETED_EMPTY_PATHS,
+                    ArrayList(autoDeletedPaths)
+                )
+            }
+            context.sendBroadcast(closedIntent)
         } catch (_: Exception) {
         }
         if (isPreferencesSession) {

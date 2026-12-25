@@ -66,6 +66,8 @@
     <string name="action_back">Back</string>
     <!-- Action to discard unneeded items or changes -->
     <string name="action_discard">Discard</string>
+    <!-- Action to undo the previous operation -->
+    <string name="action_undo">Undo</string>
 
     <!-- ======================================================================= -->
     <!-- Main App Navigation Tabs                                                -->
@@ -2304,4 +2306,43 @@
     <string name="title_canvas_restart_required">Canvas Restart Required</string>
     <string name="msg_canvas_restart_required">Changes to Canvas UI Scale, Xournal++ Language, GTK Theme, or Notes Directory will take effect when the canvas is restarted.</string>
     <string name="action_ok">OK</string>
+
+    <!-- Empty Note Detection & Cleanup -->
+    <string name="badge_note_empty">EMPTY</string>
+    <string name="cd_note_empty">Empty note with no modifications</string>
+    <string name="hub_menu_cleanup_empty_notes">Clean up empty notes</string>
+    <string name="hub_menu_delete_empty_notes_trash">Delete empty notes permanently</string>
+    <string name="pref_auto_delete_empty_notes_title">Auto-Delete Empty Notes on Close</string>
+    <string name="pref_auto_delete_empty_notes_desc">Automatically move unmodified empty notes to Trash right after closing the canvas.</string>
+    <string name="pref_cleanup_empty_notes_title">Clean Up Empty Notes</string>
+    <string name="pref_cleanup_empty_notes_desc">Scan all folders and subfolders for empty notes and move them to Trash.</string>
+    <string name="dialog_cleanup_empty_notes_title">Clean up empty notes?</string>
+    <string name="dialog_cleanup_empty_notes_trash_title">Permanently delete empty notes?</string>
+    <string name="dialog_cleanup_empty_notes_scanning">Scanning folders for empty notes…</string>
+    <string name="dialog_cleanup_empty_notes_hint">Selected notes will be moved to Trash and can be restored later.</string>
+    <string name="dialog_cleanup_empty_notes_trash_hint">Selected empty notes in Trash will be permanently deleted. This action cannot be undone.</string>
+    <string name="msg_no_empty_notes_found">No empty notes found across your folders.</string>
+    <string name="msg_no_empty_notes_in_trash">No empty notes found in Trash.</string>
+    <string name="action_move_selected_to_trash">Move to Trash (%1$d)</string>
+    <string name="action_delete_selected_permanently">Delete Permanently (%1$d)</string>
+    <plurals name="dialog_cleanup_empty_notes_summary">
+        <item quantity="one">Found %1$d empty note (%2$s) across all folders.</item>
+        <item quantity="other">Found %1$d empty notes (%2$s) across all folders.</item>
+    </plurals>
+    <plurals name="dialog_cleanup_empty_notes_trash_summary">
+        <item quantity="one">Found %1$d empty note (%2$s) in Trash.</item>
+        <item quantity="other">Found %1$d empty notes (%2$s) in Trash.</item>
+    </plurals>
+    <plurals name="msg_moved_empty_notes_to_trash">
+        <item quantity="one">Moved %1$d empty note to Trash</item>
+        <item quantity="other">Moved %1$d empty notes to Trash</item>
+    </plurals>
+    <plurals name="msg_deleted_empty_notes_permanently">
+        <item quantity="one">Permanently deleted %1$d empty note</item>
+        <item quantity="other">Permanently deleted %1$d empty notes</item>
+    </plurals>
+    <plurals name="msg_auto_deleted_empty_notes">
+        <item quantity="one">Moved %1$d empty note to Trash</item>
+        <item quantity="other">Moved %1$d empty notes to Trash</item>
+    </plurals>
 </resources>

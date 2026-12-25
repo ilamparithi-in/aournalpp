@@ -28,7 +28,8 @@ object AccessibilityUtils {
         isPinned: Boolean = false,
         isSelected: Boolean? = null,
         audioCount: Int = 0,
-        missingAudioCount: Int = 0
+        missingAudioCount: Int = 0,
+        isEmpty: Boolean = false
     ): String {
         val typeLabel = fileType.a11yLabel
         val folderLabel = if (folderName.isBlank() || folderName == "Notes Home") "Notes Home" else folderName
@@ -39,6 +40,9 @@ object AccessibilityUtils {
         }
         if (isPinned) {
             parts.add("Pinned")
+        }
+        if (isEmpty && fileType != NoteFileType.PDF) {
+            parts.add("Empty")
         }
         parts.add(title)
         parts.add(typeLabel)

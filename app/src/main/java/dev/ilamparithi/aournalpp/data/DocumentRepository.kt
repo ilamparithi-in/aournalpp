@@ -286,6 +286,8 @@ class DocumentRepository internal constructor(
             referencedFileNames = audioRefs,
             existingAudioFileNamesLower = existingAudioNamesLower
         )
+        val isEmptyNote = XoppEmptyNoteDetector.supportsExtension(ext) &&
+            XoppEmptyNoteDetector.isFileEmpty(file, checkAutosave = false)
         return IndexedNoteEntity(
             path = canonicalPath,
             title = file.nameWithoutExtension,
@@ -295,7 +297,8 @@ class DocumentRepository internal constructor(
             sizeBytes = file.length(),
             audioFilesCsv = dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser.encodeAudioFiles(audioRefs),
             audioCount = audioRefs.size,
-            missingAudioCount = missingCount
+            missingAudioCount = missingCount,
+            isEmpty = isEmptyNote
         )
     }
 
@@ -1392,8 +1395,23 @@ class DocumentRepository internal constructor(
     }
 
     // Trashcan Operations delegated to TrashRepository
-    suspend fun moveToTrash(notes: List<NoteDocument>): Result<TrashReceipt> =
-        trashRepository.moveToTrash(notes)
+    suspend fun moveToTrash(notes: List<NoteDocument>): Result<TrashReceipt> {
+        val result = trashRepository.moveToTrash(notes)
+        if (result.isSuccess && notes.isNotEmpty()) {
+            try {
+                for (note in notes) {
+                    val canonical = canonicalOf(note.file)
+                    noteIndexDao.deleteByPath(canonical)
+                    if (canonical != note.path) {
+                        noteIndexDao.deleteByPath(note.path)
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
+        }
+        return result
+    }
 
     suspend fun moveFolderToTrash(folder: File): Result<String> =
         trashRepository.moveFolderToTrash(folder)
@@ -1878,6 +1896,27 @@ class DocumentRepository internal constructor(
                 gzip.write(xml.toByteArray(Charsets.UTF_8))
             }
 
+            try {
+                val canonical = canonicalOf(candidate)
+                val folderCanonical = candidate.parentFile?.let { canonicalOf(it) } ?: canonicalOf(targetFolder)
+                noteIndexDao.upsertNotes(
+                    listOf(
+                        IndexedNoteEntity(
+                            path = canonical,
+                            title = candidate.nameWithoutExtension,
+                            folderPath = folderCanonical,
+                            extension = candidate.extension.lowercase(),
+                            lastModifiedMs = candidate.lastModified(),
+                            sizeBytes = candidate.length(),
+                            isEmpty = true
+                        )
+                    )
+                )
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
+            invalidateAllCaches()
+
             Result.success(candidate)
         } catch (e: Exception) {
             Result.failure(e)
@@ -2111,9 +2150,11 @@ class DocumentRepository internal constructor(
     }
 
     /**
-     * Populates `audioCount`, `missingAudioCount`, and `firstAudioFileName` from the
-     * persistent Room `indexed_notes` cache off the main thread (ADR 0023 § 6).
-     * Chunks path queries to stay safely under SQLite's 999 bind-parameter limit.
+     * Populates `audioCount`, `missingAudioCount`, `firstAudioFileName`, and `isEmpty`
+     * from the persistent Room `indexed_notes` cache off the main thread (ADR 0023 § 6).
+     * When a `.xopp`/`.xoj` entry is missing from the index or its timestamp changed since
+     * last index, refreshes that entry directly so badges stay accurate right after closing
+     * the canvas. Chunks path queries to stay safely under SQLite's 999 bind-parameter limit.
      * PDFs are strictly excluded.
      */
     suspend fun enrichNotesWithAudioMeta(notes: List<NoteDocument>): List<NoteDocument> {
@@ -2126,10 +2167,10 @@ class DocumentRepository internal constructor(
             canonicalByNotePath[n.path] = canonicalOf(n.file)
         }
         val uniqueCanonicals = canonicalByNotePath.values.distinct()
-        val metaByCanonical = HashMap<String, dev.ilamparithi.aournalpp.data.db.NoteAudioMetaTuple>(uniqueCanonicals.size)
+        val metaByCanonical = HashMap<String, dev.ilamparithi.aournalpp.data.db.NoteIndexMetaTuple>(uniqueCanonicals.size)
         try {
             for (chunk in uniqueCanonicals.chunked(500)) {
-                val rows = noteIndexDao.getAudioMetaForPaths(chunk)
+                val rows = noteIndexDao.getIndexMetaForPaths(chunk)
                 for (row in rows) {
                     metaByCanonical[row.path] = row
                 }
@@ -2138,28 +2179,144 @@ class DocumentRepository internal constructor(
             if (e is CancellationException) throw e
             return notes
         }
-        if (metaByCanonical.isEmpty()) return notes
 
-        return notes.map { note ->
+        val staleEntities = mutableListOf<IndexedNoteEntity>()
+        val freshAudioNames by lazy {
+            try {
+                val audioDir = env.getAudioDirectory()
+                if (audioDir.exists() && audioDir.isDirectory) {
+                    audioDir.listFiles { f -> f.isFile && f.extension.equals("ogg", ignoreCase = true) }
+                        ?.map { it.name.lowercase() }
+                        ?.toSet() ?: emptySet()
+                } else {
+                    emptySet()
+                }
+            } catch (_: Exception) {
+                emptySet()
+            }
+        }
+
+        val enriched = notes.map { note ->
             if (note.fileType == NoteFileType.PDF) return@map note
             val canonical = canonicalByNotePath[note.path] ?: return@map note
-            val meta = metaByCanonical[canonical] ?: return@map note
+            val existingMeta = metaByCanonical[canonical]
+
+            val meta = if (existingMeta != null && existingMeta.lastModifiedMs == note.lastModifiedMs) {
+                existingMeta
+            } else if (!note.isHidden && note.file.isFile) {
+                val folderCanonical = note.file.parentFile?.let { canonicalOf(it) } ?: ""
+                val rebuilt = buildIndexedNoteEntity(
+                    file = note.file,
+                    canonicalPath = canonical,
+                    folderCanonical = folderCanonical,
+                    mtime = note.lastModifiedMs,
+                    existingAudioNamesLower = freshAudioNames
+                )
+                staleEntities.add(rebuilt)
+                dev.ilamparithi.aournalpp.data.db.NoteIndexMetaTuple(
+                    path = rebuilt.path,
+                    lastModifiedMs = rebuilt.lastModifiedMs,
+                    audioFilesCsv = rebuilt.audioFilesCsv,
+                    audioCount = rebuilt.audioCount,
+                    missingAudioCount = rebuilt.missingAudioCount,
+                    isEmpty = rebuilt.isEmpty
+                )
+            } else {
+                existingMeta
+            }
+
+            if (meta == null) return@map note
+
             val firstFile = dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser
                 .decodeAudioFiles(meta.audioFilesCsv)
                 .firstOrNull()
+            val effectiveIsEmpty = !note.isHidden && note.autosaveInfo == null && meta.isEmpty
             if (note.audioCount == meta.audioCount &&
                 note.missingAudioCount == meta.missingAudioCount &&
-                note.firstAudioFileName == firstFile
+                note.firstAudioFileName == firstFile &&
+                note.isEmpty == effectiveIsEmpty
             ) {
                 note
             } else {
                 note.copy(
                     audioCount = meta.audioCount,
                     missingAudioCount = meta.missingAudioCount,
-                    firstAudioFileName = firstFile
+                    firstAudioFileName = firstFile,
+                    isEmpty = effectiveIsEmpty
                 )
             }
         }
+
+        if (staleEntities.isNotEmpty()) {
+            try {
+                noteIndexDao.upsertNotes(staleEntities)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
+        }
+
+        return enriched
+    }
+
+    /**
+     * Recursively scans [rootDir] (including all subfolders, skipping `.Trash` and hidden/backup
+     * entries) for `.xopp`/`.xoj` notes that are structurally empty and have no matching autosave.
+     */
+    suspend fun findEmptyNotesRecursively(
+        rootDir: File = getRootNotesDirectory()
+    ): List<NoteDocument> = withContext(Dispatchers.IO) {
+        if (!rootDir.exists() || !rootDir.isDirectory) return@withContext emptyList()
+        val cache = ScanCache()
+        val results = mutableListOf<NoteDocument>()
+        val rootCanon = canonicalOf(rootDir)
+
+        rootDir.walkTopDown()
+            .onEnter { dir ->
+                val isRoot = canonicalOf(dir) == rootCanon
+                isRoot || (!dir.name.equals(TRASH_DIR_NAME, ignoreCase = true) && !dir.name.startsWith("."))
+            }
+            .forEach { file ->
+                if (!file.isFile) return@forEach
+                if (!XoppEmptyNoteDetector.supportsExtension(file.extension)) return@forEach
+                if (XoppEmptyNoteDetector.isHiddenOrBackupName(file.name)) return@forEach
+                if (!XoppEmptyNoteDetector.isFileEmpty(file, checkAutosave = true)) return@forEach
+
+                val parentDir = file.parentFile ?: rootDir
+                val relFolder = if (canonicalOf(parentDir) == rootCanon) {
+                    "Notes Home"
+                } else {
+                    parentDir.relativeToOrNull(rootDir)?.path ?: parentDir.name
+                }
+                val meta = if (canonicalOf(parentDir) == rootCanon) FolderMetaData() else cache.folderMeta(parentDir)
+                val lastModMs = file.lastModified()
+                val sizeBytes = file.length()
+                val lastModFormatted = if (lastModMs > 0L) FormatUtils.formatDateTimeMedium(lastModMs) else ""
+                val sizeFormatted = if (sizeBytes > 0L) FormatUtils.formatFileSize(sizeBytes) else ""
+                val fuzzyFormatted = if (lastModMs > 0L) NoteDocument.formatFuzzyTime(lastModMs, lastModFormatted) else ""
+
+                results.add(
+                    NoteDocument(
+                        file = file,
+                        title = file.nameWithoutExtension,
+                        path = file.absolutePath,
+                        lastModifiedMs = lastModMs,
+                        sizeBytes = sizeBytes,
+                        autosaveInfo = null,
+                        isHidden = false,
+                        isPinned = cache.pinnedPaths.contains(file.absolutePath),
+                        folder = relFolder,
+                        folderColorHex = meta.colorHex,
+                        folderIconEmoji = meta.iconEmoji,
+                        folderIconType = meta.iconType,
+                        isEmpty = true,
+                        explicitLastModifiedFormatted = lastModFormatted,
+                        explicitSizeFormatted = sizeFormatted,
+                        explicitFuzzyLastModified = fuzzyFormatted
+                    )
+                )
+            }
+
+        results.sortedWith(compareBy<NoteDocument>({ it.folder.lowercase() }, { it.title.lowercase() }))
     }
 
     private fun buildNoteDocument(file: File, cache: ScanCache): NoteDocument? {

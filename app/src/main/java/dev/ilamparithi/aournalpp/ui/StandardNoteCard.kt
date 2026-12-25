@@ -440,6 +440,9 @@ private fun StandardNoteCardInternal(
             verticalAlignment = Alignment.CenterVertically
         ) {
             FileTypePill(fileType = note.fileType)
+            if (note.isEmpty) {
+                NoteEmptyBadge()
+            }
             if (note.hasAudio) {
                 NoteAudioBadge(
                     audioCount = note.audioCount,

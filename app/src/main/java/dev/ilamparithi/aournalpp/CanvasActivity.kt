@@ -525,6 +525,26 @@ class CanvasActivity : ComponentActivity() {
         sessionManager.onAudioRecordingStateChanged = { isRecording ->
             CanvasSessionService.setRecordingState(this, isRecording)
         }
+        sessionManager.emptyNoteAutoCleanupHandler = { notesDir, snapshots ->
+            val deleted = mutableListOf<String>()
+            for ((path, snapshot) in snapshots) {
+                val file = File(path)
+                val shouldDelete = dev.ilamparithi.aournalpp.data.XoppEmptyNoteDetector.shouldAutoDeleteOnClose(
+                    file = file,
+                    initialLastModifiedMs = snapshot.lastModifiedMs,
+                    initialSizeBytes = snapshot.sizeBytes,
+                    notesDir = notesDir
+                )
+                if (shouldDelete) {
+                    val res = dev.ilamparithi.aournalpp.data.TrashRepository.moveFileToTrashSafe(notesDir, file)
+                    if (res.isSuccess) {
+                        deleted.add(path)
+                        Log.i("CanvasActivity", "Auto-moved unmodified empty note to Trash: ${file.name}")
+                    }
+                }
+            }
+            deleted
+        }
         sessionManager.shortcutInjector = { shortcut ->
             when (shortcut) {
                 "ctrl+q" -> injectCtrlQDirect()

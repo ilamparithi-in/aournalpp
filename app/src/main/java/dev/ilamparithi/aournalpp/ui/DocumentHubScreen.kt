@@ -118,6 +118,7 @@ import dev.ilamparithi.aournalpp.ui.hub.dialog.AutoloadOverrideDialog
 import dev.ilamparithi.aournalpp.ui.hub.dialog.BatchDeletePermanentDialog
 import dev.ilamparithi.aournalpp.ui.hub.dialog.DeleteNoteDialog
 import dev.ilamparithi.aournalpp.ui.hub.dialog.EditFolderAppearanceDialog
+import dev.ilamparithi.aournalpp.ui.hub.dialog.EmptyNotesCleanupDialog
 import dev.ilamparithi.aournalpp.ui.hub.dialog.EmptyTrashConfirmDialog
 import dev.ilamparithi.aournalpp.ui.hub.dialog.MoveToFolderDialog
 import dev.ilamparithi.aournalpp.ui.hub.dialog.RenameFolderDialog
@@ -214,6 +215,9 @@ fun DocumentHubScreen(
     var folderToCopyMove by remember { mutableStateOf<FolderItem?>(null) }
     var showMoveToFolderDialog by remember { mutableStateOf(false) }
     var showEmptyTrashConfirmDialog by remember { mutableStateOf(false) }
+    var emptyNotesToCleanup by remember { mutableStateOf<List<NoteDocument>?>(null) }
+    var isCleanupPermanentDelete by remember { mutableStateOf(false) }
+    var isScanningEmptyNotes by remember { mutableStateOf(false) }
     var showBatchDeletePermanentDialog by remember { mutableStateOf(false) }
     var folderToMapToCloud by remember { mutableStateOf<FolderItem?>(null) }
     var pendingAutosaveNote by remember { mutableStateOf<NoteDocument?>(null) }
@@ -629,6 +633,38 @@ fun DocumentHubScreen(
                 onNewFolderClick = { showNewFolderDialog = true },
                 onToggleShowHiddenFiles = { viewModel.toggleShowHiddenFiles() },
                 onEmptyTrashClick = { showEmptyTrashConfirmDialog = true },
+                onCleanupEmptyNotesClick = {
+                    if (isScanningEmptyNotes) return@DocumentHubTopBar
+                    isScanningEmptyNotes = true
+                    scope.launch {
+                        try {
+                            val emptyList = repository.findEmptyNotesRecursively()
+                            if (emptyList.isEmpty()) {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.msg_no_empty_notes_found)
+                                )
+                            } else {
+                                isCleanupPermanentDelete = false
+                                emptyNotesToCleanup = emptyList
+                            }
+                        } finally {
+                            isScanningEmptyNotes = false
+                        }
+                    }
+                },
+                onDeleteEmptyTrashNotesClick = {
+                    val emptyInTrash = trashedNotes.filter { it.isEmpty }
+                    if (emptyInTrash.isEmpty()) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.msg_no_empty_notes_in_trash)
+                            )
+                        }
+                    } else {
+                        isCleanupPermanentDelete = true
+                        emptyNotesToCleanup = emptyInTrash
+                    }
+                },
                 onNavigateToSettings = {
                     if (onNavigateToSettings != null) onNavigateToSettings()
                     else context.startActivity(Intent(context, SettingsActivity::class.java))
@@ -2009,6 +2045,48 @@ fun DocumentHubScreen(
                         repository.emptyTrash()
                         viewModel.loadContentNow()
                         snackbarHostState.showSnackbar("Emptied Trash")
+                    }
+                }
+            )
+        }
+
+        emptyNotesToCleanup?.let { notesToClean ->
+            EmptyNotesCleanupDialog(
+                emptyNotes = notesToClean,
+                isPermanentDelete = isCleanupPermanentDelete,
+                onDismiss = { emptyNotesToCleanup = null },
+                onConfirmCleanup = { selected ->
+                    val permanent = isCleanupPermanentDelete
+                    emptyNotesToCleanup = null
+                    scope.launch {
+                        if (permanent) {
+                            val res = repository.deletePermanently(selected)
+                            viewModel.loadContentNow()
+                            val deletedCount = res.getOrNull() ?: 0
+                            if (deletedCount > 0) {
+                                val msg = context.resources.getQuantityString(
+                                    R.plurals.msg_deleted_empty_notes_permanently,
+                                    deletedCount,
+                                    deletedCount
+                                )
+                                snackbarHostState.showSnackbar(msg)
+                            }
+                        } else {
+                            val res = repository.moveToTrash(selected)
+                            viewModel.loadContentNow()
+                            res.getOrNull()?.let { receipt ->
+                                if (receipt.movedCount > 0) {
+                                    val msg = context.resources.getQuantityString(
+                                        R.plurals.msg_moved_empty_notes_to_trash,
+                                        receipt.movedCount,
+                                        receipt.movedCount
+                                    )
+                                    showUndoSnackbar(msg) {
+                                        repository.restoreTrashItems(receipt.trashFileNames)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             )

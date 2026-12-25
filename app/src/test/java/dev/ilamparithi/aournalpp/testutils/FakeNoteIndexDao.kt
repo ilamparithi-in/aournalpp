@@ -3,6 +3,7 @@ package dev.ilamparithi.aournalpp.testutils
 import dev.ilamparithi.aournalpp.data.db.IndexedNoteEntity
 import dev.ilamparithi.aournalpp.data.db.NoteAudioMetaTuple
 import dev.ilamparithi.aournalpp.data.db.NoteIndexDao
+import dev.ilamparithi.aournalpp.data.db.NoteIndexMetaTuple
 import dev.ilamparithi.aournalpp.data.db.PathTimestampTuple
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,6 +88,18 @@ class FakeNoteIndexDao : NoteIndexDao {
     override suspend fun getAudioMetaForPaths(paths: List<String>): List<NoteAudioMetaTuple> =
         paths.mapNotNull { storage[it] }.map {
             NoteAudioMetaTuple(it.path, it.audioFilesCsv, it.audioCount, it.missingAudioCount)
+        }
+
+    override suspend fun getIndexMetaForPaths(paths: List<String>): List<NoteIndexMetaTuple> =
+        paths.mapNotNull { storage[it] }.map {
+            NoteIndexMetaTuple(
+                path = it.path,
+                lastModifiedMs = it.lastModifiedMs,
+                audioFilesCsv = it.audioFilesCsv,
+                audioCount = it.audioCount,
+                missingAudioCount = it.missingAudioCount,
+                isEmpty = it.isEmpty
+            )
         }
 
     override suspend fun updateMissingAudioCount(path: String, missingCount: Int) {

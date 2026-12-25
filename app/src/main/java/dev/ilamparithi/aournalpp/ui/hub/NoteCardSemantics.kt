@@ -235,7 +235,8 @@ fun rememberNoteCardSemantics(
             isPinned = note.isPinned,
             isSelected = if (isSelectionMode) isSelected else null,
             audioCount = note.audioCount,
-            missingAudioCount = note.missingAudioCount
+            missingAudioCount = note.missingAudioCount,
+            isEmpty = note.isEmpty
         )
     }
     return remember(a11yDescription, customActionsList) {

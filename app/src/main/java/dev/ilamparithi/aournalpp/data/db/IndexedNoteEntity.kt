@@ -24,7 +24,8 @@ data class IndexedNoteEntity(
     val tags: String = "",
     val audioFilesCsv: String = "",
     val audioCount: Int = 0,
-    val missingAudioCount: Int = 0
+    val missingAudioCount: Int = 0,
+    val isEmpty: Boolean = false
 )
 
 data class PathTimestampTuple(
@@ -37,4 +38,13 @@ data class NoteAudioMetaTuple(
     val audioFilesCsv: String,
     val audioCount: Int,
     val missingAudioCount: Int
+)
+
+data class NoteIndexMetaTuple(
+    val path: String,
+    val lastModifiedMs: Long,
+    val audioFilesCsv: String,
+    val audioCount: Int,
+    val missingAudioCount: Int,
+    val isEmpty: Boolean
 )

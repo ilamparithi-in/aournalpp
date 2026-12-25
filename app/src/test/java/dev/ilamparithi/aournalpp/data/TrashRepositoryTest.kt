@@ -139,4 +139,34 @@ class TrashRepositoryTest {
         assertTrue(restoredDest.exists())
         assertEquals(targetMtime, restoredDest.lastModified())
     }
+
+    @Test
+    fun testScanTrashMarksEmptyNotesAndProtectsNotesWithTrashedAutosave() = runBlocking {
+        val emptyFile = File(notesDir, "empty.xopp").apply { writeText("blank") }
+        val nonEmptyFile = File(notesDir, "inked.xopp").apply { writeText("strokes") }
+        val withAutosaveFile = File(notesDir, "with_auto.xopp").apply { writeText("blank") }
+        val autosaveCompanion = File(notesDir, ".with_auto.autosave.xopp").apply { writeText("unsaved") }
+
+        val repo = TrashRepository(
+            notesDirectoryProvider = { notesDir },
+            findAssociatedFiles = { f ->
+                if (f == withAutosaveFile) listOf(autosaveCompanion) else emptyList()
+            },
+            isOpenableFile = { it.extension in setOf("xopp", "xoj", "pdf") },
+            isEmptyNoteCheck = { it.readText() == "blank" }
+        )
+
+        repo.moveToTrash(
+            listOf(
+                NoteDocument(file = emptyFile, title = "empty", path = emptyFile.absolutePath, lastModifiedMs = emptyFile.lastModified(), sizeBytes = emptyFile.length()),
+                NoteDocument(file = nonEmptyFile, title = "inked", path = nonEmptyFile.absolutePath, lastModifiedMs = nonEmptyFile.lastModified(), sizeBytes = nonEmptyFile.length()),
+                NoteDocument(file = withAutosaveFile, title = "with_auto", path = withAutosaveFile.absolutePath, lastModifiedMs = withAutosaveFile.lastModified(), sizeBytes = withAutosaveFile.length())
+            )
+        )
+
+        val trashed = repo.scanTrash().associateBy { it.title }
+        assertTrue(trashed.getValue("empty.xopp").isEmpty)
+        assertFalse(trashed.getValue("inked.xopp").isEmpty)
+        assertFalse(trashed.getValue("with_auto.xopp").isEmpty)
+    }
 }

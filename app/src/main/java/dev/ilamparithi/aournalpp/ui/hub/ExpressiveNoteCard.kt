@@ -61,6 +61,7 @@ import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.ui.FileTypePill
 import dev.ilamparithi.aournalpp.ui.InteractiveMarqueeText
 import dev.ilamparithi.aournalpp.ui.NoteAudioBadge
+import dev.ilamparithi.aournalpp.ui.NoteEmptyBadge
 import dev.ilamparithi.aournalpp.utils.AccessibilityUtils
 import dev.ilamparithi.aournalpp.utils.minTouchTarget
 
@@ -227,6 +228,9 @@ fun ExpressiveNoteCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FileTypePill(fileType = note.fileType)
+                        if (note.isEmpty) {
+                            NoteEmptyBadge()
+                        }
                         if (note.hasAudio) {
                             NoteAudioBadge(
                                 audioCount = note.audioCount,
@@ -417,6 +421,13 @@ fun ExpressiveNoteCard(
                             cornerRadius = 4.dp,
                             fontSize = 9f
                         )
+                        if (note.isEmpty) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            NoteEmptyBadge(
+                                cornerRadius = 4.dp,
+                                compact = true
+                            )
+                        }
                         if (note.hasAudio) {
                             Spacer(modifier = Modifier.width(4.dp))
                             NoteAudioBadge(

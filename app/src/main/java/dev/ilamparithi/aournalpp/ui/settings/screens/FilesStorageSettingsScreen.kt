@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
@@ -82,6 +83,8 @@ import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.backup.worker.BackupPreferences
 import dev.ilamparithi.aournalpp.data.AppPreferences
 import dev.ilamparithi.aournalpp.data.DocumentRepository
+import dev.ilamparithi.aournalpp.model.NoteDocument
+import dev.ilamparithi.aournalpp.ui.hub.dialog.EmptyNotesCleanupDialog
 import dev.ilamparithi.aournalpp.runtime.DocumentTreePathResolver
 import dev.ilamparithi.aournalpp.runtime.FolderMigrationMode
 import dev.ilamparithi.aournalpp.runtime.FolderMigrationScope
@@ -739,13 +742,119 @@ fun FilesStorageSettingsScreen(
                         headline = stringResource(R.string.pref_confirm_move_to_trash_title),
                         supporting = stringResource(R.string.pref_confirm_move_to_trash_desc),
                         checked = confirmMoveToTrashPref,
-                        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                        shape = RoundedCornerShape(0.dp),
                         onCheckedChange = {
                             confirmMoveToTrashPref = it
                             prefs.edit().putBoolean(AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH, it).apply()
                             AppPreferences.notifyChanged(context, AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH)
                         }
                     )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    var autoDeleteEmptyPref by remember {
+                        mutableStateOf(prefs.getBoolean(AppPreferences.PREF_AUTO_DELETE_EMPTY_NOTES_ON_CLOSE, false))
+                    }
+                    SettingsSwitchListItem(
+                        headline = stringResource(R.string.pref_auto_delete_empty_notes_title),
+                        supporting = stringResource(R.string.pref_auto_delete_empty_notes_desc),
+                        checked = autoDeleteEmptyPref,
+                        shape = RoundedCornerShape(0.dp),
+                        onCheckedChange = {
+                            autoDeleteEmptyPref = it
+                            prefs.edit().putBoolean(AppPreferences.PREF_AUTO_DELETE_EMPTY_NOTES_ON_CLOSE, it).apply()
+                            AppPreferences.notifyChanged(context, AppPreferences.PREF_AUTO_DELETE_EMPTY_NOTES_ON_CLOSE)
+                        }
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    val repository = remember(context) { DocumentRepository.getInstance(context) }
+                    var isScanningEmpty by remember { mutableStateOf(false) }
+                    var foundEmptyNotes by remember { mutableStateOf<List<NoteDocument>?>(null) }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                            .clickable(enabled = !isScanningEmpty) {
+                                isScanningEmpty = true
+                                scope.launch {
+                                    try {
+                                        val emptyList = repository.findEmptyNotesRecursively()
+                                        if (emptyList.isEmpty()) {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.msg_no_empty_notes_found)
+                                            )
+                                        } else {
+                                            foundEmptyNotes = emptyList
+                                        }
+                                    } finally {
+                                        isScanningEmpty = false
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.pref_cleanup_empty_notes_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isScanningEmpty) {
+                                    stringResource(R.string.dialog_cleanup_empty_notes_scanning)
+                                } else {
+                                    stringResource(R.string.pref_cleanup_empty_notes_desc)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    foundEmptyNotes?.let { notesToClean ->
+                        EmptyNotesCleanupDialog(
+                            emptyNotes = notesToClean,
+                            onDismiss = { foundEmptyNotes = null },
+                            onConfirmCleanup = { selected ->
+                                foundEmptyNotes = null
+                                scope.launch {
+                                    val res = repository.moveToTrash(selected)
+                                    val receipt = res.getOrNull()
+                                    if (receipt != null) {
+                                        val msg = context.resources.getQuantityString(
+                                            R.plurals.msg_moved_empty_notes_to_trash,
+                                            receipt.movedCount,
+                                            receipt.movedCount
+                                        )
+                                        val snackbarResult = snackbarHostState.showSnackbar(
+                                            message = msg,
+                                            actionLabel = context.getString(R.string.action_undo)
+                                        )
+                                        if (snackbarResult == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                            repository.restoreTrashItems(receipt.trashFileNames)
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
             }
 

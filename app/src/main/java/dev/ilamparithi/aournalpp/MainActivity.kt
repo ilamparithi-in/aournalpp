@@ -375,6 +375,22 @@ class MainActivity : ComponentActivity() {
                             val receiver = object : android.content.BroadcastReceiver() {
                                 override fun onReceive(c: Context?, intent: android.content.Intent?) {
                                     if (intent?.action == "dev.ilamparithi.aournalpp.ACTION_SESSION_CLOSED") {
+                                        val autoDeletedPaths = intent.getStringArrayListExtra(
+                                            dev.ilamparithi.aournalpp.runtime.CanvasSessionManager.EXTRA_AUTO_DELETED_EMPTY_PATHS
+                                        ).orEmpty()
+                                        if (autoDeletedPaths.isNotEmpty()) {
+                                            val count = autoDeletedPaths.size
+                                            val msg = resources.getQuantityString(
+                                                R.plurals.msg_auto_deleted_empty_notes,
+                                                count,
+                                                count
+                                            )
+                                            android.widget.Toast.makeText(
+                                                this@MainActivity,
+                                                msg,
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
                                         if (emergencyManager.isRecoveredSessionRunning) {
                                             emergencyManager.isRecoveredSessionRunning = false
                                             emergencyManager.replayDeferredNoteOpen()

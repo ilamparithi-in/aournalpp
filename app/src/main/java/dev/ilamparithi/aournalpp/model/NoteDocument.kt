@@ -33,6 +33,7 @@ data class NoteDocument(
     val audioCount: Int = 0,
     val missingAudioCount: Int = 0,
     val firstAudioFileName: String? = null,
+    val isEmpty: Boolean = false,
     private val explicitLastModifiedFormatted: String? = null,
     private val explicitSizeFormatted: String? = null,
     private val explicitFuzzyLastModified: String? = null

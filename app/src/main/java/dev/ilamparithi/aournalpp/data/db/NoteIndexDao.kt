@@ -55,6 +55,9 @@ interface NoteIndexDao {
     @Query("SELECT path, audioFilesCsv, audioCount, missingAudioCount FROM indexed_notes WHERE path IN (:paths)")
     suspend fun getAudioMetaForPaths(paths: List<String>): List<NoteAudioMetaTuple>
 
+    @Query("SELECT path, lastModifiedMs, audioFilesCsv, audioCount, missingAudioCount, isEmpty FROM indexed_notes WHERE path IN (:paths)")
+    suspend fun getIndexMetaForPaths(paths: List<String>): List<NoteIndexMetaTuple>
+
     @Query("UPDATE indexed_notes SET missingAudioCount = :missingCount WHERE path = :path")
     suspend fun updateMissingAudioCount(path: String, missingCount: Int)
 

@@ -36,6 +36,37 @@ fun getFileTypeColor(fileType: NoteFileType): Color {
 
 private val AudioBadgeContainerColor = Color(0xFF00796B)
 private val AudioMissingBadgeContainerColor = Color(0xFFC62828)
+private val EmptyBadgeContainerColor = Color(0xFF546E7A)
+
+/**
+ * Compact pill badge shown on `.xopp`/`.xoj` note cards that remain unmodified and empty
+ * (single blank solid page with no strokes, text, images, audio, or extra layers).
+ */
+@Composable
+fun NoteEmptyBadge(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 6.dp,
+    compact: Boolean = false
+) {
+    val label = stringResource(R.string.badge_note_empty)
+    val a11yText = stringResource(R.string.cd_note_empty)
+    val fontSize = if (compact) 9f else 10f
+
+    Surface(
+        shape = RoundedCornerShape(cornerRadius),
+        color = EmptyBadgeContainerColor.copy(alpha = 0.90f),
+        modifier = modifier.semantics { contentDescription = a11yText }
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            fontSize = fontSize.sp,
+            modifier = Modifier.padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 2.dp)
+        )
+    }
+}
 
 @Composable
 fun FileTypePill(

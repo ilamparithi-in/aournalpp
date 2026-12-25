@@ -125,9 +125,24 @@ class HomeViewModel @JvmOverloads constructor(
 
     private val sessionClosedReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) {
+            val autoDeletedPaths = intent
+                ?.getStringArrayListExtra(dev.ilamparithi.aournalpp.runtime.CanvasSessionManager.EXTRA_AUTO_DELETED_EMPTY_PATHS)
+                .orEmpty()
+            DocumentRepository.invalidateAllCaches()
             ActiveSessionTracker.notifySessionChanged()
             loadJob?.cancel()
             loadJob = viewModelScope.launch {
+                if (autoDeletedPaths.isNotEmpty()) {
+                    withContext(ioDispatcher) {
+                        for (path in autoDeletedPaths) {
+                            repository.removeOpenedNoteHistory(path)
+                            try {
+                                repository.noteIndexDao.deleteByPath(path)
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                }
                 delay(500.milliseconds)
                 loadHomeDataNow(checkEmergencyAndAutoload = true)
             }

@@ -18,6 +18,8 @@ object AppPreferences {
     const val PREFS_BACKUP = "aournalpp_backup"
     const val PREF_VISIBLE_FILE_TYPES = "pref_visible_file_types"
     const val PREF_CONFIRM_MOVE_TO_TRASH = "pref_confirm_move_to_trash"
+    const val PREF_AUTO_DELETE_EMPTY_NOTES_ON_CLOSE =
+        dev.ilamparithi.aournalpp.runtime.AppPreferences.PREF_KEY_AUTO_DELETE_EMPTY_NOTES_ON_CLOSE
     const val PREF_THUMBNAIL_PAGE_MODE = "pref_thumbnail_page_mode"
     const val THUMBNAIL_PAGE_FIRST = "first"
     const val THUMBNAIL_PAGE_LAST = "last"

@@ -93,6 +93,8 @@ fun DocumentHubTopBar(
     onNewFolderClick: () -> Unit,
     onToggleShowHiddenFiles: () -> Unit,
     onEmptyTrashClick: () -> Unit,
+    onCleanupEmptyNotesClick: (() -> Unit)? = null,
+    onDeleteEmptyTrashNotesClick: (() -> Unit)? = null,
     onNavigateToSettings: () -> Unit = {},
     onNavigateToLicenses: () -> Unit = {},
     enabledFileTypes: Set<NoteFileType> = emptySet(),
@@ -231,6 +233,16 @@ fun DocumentHubTopBar(
                             onClick = {
                                 showTopMenu = false
                                 onStartSelectionMode()
+                            }
+                        )
+                    }
+                    if (onDeleteEmptyTrashNotesClick != null && currentDisplayNotes.isNotEmpty()) {
+                        AppDropdownMenuItem(
+                            text = { Text(stringResource(R.string.hub_menu_delete_empty_notes_trash), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                showTopMenu = false
+                                onDeleteEmptyTrashNotesClick()
                             }
                         )
                     }
@@ -494,6 +506,16 @@ fun DocumentHubTopBar(
                                     onOpenTrash()
                                 }
                             )
+                            if (onCleanupEmptyNotesClick != null) {
+                                AppDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.hub_menu_cleanup_empty_notes)) },
+                                    leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                                    onClick = {
+                                        showTopMenu = false
+                                        onCleanupEmptyNotesClick()
+                                    }
+                                )
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(

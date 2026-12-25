@@ -79,6 +79,27 @@ class AccessibilityUtilsTest {
     }
 
     @Test
+    fun testBuildNoteCardA11yDescription_emptyNote() {
+        val emptyXopp = AccessibilityUtils.buildNoteCardA11yDescription(
+            title = "Blank",
+            fileType = NoteFileType.XOPP,
+            folderName = "Math",
+            lastModified = "Just now",
+            isEmpty = true
+        )
+        assertEquals("Empty, Blank, Xournal++ note, in Math, modified Just now", emptyXopp)
+
+        val pdfNeverEmpty = AccessibilityUtils.buildNoteCardA11yDescription(
+            title = "Slides",
+            fileType = NoteFileType.PDF,
+            folderName = "Math",
+            lastModified = "Just now",
+            isEmpty = true
+        )
+        assertEquals("Slides, PDF document, in Math, modified Just now", pdfNeverEmpty)
+    }
+
+    @Test
     fun testBuildFolderCardA11yDescription_standard() {
         val desc = AccessibilityUtils.buildFolderCardA11yDescription(
             folderName = "Sketches",

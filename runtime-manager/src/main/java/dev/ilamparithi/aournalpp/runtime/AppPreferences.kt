@@ -26,6 +26,7 @@ class AppPreferences(private val context: Context) {
         const val PREF_KEY_AUDIO_OPT_IN = "pref_audio_opt_in"
         const val PREF_KEY_MIC_PERMISSION_REQUESTED = "pref_mic_permission_requested"
         const val PREF_KEY_NOTIFICATION_PERMISSION_REQUESTED = "pref_notification_permission_requested"
+        const val PREF_KEY_AUTO_DELETE_EMPTY_NOTES_ON_CLOSE = "pref_auto_delete_empty_notes_on_close"
 
         fun getGeneralPrefs(context: Context): SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -146,5 +147,12 @@ class AppPreferences(private val context: Context) {
 
     fun setOnboardingCompleted(completed: Boolean) {
         prefs.edit().putBoolean(PREF_KEY_ONBOARDING_COMPLETED, completed).apply()
+    }
+
+    fun isAutoDeleteEmptyNotesOnClose(): Boolean =
+        prefs.getBoolean(PREF_KEY_AUTO_DELETE_EMPTY_NOTES_ON_CLOSE, false)
+
+    fun setAutoDeleteEmptyNotesOnClose(enabled: Boolean) {
+        prefs.edit().putBoolean(PREF_KEY_AUTO_DELETE_EMPTY_NOTES_ON_CLOSE, enabled).apply()
     }
 }

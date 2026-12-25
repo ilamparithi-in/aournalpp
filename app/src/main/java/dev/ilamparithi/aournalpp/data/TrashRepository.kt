@@ -24,7 +24,10 @@ class TrashRepository(
     private val findAssociatedFiles: (File) -> List<File> = { emptyList() },
     private val onRemoveOpenedNoteHistory: (String) -> Unit = {},
     private val onInvalidateCaches: () -> Unit = {},
-    private val isOpenableFile: (File) -> Boolean = { true }
+    private val isOpenableFile: (File) -> Boolean = { true },
+    private val isEmptyNoteCheck: (File) -> Boolean = {
+        XoppEmptyNoteDetector.isFileEmpty(it, checkAutosave = false)
+    }
 ) {
     companion object {
         const val TRASH_DIR_NAME = ".Trash"
@@ -359,6 +362,19 @@ class TrashRepository(
         val trashDir = getTrashDirectory()
         val allFiles = trashDir.listFiles() ?: return@withContext emptyList()
         val manifest = readManifest(File(trashDir, TRASH_MANIFEST_FILE))
+        val trashedAutosavePaths = buildSet {
+            val keys = manifest.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val (origPath, _) = extractManifestEntry(manifest, key)
+                if (!origPath.isNullOrBlank() && File(trashDir, key).isFile) {
+                    val origName = File(origPath).name
+                    if (XoppEmptyNoteDetector.isHiddenOrBackupName(origName)) {
+                        add(origPath)
+                    }
+                }
+            }
+        }
         val nowMs = System.currentTimeMillis()
         allFiles.filter { it.isFile && isOpenableFile(it) }
             .map { file ->
@@ -368,16 +384,32 @@ class TrashRepository(
                 val lastModFormatted = if (lastModMs > 0L) dev.ilamparithi.aournalpp.utils.FormatUtils.formatDateTimeMedium(lastModMs) else ""
                 val sizeFormatted = if (sizeBytes > 0L) dev.ilamparithi.aournalpp.utils.FormatUtils.formatFileSize(sizeBytes) else ""
                 val fuzzyFormatted = if (lastModMs > 0L) NoteDocument.formatFuzzyTime(lastModMs, lastModFormatted, nowMs) else ""
+                val hasTrashedAutosave = !originalPath.isNullOrBlank() && run {
+                    val origFile = File(originalPath)
+                    val parent = origFile.parent ?: return@run false
+                    val base = origFile.nameWithoutExtension
+                    val ext = origFile.extension
+                    listOf(
+                        "$parent/.${origFile.name}.autosave.$ext",
+                        "$parent/.$base.autosave.$ext",
+                        "$parent/.${origFile.name}~",
+                        "$parent/${origFile.name}~",
+                        "$parent/.$base.$ext~"
+                    ).any { it in trashedAutosavePaths }
+                }
+                val isEmpty = !hasTrashedAutosave && isEmptyNoteCheck(file)
                 NoteDocument(
                     file = file,
                     title = resolveDisplayName(file.name, originalPath),
                     path = file.absolutePath,
                     lastModifiedMs = lastModMs,
                     sizeBytes = sizeBytes,
-                    lastModifiedFormatted = lastModFormatted,
-                    sizeFormatted = sizeFormatted,
+                    autosaveInfo = null,
                     folder = "Trash",
-                    fuzzyLastModified = fuzzyFormatted
+                    isEmpty = isEmpty,
+                    explicitLastModifiedFormatted = lastModFormatted,
+                    explicitSizeFormatted = sizeFormatted,
+                    explicitFuzzyLastModified = fuzzyFormatted
                 )
             }.sortedByDescending { it.lastModifiedMs }
     }
