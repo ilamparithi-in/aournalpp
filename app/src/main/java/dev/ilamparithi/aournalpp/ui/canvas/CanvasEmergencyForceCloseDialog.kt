@@ -2,7 +2,7 @@ package dev.ilamparithi.aournalpp.ui.canvas
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -20,7 +20,7 @@ fun CanvasEmergencyForceCloseDialog(
     onConfirmForceClose: () -> Unit,
     onCancel: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { /* Non-dismissible on tap outside or back press */ },
         properties = AppDialogDefaults.properties(
             dismissOnBackPress = false,
@@ -48,15 +48,18 @@ fun CanvasEmergencyForceCloseDialog(
             )
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                onClick = onConfirmForceClose
+                onClick = { dismissDialog { onConfirmForceClose() } }
             ) {
                 Text("Force Close")
             }
         },
         dismissButton = {
-            TextButton(onClick = onCancel) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onCancel() } }) {
                 Text("Wait / Cancel")
             }
         }

@@ -7,7 +7,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -58,7 +57,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
@@ -178,11 +177,7 @@ fun InputSettingsScreen(
         if (uri != null) {
             val resolved = DocumentTreePathResolver.resolveTreeUri(context, uri)
             if (resolved == null) {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.pref_audio_folder_invalid),
-                    Toast.LENGTH_SHORT
-                ).show()
+                dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.pref_audio_folder_invalid))
             } else {
                 val targetFile = File(resolved)
                 if (!dev.ilamparithi.aournalpp.ui.onboarding.hasStorageAccessForPath(context, targetFile, linuxEnv)) {
@@ -316,14 +311,14 @@ fun InputSettingsScreen(
                     dev.ilamparithi.aournalpp.runtime.FolderMigrationMode.NONE -> ""
                 }
                 if (msg.isNotEmpty()) {
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show(msg, dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                 }
             }
         }
     }
 
     if (showAudioStoragePermDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showAudioStoragePermDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
@@ -344,17 +339,22 @@ fun InputSettingsScreen(
                 Text(stringResource(R.string.folder_migration_perm_required_desc))
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showAudioStoragePermDialog = false
-                        dev.ilamparithi.aournalpp.ui.onboarding.launchStoragePermissionSettings(context)
+                        dismissDialog {
+                            showAudioStoragePermDialog = false
+                            dev.ilamparithi.aournalpp.ui.onboarding.launchStoragePermissionSettings(context)
+                        }
                     }
                 ) {
                     Text(stringResource(R.string.action_open_settings))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAudioStoragePermDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showAudioStoragePermDialog = false } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -921,11 +921,7 @@ fun InputSettingsScreen(
                                         .pointerInput(Unit) {
                                             detectTapGestures(
                                                 onTap = {
-                                                    Toast.makeText(
-                                                        context,
-                                                        resetPrompt,
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
+                                                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show(resetPrompt)
                                                 },
                                                 onLongPress = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1339,11 +1335,7 @@ fun InputSettingsScreen(
                         selectedItem = effectiveSelectedChannels,
                         onItemSelected = { channels ->
                             if (channels == 2 && !supportsStereo) {
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.pref_audio_stereo_unsupported, resolvedInputDevice.deviceName),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.pref_audio_stereo_unsupported, resolvedInputDevice.deviceName))
                                 return@ConnectedButtonGroup
                             }
                             val clamped = AudioBridgePolicy.clampInputChannels(channels)
@@ -1400,11 +1392,7 @@ fun InputSettingsScreen(
                                     .pointerInput(Unit) {
                                         detectTapGestures(
                                             onTap = {
-                                                Toast.makeText(
-                                                    context,
-                                                    resetPrompt,
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
+                                                dev.ilamparithi.aournalpp.ui.common.AppToastController.show(resetPrompt)
                                             },
                                             onLongPress = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

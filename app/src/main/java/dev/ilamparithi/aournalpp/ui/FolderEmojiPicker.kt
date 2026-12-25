@@ -16,7 +16,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -306,7 +306,7 @@ fun CustomEmojiInputDialog(
 ) {
     var input by remember { mutableStateOf(currentEmoji ?: "") }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -335,15 +335,21 @@ fun CustomEmojiInputDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(onClick = {
-                onEmojiSelected(input.trim().takeIf { it.isNotBlank() })
-                onDismiss()
+                val selected = input.trim().takeIf { it.isNotBlank() }
+                dismissDialog {
+                    onEmojiSelected(selected)
+                    onDismiss()
+                }
             }) {
                 Text("Select")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text("Cancel")
             }
         }

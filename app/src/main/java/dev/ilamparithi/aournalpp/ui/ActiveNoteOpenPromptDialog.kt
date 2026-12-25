@@ -17,7 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.Window
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -71,7 +71,7 @@ fun ActiveNoteOpenPromptDialog(
     onViewExistingWindow: () -> Unit,
     onOpenInNewWindow: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -88,6 +88,7 @@ fun ActiveNoteOpenPromptDialog(
             )
         },
         text = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -108,8 +109,10 @@ fun ActiveNoteOpenPromptDialog(
                     title = stringResource(R.string.note_open_view_existing_title),
                     subtitle = stringResource(R.string.note_open_view_existing_subtitle),
                     onClick = {
-                        onDismiss()
-                        onViewExistingWindow()
+                        dismissDialog {
+                            onDismiss()
+                            onViewExistingWindow()
+                        }
                     }
                 )
 
@@ -121,16 +124,20 @@ fun ActiveNoteOpenPromptDialog(
                     title = stringResource(R.string.note_open_in_new_window_title),
                     subtitle = stringResource(R.string.note_open_in_new_window_subtitle),
                     onClick = {
-                        onDismiss()
-                        onOpenInNewWindow()
+                        dismissDialog {
+                            onDismiss()
+                            onOpenInNewWindow()
+                        }
                     }
                 )
             }
         },
         confirmButton = {},
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
             TextButton(
-                onClick = onDismiss,
+                onClick = { dismissDialog { onDismiss() } },
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
@@ -155,7 +162,7 @@ fun ActiveNoteBlockedDialog(
     onDismiss: () -> Unit,
     onViewExistingWindow: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -172,6 +179,7 @@ fun ActiveNoteBlockedDialog(
             )
         },
         text = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -195,16 +203,20 @@ fun ActiveNoteBlockedDialog(
                     title = stringResource(R.string.note_open_view_existing_title),
                     subtitle = stringResource(R.string.note_open_view_existing_subtitle),
                     onClick = {
-                        onDismiss()
-                        onViewExistingWindow()
+                        dismissDialog {
+                            onDismiss()
+                            onViewExistingWindow()
+                        }
                     }
                 )
             }
         },
         confirmButton = {},
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
             TextButton(
-                onClick = onDismiss,
+                onClick = { dismissDialog { onDismiss() } },
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(

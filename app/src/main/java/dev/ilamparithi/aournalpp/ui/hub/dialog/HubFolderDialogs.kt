@@ -24,7 +24,7 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +70,7 @@ fun EditFolderAppearanceDialog(
         mutableStateOf<String?>(folder.iconType ?: (if (folder.isEmergencyFolder) "emergency" else (folder.role ?: "folder")))
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -101,12 +101,15 @@ fun EditFolderAppearanceDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(selectedColor, selectedEmoji, selectedIconType) }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+            Button(onClick = { dismissDialog { onSave(selectedColor, selectedEmoji, selectedIconType) } }) {
                 Text(stringResource(R.string.action_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }
@@ -121,7 +124,7 @@ fun RenameFolderDialog(
 ) {
     var renameFolderNameInput by remember(folder) { mutableStateOf(folder.name) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -151,17 +154,20 @@ fun RenameFolderDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(onClick = {
                 val trimmed = renameFolderNameInput.trim()
                 if (trimmed.isNotBlank()) {
-                    onRename(trimmed)
+                    dismissDialog { onRename(trimmed) }
                 }
             }) {
                 Text(stringResource(R.string.action_rename))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }
@@ -181,7 +187,7 @@ fun MoveToFolderDialog(
     var inlineFolderName by remember { mutableStateOf("") }
     var inlineFolderColor by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -311,7 +317,9 @@ fun MoveToFolderDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) { Text(stringResource(R.string.action_cancel)) }
         }
     )
 }

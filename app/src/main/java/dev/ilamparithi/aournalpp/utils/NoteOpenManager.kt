@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import android.view.View
-import android.widget.Toast
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import dev.ilamparithi.aournalpp.CanvasActivity
@@ -316,13 +315,13 @@ object NoteOpenManager {
                 context.startActivity(chooser)
             } catch (e: ActivityNotFoundException) {
                 onConvertingState?.invoke(false)
-                Toast.makeText(context, "No PDF viewer app found on device", Toast.LENGTH_LONG).show()
+                dev.ilamparithi.aournalpp.ui.common.AppToastController.show("No PDF viewer app found on device", dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                 onError?.invoke("No PDF viewer app found on device")
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 onConvertingState?.invoke(false)
                 val errorMsg = e.message ?: "Failed to convert or open PDF"
-                Toast.makeText(context, "PDF Error: $errorMsg", Toast.LENGTH_SHORT).show()
+                dev.ilamparithi.aournalpp.ui.common.AppToastController.show("PDF Error: $errorMsg")
                 onError?.invoke(errorMsg)
             }
         }

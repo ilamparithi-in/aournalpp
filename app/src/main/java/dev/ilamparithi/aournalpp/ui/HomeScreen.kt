@@ -94,7 +94,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -497,7 +497,7 @@ fun HomeScreen(
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             containerColor = MaterialTheme.colorScheme.surface,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = { dev.ilamparithi.aournalpp.ui.common.AppSnackbarHost(snackbarHostState) },
             topBar = {
                 HomeTopAppBar(
                     isWideOrLandscape = isWideOrLandscape,
@@ -823,19 +823,12 @@ private fun HomeRefreshContainer(
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val pullRefreshState = rememberPullToRefreshState()
     val onRefresh = remember(viewModel) { { viewModel.refresh() } }
-    PullToRefreshBox(
+    dev.ilamparithi.aournalpp.ui.common.AppPullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
         state = pullRefreshState,
-        indicator = {
-            PullToRefreshDefaults.LoadingIndicator(
-                state = pullRefreshState,
-                isRefreshing = isRefreshing,
-                modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        indicatorColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = modifier
     ) {
         content()
@@ -902,6 +895,16 @@ private fun HomeDialogHost(
     val context = LocalContext.current
     val generalPrefs = remember(context) { AppPreferences.getGeneralPrefs(context) }
     val scope = rememberCoroutineScope()
+
+    var lastPdfConvertingMessage by remember { mutableStateOf("") }
+    val activePdfConvertingMessage = (dialogState as? HomeDialogState.PdfConverting)?.message
+    if (activePdfConvertingMessage != null) {
+        lastPdfConvertingMessage = activePdfConvertingMessage
+    }
+    PdfConversionProgressDialog(
+        message = lastPdfConvertingMessage,
+        visible = activePdfConvertingMessage != null
+    )
 
     when (dialogState) {
         HomeDialogState.None -> Unit
@@ -986,34 +989,8 @@ private fun HomeDialogHost(
         }
 
         HomeDialogState.AutoloadOverride -> {
-            AlertDialog(
-                onDismissRequest = { viewModel.dismissAutoloadOverride() },
-                properties = AppDialogDefaults.Properties,
-                modifier = Modifier.promptWidth(),
-                icon = {
-                    Icon(
-                        Icons.Default.Tune,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
-                    )
-                },
-                title = {
-                    Text("Startup Preference Overridden", fontWeight = FontWeight.Bold)
-                },
-                text = {
-                    Text(
-                        "In Xournal++ Preferences > Load/Save, \"Enable autoloading of most recent file on application startup\" was detected and has been cleared to \"false\".\n\n" +
-                        "This setting conflicts with Aournal++'s \"Continue where you left off\" workspace control. You can continue launching recent notes directly from your Home Screen."
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = { viewModel.dismissAutoloadOverride() }
-                    ) {
-                        Text("Understood")
-                    }
-                }
+            dev.ilamparithi.aournalpp.ui.hub.dialog.AutoloadOverrideDialog(
+                onDismiss = { viewModel.dismissAutoloadOverride() }
             )
         }
 
@@ -1167,66 +1144,21 @@ private fun HomeDialogHost(
             )
         }
 
-        is HomeDialogState.PdfConverting -> {
-            PdfConversionProgressDialog(message = dialogState.message)
-        }
+        is HomeDialogState.PdfConverting -> Unit
 
         is HomeDialogState.RenameNote -> {
             val note = dialogState.note
-            var renameInputText by remember(note) { mutableStateOf(note.file.nameWithoutExtension) }
-            AlertDialog(
-                onDismissRequest = { viewModel.dismissDialog() },
-                properties = AppDialogDefaults.Properties,
-                modifier = Modifier.promptWidth(),
-                icon = {
-                    Icon(
-                        Icons.Default.DriveFileRenameOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
-                    )
-                },
-                title = {
-                    Text(
-                        androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.dialog_rename_title),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = renameInputText,
-                            onValueChange = { renameInputText = it },
-                            label = { Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.dialog_note_name_hint)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Sentences,
-                                autoCorrectEnabled = true,
-                                imeAction = ImeAction.Done
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(onClick = {
-                        viewModel.dismissDialog()
-                        if (renameInputText.isNotBlank()) {
-                            viewModel.renameNote(note, renameInputText) { result ->
-                                if (result.isSuccess) {
-                                    scope.launch { snackbarHostState.showSnackbar("Renamed to \"${renameInputText.trim()}\"") }
-                                } else {
-                                    scope.launch { snackbarHostState.showSnackbar("Failed to rename: ${result.exceptionOrNull()?.message}") }
-                                }
-                            }
+            dev.ilamparithi.aournalpp.ui.hub.dialog.RenameNoteDialog(
+                note = note,
+                onDismiss = { viewModel.dismissDialog() },
+                onRename = { newName ->
+                    viewModel.dismissDialog()
+                    viewModel.renameNote(note, newName) { result ->
+                        if (result.isSuccess) {
+                            scope.launch { snackbarHostState.showSnackbar("Renamed to \"${newName.trim()}\"") }
+                        } else {
+                            scope.launch { snackbarHostState.showSnackbar("Failed to rename: ${result.exceptionOrNull()?.message}") }
                         }
-                    }) {
-                        Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_rename))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { viewModel.dismissDialog() }) {
-                        Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_cancel))
                     }
                 }
             )

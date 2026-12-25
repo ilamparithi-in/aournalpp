@@ -115,7 +115,8 @@ class ConfigDiffActivity : ComponentActivity() {
 
         setContent {
             AournalTheme {
-                Scaffold(
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Scaffold(
                     topBar = {
                         TopAppBar(
                             title = {
@@ -153,6 +154,8 @@ class ConfigDiffActivity : ComponentActivity() {
                             .fillMaxSize()
                             .padding(paddingValues)
                     )
+                }
+                    dev.ilamparithi.aournalpp.ui.common.AppToastHost()
                 }
             }
         }

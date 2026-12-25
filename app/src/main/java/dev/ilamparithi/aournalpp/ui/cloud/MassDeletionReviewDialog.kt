@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -46,7 +46,7 @@ fun MassDeletionReviewDialog(
     onQuarantineAllToTrash: () -> Unit,
     onCancel: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onCancel,
         icon = {
             Icon(
@@ -121,21 +121,23 @@ fun MassDeletionReviewDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
-                onClick = onQuarantineAllToTrash,
+                onClick = { dismissDialog { onQuarantineAllToTrash() } },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Quarantine to Trash")
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Row {
-                TextButton(onClick = onCancel) {
+                TextButton(onClick = { dismissDialog { onCancel() } }) {
                     Text("Cancel (Keep All)")
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 OutlinedButton(
-                    onClick = onApproveDeletions,
+                    onClick = { dismissDialog { onApproveDeletions() } },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text("Delete Permanently")

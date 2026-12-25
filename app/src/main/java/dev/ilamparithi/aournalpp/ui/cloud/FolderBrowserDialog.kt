@@ -49,7 +49,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -606,19 +606,12 @@ fun FolderBrowserDialog(
                 }
             }
         ) { innerPadding ->
-            PullToRefreshBox(
+            dev.ilamparithi.aournalpp.ui.common.AppPullToRefreshBox(
                 isRefreshing = isLoading,
                 onRefresh = { loadFolders(currentRelativePath) },
                 state = pullRefreshState,
-                indicator = {
-                    PullToRefreshDefaults.LoadingIndicator(
-                        state = pullRefreshState,
-                        isRefreshing = isLoading,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                indicatorColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -864,7 +857,7 @@ fun FolderBrowserDialog(
     }
 
     if (showNewFolderDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showNewFolderDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
@@ -884,26 +877,29 @@ fun FolderBrowserDialog(
                 )
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
                         val cleanName = newFolderName.trim()
                         if (cleanName.isNotBlank()) {
-                            coroutineScope.launch {
-                                if (mode == FolderBrowserMode.LOCAL) {
-                                    val parent = if (currentRelativePath.isEmpty()) localRoot else File(localRoot, currentRelativePath)
-                                    val newDir = File(parent, cleanName)
-                                    newDir.mkdirs()
-                                    localFolderCache.remove(currentRelativePath)
-                                    currentRelativePath = if (currentRelativePath.isEmpty()) cleanName else "$currentRelativePath/$cleanName"
-                                } else if (serviceConfig != null) {
-                                    val newRemotePath = if (currentRelativePath.isEmpty()) cleanName else "$currentRelativePath/$cleanName"
-                                    val provider = StorageProviderFactory.createProvider(serviceConfig)
-                                    provider.createDirectory(newRemotePath)
-                                    provider.disconnect()
-                                    remoteFolderCache.remove(currentRelativePath)
-                                    currentRelativePath = newRemotePath
-                                }
+                            dismissDialog {
                                 showNewFolderDialog = false
+                                coroutineScope.launch {
+                                    if (mode == FolderBrowserMode.LOCAL) {
+                                        val parent = if (currentRelativePath.isEmpty()) localRoot else File(localRoot, currentRelativePath)
+                                        val newDir = File(parent, cleanName)
+                                        newDir.mkdirs()
+                                        localFolderCache.remove(currentRelativePath)
+                                        currentRelativePath = if (currentRelativePath.isEmpty()) cleanName else "$currentRelativePath/$cleanName"
+                                    } else if (serviceConfig != null) {
+                                        val newRemotePath = if (currentRelativePath.isEmpty()) cleanName else "$currentRelativePath/$cleanName"
+                                        val provider = StorageProviderFactory.createProvider(serviceConfig)
+                                        provider.createDirectory(newRemotePath)
+                                        provider.disconnect()
+                                        remoteFolderCache.remove(currentRelativePath)
+                                        currentRelativePath = newRemotePath
+                                    }
+                                }
                             }
                         }
                     },
@@ -913,7 +909,9 @@ fun FolderBrowserDialog(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showNewFolderDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showNewFolderDialog = false } }) {
                     Text("Cancel")
                 }
             }

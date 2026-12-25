@@ -31,7 +31,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -380,7 +380,7 @@ fun MappingSetsSubpage(
         var selectedServiceId by remember { mutableStateOf(services.firstOrNull()?.id ?: "") }
         var replaceExisting by remember { mutableStateOf(true) }
 
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { setPendingApply = null },
             title = {
                 Text(
@@ -466,12 +466,15 @@ fun MappingSetsSubpage(
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
                         val target = services.firstOrNull { it.id == selectedServiceId }
                         if (target != null) {
-                            onApplySetToService(target, set, replaceExisting)
-                            setPendingApply = null
+                            dismissDialog {
+                                onApplySetToService(target, set, replaceExisting)
+                                setPendingApply = null
+                            }
                         }
                     },
                     enabled = services.isNotEmpty() && selectedServiceId.isNotBlank()
@@ -480,7 +483,9 @@ fun MappingSetsSubpage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { setPendingApply = null }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { setPendingApply = null } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -493,7 +498,7 @@ fun MappingSetsSubpage(
         var name by remember { mutableStateOf(editing?.name ?: "") }
         var description by remember { mutableStateOf(editing?.description ?: "") }
 
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = {
                 showCreateSetDialog = false
                 setPendingEdit = null
@@ -532,6 +537,7 @@ fun MappingSetsSubpage(
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
                         if (name.isNotBlank()) {
@@ -543,11 +549,13 @@ fun MappingSetsSubpage(
                                     createdAtEpochMs = System.currentTimeMillis(),
                                     items = emptyList()
                                 )
-                            mappingRepo.saveMappingSet(setToSave)
-                            refreshSets()
-                            onShowSnackbar("Saved mapping set \"${setToSave.name}\"")
-                            showCreateSetDialog = false
-                            setPendingEdit = null
+                            dismissDialog {
+                                mappingRepo.saveMappingSet(setToSave)
+                                refreshSets()
+                                onShowSnackbar("Saved mapping set \"${setToSave.name}\"")
+                                showCreateSetDialog = false
+                                setPendingEdit = null
+                            }
                         }
                     },
                     enabled = name.isNotBlank()
@@ -556,10 +564,12 @@ fun MappingSetsSubpage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog {
                     showCreateSetDialog = false
                     setPendingEdit = null
-                }) {
+                } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -568,17 +578,20 @@ fun MappingSetsSubpage(
 
     // Dialog 3: Delete Set Confirmation Dialog
     setPendingDelete?.let { set ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { setPendingDelete = null },
             title = { Text(stringResource(R.string.dialog_delete_multi_title), fontWeight = FontWeight.Bold) },
             text = { Text("Are you sure you want to delete mapping set \"${set.name}\"?") },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        mappingRepo.deleteMappingSet(set.id)
-                        refreshSets()
-                        onShowSnackbar("Deleted mapping set \"${set.name}\"")
-                        setPendingDelete = null
+                        dismissDialog {
+                            mappingRepo.deleteMappingSet(set.id)
+                            refreshSets()
+                            onShowSnackbar("Deleted mapping set \"${set.name}\"")
+                            setPendingDelete = null
+                        }
                     },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
@@ -588,7 +601,9 @@ fun MappingSetsSubpage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { setPendingDelete = null }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { setPendingDelete = null } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

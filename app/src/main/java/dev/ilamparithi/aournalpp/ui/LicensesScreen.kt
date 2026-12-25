@@ -27,7 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -414,7 +414,7 @@ fun LicensesScreen(onBack: (() -> Unit)? = null) {
         }
 
         selectedLibraryForDialog?.let { lib ->
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = { selectedLibraryForDialog = null },
                 properties = AppDialogDefaults.Properties,
                 modifier = Modifier.promptWidth(),
@@ -458,7 +458,8 @@ fun LicensesScreen(onBack: (() -> Unit)? = null) {
                     }
                 },
                 confirmButton = {
-                    Button(onClick = { selectedLibraryForDialog = null }) {
+                    val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+                    Button(onClick = { dismissDialog { selectedLibraryForDialog = null } }) {
                         Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_cancel))
                     }
                 }

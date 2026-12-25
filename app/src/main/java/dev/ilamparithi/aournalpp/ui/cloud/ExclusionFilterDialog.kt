@@ -20,7 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -72,7 +72,7 @@ fun ExclusionFilterDialog(
     var newExtInput by remember { mutableStateOf("") }
     var newFolderInput by remember { mutableStateOf("") }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier
@@ -337,6 +337,7 @@ fun ExclusionFilterDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
                 onClick = {
                     val config = ExclusionFilterConfig(
@@ -347,14 +348,17 @@ fun ExclusionFilterDialog(
                         excludedFolderPaths = excludedFolderSet,
                         skipDefaultTransient = skipDefaultTransient
                     )
-                    onSaveFilter(config)
-                    onDismissRequest()
+                    dismissDialog {
+                        onSaveFilter(config)
+                        onDismissRequest()
+                    }
                 }
             ) {
                 Text("Save Filters")
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 ResetDefaultsButton(
                     onReset = {
@@ -368,7 +372,7 @@ fun ExclusionFilterDialog(
                     }
                 )
 
-                TextButton(onClick = onDismissRequest) {
+                TextButton(onClick = { dismissDialog { onDismissRequest() } }) {
                     Text("Cancel")
                 }
             }

@@ -19,7 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +70,7 @@ fun OnboardingCloudProviderPickerDialog(
             .sortedBy { it.displayName }
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier
@@ -96,6 +96,7 @@ fun OnboardingCloudProviderPickerDialog(
             )
         },
         text = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -110,7 +111,7 @@ fun OnboardingCloudProviderPickerDialog(
                     ProviderChoiceRow(
                         providerType = provider,
                         emphasized = true,
-                        onClick = { onSelectProvider(provider) }
+                        onClick = { dismissDialog { onSelectProvider(provider) } }
                     )
                 }
 
@@ -158,7 +159,7 @@ fun OnboardingCloudProviderPickerDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onSelectProvider(provider) }
+                                        .clickable { dismissDialog { onSelectProvider(provider) } }
                                         .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -190,7 +191,9 @@ fun OnboardingCloudProviderPickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }

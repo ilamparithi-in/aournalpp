@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenuItem
 import dev.ilamparithi.aournalpp.ui.common.AppExposedDropdownMenu
@@ -90,7 +90,7 @@ fun CustomMappingDialog(
 
     val currentSelectedService = services.firstOrNull { it.id == selectedServiceId }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth(0.92f),
@@ -263,6 +263,7 @@ fun CustomMappingDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
                 onClick = {
                     if (selectedServiceId.isNotBlank() && localPath.isNotBlank() && remotePath.isNotBlank()) {
@@ -275,8 +276,10 @@ fun CustomMappingDialog(
                             remoteFolderPath = remotePath.trim(),
                             isEnabled = isEnabled
                         )
-                        onSaveMapping(selectedServiceId, mapping)
-                        onDismissRequest()
+                        dismissDialog {
+                            onSaveMapping(selectedServiceId, mapping)
+                            onDismissRequest()
+                        }
                     }
                 },
                 enabled = selectedServiceId.isNotBlank() && localPath.isNotBlank() && remotePath.isNotBlank()
@@ -285,7 +288,9 @@ fun CustomMappingDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismissRequest() } }) {
                 Text("Cancel")
             }
         }

@@ -2,7 +2,7 @@ package dev.ilamparithi.aournalpp.ui.settings.dialogs
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,7 +19,7 @@ import dev.ilamparithi.aournalpp.ui.promptWidth
 fun CanvasRestartNoticeDialog(
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -45,8 +45,9 @@ fun CanvasRestartNoticeDialog(
             )
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
-                onClick = onDismiss
+                onClick = { dismissDialog { onDismiss() } }
             ) {
                 Text(stringResource(R.string.action_ok))
             }

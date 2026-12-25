@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -41,11 +40,7 @@ object LogShareHelper {
             }
             context.startActivity(chooser)
         } catch (e: Exception) {
-            Toast.makeText(
-                context,
-                "Unable to share log: ${e.localizedMessage ?: "Unknown error"}",
-                Toast.LENGTH_SHORT
-            ).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Unable to share log: ${e.localizedMessage ?: "Unknown error"}")
         }
     }
 
@@ -59,13 +54,9 @@ object LogShareHelper {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             @Suppress("UsePropertyAccessSyntax")
             clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-            Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(toastMessage)
         } catch (e: Exception) {
-            Toast.makeText(
-                context,
-                "Unable to copy: ${e.localizedMessage ?: "Unknown error"}",
-                Toast.LENGTH_SHORT
-            ).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Unable to copy: ${e.localizedMessage ?: "Unknown error"}")
         }
     }
 }

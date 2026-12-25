@@ -32,7 +32,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -121,7 +121,7 @@ fun SingleShareExportDialog(
         note.file.extension
     )
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -241,6 +241,7 @@ fun SingleShareExportDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -249,7 +250,7 @@ fun SingleShareExportDialog(
                 FilledTonalButton(
                     onClick = {
                         if (isActionEnabled) {
-                            onSave(sanitized, selectedFormat)
+                            dismissDialog { onSave(sanitized, selectedFormat) }
                         }
                     },
                     enabled = isActionEnabled,
@@ -268,7 +269,7 @@ fun SingleShareExportDialog(
                 Button(
                     onClick = {
                         if (isActionEnabled) {
-                            onShare(sanitized, selectedFormat)
+                            dismissDialog { onShare(sanitized, selectedFormat) }
                         }
                     },
                     enabled = isActionEnabled,
@@ -285,8 +286,10 @@ fun SingleShareExportDialog(
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
             TextButton(
-                onClick = onDismiss,
+                onClick = { dismissDialog { onDismiss() } },
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(stringResource(R.string.action_cancel))
@@ -323,7 +326,7 @@ fun BatchShareExportDialog(
         mutableStateOf(if (allXopp) ShareExportFormat.XOPP else ShareExportFormat.PDF)
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -411,13 +414,14 @@ fun BatchShareExportDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Save Button (Folder picker)
                 FilledTonalButton(
-                    onClick = { onSaveBatch(selectedFormat) },
+                    onClick = { dismissDialog { onSaveBatch(selectedFormat) } },
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
@@ -431,7 +435,7 @@ fun BatchShareExportDialog(
 
                 // Share Button (Multiple attachments)
                 Button(
-                    onClick = { onShareBatch(selectedFormat) },
+                    onClick = { dismissDialog { onShareBatch(selectedFormat) } },
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
@@ -445,8 +449,10 @@ fun BatchShareExportDialog(
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
             TextButton(
-                onClick = onDismiss,
+                onClick = { dismissDialog { onDismiss() } },
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(stringResource(R.string.action_cancel))
@@ -561,11 +567,16 @@ fun PdfHeroAnimation(
 @Composable
 fun PdfConversionProgressDialog(
     message: String,
+    visible: Boolean = true,
     onDismissRequest: () -> Unit = {}
 ) {
-    AlertDialog(
+    AppAlertDialog(
+        visible = visible,
         onDismissRequest = onDismissRequest,
-        properties = AppDialogDefaults.Properties,
+        properties = AppDialogDefaults.properties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        ),
         modifier = Modifier.promptWidth(),
         icon = {
             PdfHeroAnimation(size = 80.dp)

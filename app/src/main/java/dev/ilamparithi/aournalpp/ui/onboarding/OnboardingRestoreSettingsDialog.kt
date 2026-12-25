@@ -18,7 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.SettingsBackupRestore
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -78,7 +78,7 @@ fun OnboardingRestoreSettingsDialog(
     val dateFormatter = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     val selectedProfile = profiles.firstOrNull { it.deviceId == selectedDeviceId }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!isApplying) onSkip() },
         properties = AppDialogDefaults.properties(
             dismissOnBackPress = !isApplying,
@@ -317,17 +317,19 @@ fun OnboardingRestoreSettingsDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             if (!isLoading && !isApplying && selectedProfile != null) {
                 Button(
-                    onClick = { onRestoreSelected(selectedProfile) }
+                    onClick = { dismissDialog { onRestoreSelected(selectedProfile) } }
                 ) {
                     Text(stringResource(R.string.onboarding_restore_settings_action))
                 }
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             if (!isApplying) {
-                TextButton(onClick = onSkip) {
+                TextButton(onClick = { dismissDialog { onSkip() } }) {
                     Text(
                         text = if (profiles.isEmpty() && !isLoading) {
                             stringResource(R.string.action_continue)

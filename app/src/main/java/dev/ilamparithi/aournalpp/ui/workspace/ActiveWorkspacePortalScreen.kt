@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.res.Configuration
@@ -41,7 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -144,7 +143,7 @@ fun ActiveWorkspacePortalScreen(
         val pending = pendingSingleExport
         pendingSingleExport = null
         if (uri != null && pending != null) {
-            Toast.makeText(context, "Saving \"${pending.customName}\"...", Toast.LENGTH_SHORT).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Saving \"${pending.customName}\"...")
             scope.launch {
                 val result = repository.exportDocumentToUri(
                     context = context,
@@ -155,13 +154,9 @@ fun ActiveWorkspacePortalScreen(
                 )
                 if (result.isSuccess) {
                     val ext = if (pending.format == DocumentRepository.ShareExportFormat.PDF) "pdf" else "xopp"
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.msg_exported_success, "${pending.customName}.$ext"),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.msg_exported_success, "${pending.customName}.$ext"))
                 } else {
-                    Toast.makeText(context, "Export failed: ${result.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
+                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Export failed: ${result.exceptionOrNull()?.message}")
                 }
             }
         }
@@ -214,7 +209,7 @@ fun ActiveWorkspacePortalScreen(
         }
 
         if (targetFile == null || !targetFile.exists()) {
-            Toast.makeText(context, context.getString(R.string.toast_save_unable_to_send), Toast.LENGTH_SHORT).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.toast_save_unable_to_send))
             launchCanvasWindow(window.id)
             return
         }
@@ -226,7 +221,7 @@ fun ActiveWorkspacePortalScreen(
     fun requestSaveAndShare(window: ActiveWindowEntry) {
         isSavingForShare = true
         pendingShareWindow = window
-        Toast.makeText(context, "Saving \"${window.cleanTitle}\"...", Toast.LENGTH_SHORT).show()
+        dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Saving \"${window.cleanTitle}\"...")
         val intent = Intent(CanvasCommandReceiver.ACTION_REQUEST_SAVE_WINDOW).apply {
             setPackage(context.packageName)
             putExtra("target_window_id", window.id)
@@ -282,11 +277,7 @@ fun ActiveWorkspacePortalScreen(
                         val wasClosing = isClosingSession
                         isClosingSession = false
                         if (wasClosing) {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.toast_all_saved_closed),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.toast_all_saved_closed))
                         }
                         onNavigateHome()
                     }
@@ -294,20 +285,12 @@ fun ActiveWorkspacePortalScreen(
                         isClosingSession = false
                         val noteName = intent.getStringExtra("conflicting_note") ?: ""
                         val targetWid = intent.getStringExtra("target_wid") ?: ""
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.toast_conflict_detected, noteName),
-                            Toast.LENGTH_LONG
-                        ).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.toast_conflict_detected, noteName), dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                         launchCanvasWindow(targetWid)
                     }
                     CanvasCommandReceiver.ACTION_PARALLEL_CLOSE_BLOCKING -> {
                         isClosingSession = false
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.toast_dialog_blocking),
-                            Toast.LENGTH_LONG
-                        ).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.toast_dialog_blocking), dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                         val fallbackWid = workspaceState?.windows?.firstOrNull()?.id ?: ""
                         launchCanvasWindow(fallbackWid)
                     }
@@ -335,11 +318,7 @@ fun ActiveWorkspacePortalScreen(
                         isSavingForShare = false
                         val targetWid = intent.getStringExtra("target_window_id") ?: ""
                         pendingShareWindow = null
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.toast_save_unable_to_send),
-                            Toast.LENGTH_LONG
-                        ).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.toast_save_unable_to_send), dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                         launchCanvasWindow(targetWid)
                     }
                 }
@@ -374,11 +353,7 @@ fun ActiveWorkspacePortalScreen(
                 val pending = pendingShareWindow
                 pendingShareWindow = null
                 if (pending != null) {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.toast_save_unable_to_send),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.toast_save_unable_to_send), dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                     launchCanvasWindow(pending.id)
                 }
             }
@@ -664,7 +639,7 @@ fun ActiveWorkspacePortalScreen(
             },
             onShare = { sanitizedName, format ->
                 shareExportNote = null
-                Toast.makeText(context, "Preparing to share \"$sanitizedName\"...", Toast.LENGTH_SHORT).show()
+                dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Preparing to share \"$sanitizedName\"...")
                 scope.launch {
                     val result = repository.shareUnifiedDocuments(
                         context = context,
@@ -674,7 +649,7 @@ fun ActiveWorkspacePortalScreen(
                         pdfExportManager = pdfExportManager
                     )
                     if (result.isFailure) {
-                        Toast.makeText(context, "Failed to share: ${result.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Failed to share: ${result.exceptionOrNull()?.message}")
                     }
                 }
             }
@@ -683,7 +658,7 @@ fun ActiveWorkspacePortalScreen(
 
     // Native Material 3 Confirmation Prompt: "Save before sharing? <No> <Yes>"
     savePromptWindow?.let { win ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { savePromptWindow = null },
             title = {
                 Text(
@@ -699,21 +674,26 @@ fun ActiveWorkspacePortalScreen(
                 )
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        savePromptWindow = null
-                        requestSaveAndShare(win)
+                        dismissDialog {
+                            savePromptWindow = null
+                            requestSaveAndShare(win)
+                        }
                     }
                 ) {
                     Text(stringResource(R.string.action_yes))
                 }
             },
             dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
                 TextButton(
-                    onClick = {
+                    onClick = { dismissDialog {
                         savePromptWindow = null
                         proceedToShare(win)
-                    }
+                    } }
                 ) {
                     Text(stringResource(R.string.action_no))
                 }

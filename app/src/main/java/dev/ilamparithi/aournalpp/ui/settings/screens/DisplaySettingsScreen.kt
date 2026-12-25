@@ -1,6 +1,5 @@
 package dev.ilamparithi.aournalpp.ui.settings.screens
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -310,7 +309,7 @@ fun DisplaySettingsScreen(
                                         .pointerInput(Unit) {
                                             detectTapGestures(
                                                 onTap = {
-                                                    Toast.makeText(context, resetPrompt, Toast.LENGTH_SHORT).show()
+                                                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show(resetPrompt)
                                                 },
                                                 onLongPress = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -575,7 +574,7 @@ fun DisplaySettingsScreen(
                                                 .pointerInput(Unit) {
                                                     detectTapGestures(
                                                         onTap = {
-                                                            Toast.makeText(context, resetPrompt, Toast.LENGTH_SHORT).show()
+                                                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(resetPrompt)
                                                         },
                                                         onLongPress = {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)

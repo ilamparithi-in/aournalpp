@@ -10,7 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +32,7 @@ fun StoragePermissionPromptDialog(
     onDismiss: () -> Unit,
     onRequestPermission: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -49,12 +49,15 @@ fun StoragePermissionPromptDialog(
             Text(stringResource(R.string.onboarding_storage_desc))
         },
         confirmButton = {
-            Button(onClick = onRequestPermission) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+            Button(onClick = { dismissDialog { onRequestPermission() } }) {
                 Text(stringResource(R.string.onboarding_storage_grant_action))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.onboarding_storage_skip_action))
             }
         }
@@ -71,7 +74,7 @@ fun EmergencyRecoveryDialog(
 ) {
     val dateStr = FormatUtils.formatDateTimeMedium(emergencyFile.lastModified())
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -88,16 +91,18 @@ fun EmergencyRecoveryDialog(
             Text(stringResource(R.string.dialog_emergency_recovery_body, dateStr))
         },
         confirmButton = {
-            Button(onClick = onOpenNow) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+            Button(onClick = { dismissDialog { onOpenNow() } }) {
                 Text(stringResource(R.string.action_open_now))
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Row {
-                TextButton(onClick = onSaveAsNote) {
+                TextButton(onClick = { dismissDialog { onSaveAsNote() } }) {
                     Text(stringResource(R.string.action_save_as_note))
                 }
-                TextButton(onClick = onDiscard) {
+                TextButton(onClick = { dismissDialog { onDiscard() } }) {
                     Text(stringResource(R.string.action_discard), color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -109,7 +114,7 @@ fun EmergencyRecoveryDialog(
 fun AutoloadOverrideDialog(
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -128,7 +133,8 @@ fun AutoloadOverrideDialog(
             Text(stringResource(R.string.dialog_autoload_override_body))
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+            Button(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.action_got_it))
             }
         }

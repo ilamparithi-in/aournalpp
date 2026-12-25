@@ -89,3 +89,7 @@ All accessibility description builders and utility functions must be covered by 
 ### Amendment (December 2026 — Contrast Utility & Card Semantics Extraction)
 - **WCAG Contrast Collision Detection (`b771333`)**: Added `AccessibleColorUtils` (with `AccessibleColorUtilsTest`) to verify luminance and resolve contrast collisions in `SettingsIconBadge`.
 - **Shared Card Semantics (`031606c`, `c74206a`)**: Extracted note/folder card semantic builders into `NoteCardSemantics.kt` with `@Immutable` `NoteActionLabels` / `FolderActionLabels` resolved once per screen instead of per card.
+
+### Amendment (December 2026 — ADR 0025 Motion, Reduced Animations & Live Regions)
+- All custom in-bounds vertical-expand overlays (`AppSnackbarHost`, `AppToastHost`, `AppAlertDialog`/`AppBasicAlertDialog`, `AppDropdownMenu`, `AppExposedDropdownMenu`), `AppPullToRefreshBox`, and `AppFabContainerMenu` honor `LocalMotionPreferences.current.reduceAnimations` (in-app toggle + Android `ANIMATOR_DURATION_SCALE` / `TRANSITION_ANIMATION_SCALE`), replacing spatial slides, morphs, scales, and content pull-down with short non-spatial fades (`120 ms` enter / `90 ms` exit) or static progress indicators.
+- `AppSnackbarHost` and `AppToastHost` preserve `LiveRegionMode.Polite`, semantic `dismiss` actions, and `AccessibilityManager.calculateRecommendedTimeoutMillis(...)` timeout extensions. See [ADR 0025](0025-m3-vertical-expand-transitions-and-motion-components.md).

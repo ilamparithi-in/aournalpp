@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,7 +54,7 @@ fun FolderMigrationDialog(
     val targetName = File(targetPath).name.ifBlank { targetPath }
     val sizeText = Formatter.formatShortFileSize(context, stats.totalBytes)
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!isMigrating) onDismiss() },
         properties = AppDialogDefaults.properties(
             dismissOnBackPress = !isMigrating,
@@ -160,15 +160,17 @@ fun FolderMigrationDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             if (!isMigrating && stats.fileCount == 0) {
-                Button(onClick = { onSelectMode(FolderMigrationMode.NONE) }) {
+                Button(onClick = { dismissDialog { onSelectMode(FolderMigrationMode.NONE) } }) {
                     Text(stringResource(R.string.folder_migration_switch_action))
                 }
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             if (!isMigrating && stats.fileCount == 0) {
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = { dismissDialog { onDismiss() } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

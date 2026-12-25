@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -155,7 +155,7 @@ fun CloudBackupSettingsScreen(
     )
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { dev.ilamparithi.aournalpp.ui.common.AppSnackbarHost(snackbarHostState) },
         topBar = {
             if (showTopBar) {
                 TopAppBar(
@@ -254,7 +254,6 @@ fun CloudBackupSettingsScreen(
                                 value = remotePolicy.displayName,
                                 onValueChange = {},
                                 readOnly = true,
-                                supportingText = { Text(remotePolicy.description) },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = remoteExpanded) },
                                 shape = AppMenuDefaults.anchorFieldShape,
                                 modifier = Modifier
@@ -283,6 +282,12 @@ fun CloudBackupSettingsScreen(
                                 }
                             }
                         }
+                        Text(
+                            text = remotePolicy.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                        )
                     }
 
                     HorizontalDivider(
@@ -316,7 +321,6 @@ fun CloudBackupSettingsScreen(
                                 value = localPolicy.displayName,
                                 onValueChange = {},
                                 readOnly = true,
-                                supportingText = { Text(localPolicy.description) },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = localExpanded) },
                                 shape = AppMenuDefaults.anchorFieldShape,
                                 modifier = Modifier
@@ -345,6 +349,12 @@ fun CloudBackupSettingsScreen(
                                 }
                             }
                         }
+                        Text(
+                            text = localPolicy.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                        )
                     }
 
                     HorizontalDivider(
@@ -1003,7 +1013,7 @@ fun CloudBackupSettingsScreen(
             initialMinute = dailyMinute,
             is24Hour = false
         )
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showTimePickerDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
@@ -1023,16 +1033,19 @@ fun CloudBackupSettingsScreen(
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        dailyHour = timePickerState.hour
-                        dailyMinute = timePickerState.minute
-                        backupPrefs.dailyScheduledHour = timePickerState.hour
-                        backupPrefs.dailyScheduledMinute = timePickerState.minute
-                        BackupScheduler.updateSchedules(context)
-                        showTimePickerDialog = false
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Daily sync scheduled for ${FormatUtils.formatTime(dailyHour, dailyMinute)}")
+                        dismissDialog {
+                            dailyHour = timePickerState.hour
+                            dailyMinute = timePickerState.minute
+                            backupPrefs.dailyScheduledHour = timePickerState.hour
+                            backupPrefs.dailyScheduledMinute = timePickerState.minute
+                            BackupScheduler.updateSchedules(context)
+                            showTimePickerDialog = false
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("Daily sync scheduled for ${FormatUtils.formatTime(dailyHour, dailyMinute)}")
+                            }
                         }
                     }
                 ) {
@@ -1040,7 +1053,9 @@ fun CloudBackupSettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showTimePickerDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showTimePickerDialog = false } }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }
@@ -1049,63 +1064,18 @@ fun CloudBackupSettingsScreen(
 
     // Device Rename Dialog
     if (showDeviceRenameDialog) {
-        var editName by remember {
-            mutableStateOf(DeviceIdentity.getCustomDeviceName(context) ?: DeviceIdentity.getDeviceName())
-        }
-        AlertDialog(
-            onDismissRequest = { showDeviceRenameDialog = false },
-            properties = AppDialogDefaults.Properties,
-            modifier = Modifier.promptWidth(),
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.TabletAndroid,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
+        dev.ilamparithi.aournalpp.ui.cloud.DeviceRenameDialog(
+            initialName = DeviceIdentity.getCustomDeviceName(context) ?: DeviceIdentity.getDeviceName(),
+            onDismiss = { showDeviceRenameDialog = false },
+            onSave = { name ->
+                DeviceIdentity.setCustomDeviceName(context, name)
+                deviceName = DeviceIdentity.getEffectiveDeviceName(context)
+                showDeviceRenameDialog = false
             },
-            title = { Text(stringResource(R.string.cloud_device_rename_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = stringResource(R.string.cloud_device_rename_dialog_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = editName,
-                        onValueChange = { editName = it },
-                        label = { Text(stringResource(R.string.cloud_device_rename_field_label)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        DeviceIdentity.setCustomDeviceName(context, editName.trim())
-                        deviceName = DeviceIdentity.getEffectiveDeviceName(context)
-                        showDeviceRenameDialog = false
-                    }
-                ) {
-                    Text(stringResource(android.R.string.ok))
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = {
-                            DeviceIdentity.setCustomDeviceName(context, null)
-                            deviceName = DeviceIdentity.getEffectiveDeviceName(context)
-                            showDeviceRenameDialog = false
-                        }
-                    ) {
-                        Text(stringResource(R.string.cloud_device_reset_default))
-                    }
-                    TextButton(onClick = { showDeviceRenameDialog = false }) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
-                }
+            onResetDefault = {
+                DeviceIdentity.setCustomDeviceName(context, null)
+                deviceName = DeviceIdentity.getEffectiveDeviceName(context)
+                showDeviceRenameDialog = false
             }
         )
     }

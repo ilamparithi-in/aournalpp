@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenuItem
@@ -197,7 +197,7 @@ fun ServiceConfigDialog(
         )
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -1046,6 +1046,7 @@ fun ServiceConfigDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
                 onClick = {
                     val config = buildCurrentConfig()
@@ -1056,8 +1057,10 @@ fun ServiceConfigDialog(
                         uniquenessErrorMessage = "An account for this server and user is already configured as '${collision.name}'. Each service must target a unique account."
                     } else {
                         uniquenessErrorMessage = null
-                        onSaveService(config)
-                        onDismissRequest()
+                        dismissDialog {
+                            onSaveService(config)
+                            onDismissRequest()
+                        }
                     }
                 }
             ) {
@@ -1065,6 +1068,7 @@ fun ServiceConfigDialog(
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
@@ -1102,7 +1106,7 @@ fun ServiceConfigDialog(
                     Text("Test Connection")
                 }
 
-                TextButton(onClick = onDismissRequest) {
+                TextButton(onClick = { dismissDialog { onDismissRequest() } }) {
                     Text("Cancel")
                 }
             }

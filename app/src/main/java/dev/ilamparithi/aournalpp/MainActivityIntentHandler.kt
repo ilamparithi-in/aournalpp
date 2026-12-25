@@ -3,7 +3,6 @@ package dev.ilamparithi.aournalpp
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import android.widget.Toast
 import dev.ilamparithi.aournalpp.backup.model.StorageProviderType
 import dev.ilamparithi.aournalpp.backup.security.CredentialsVault
 import dev.ilamparithi.aournalpp.backup.security.GoogleOAuthManager
@@ -101,11 +100,7 @@ class MainActivityIntentHandler(
                         }
                         Log.i(TAG, "Successfully authenticated Google Drive for ${tokenResponse.userEmail}")
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(
-                                context,
-                                "Google Drive connected: ${tokenResponse.userEmail ?: "Authorized"}",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Google Drive connected: ${tokenResponse.userEmail ?: "Authorized"}")
                         }
                     } else {
                         Log.e(TAG, "Google OAuth token exchange failed: ${result.exceptionOrNull()?.message}")
@@ -163,11 +158,7 @@ class MainActivityIntentHandler(
                         Log.i(TAG, "Unsupported file type '${detection.detectedMimeType}' for $uri. Redirecting to external app.")
                         stagedFile.delete()
 
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.unsupported_file_redirecting, detection.detectedMimeType),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.unsupported_file_redirecting, detection.detectedMimeType))
 
                         val redirected = FileTypeDetector.redirectIntent(
                             context = context,
@@ -175,11 +166,7 @@ class MainActivityIntentHandler(
                             detectedMimeType = detection.detectedMimeType
                         )
                         if (!redirected) {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.unsupported_file_no_app, detection.detectedMimeType),
-                                Toast.LENGTH_LONG
-                            ).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.unsupported_file_no_app, detection.detectedMimeType), dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                         }
                         return@launch
                     }

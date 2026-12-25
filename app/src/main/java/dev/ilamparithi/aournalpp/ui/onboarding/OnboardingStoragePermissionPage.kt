@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -82,7 +82,7 @@ fun OnboardingStoragePermissionPage(
     var showExplanationDialog by remember { mutableStateOf(false) }
 
     if (showExplanationDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showExplanationDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
@@ -113,13 +113,16 @@ fun OnboardingStoragePermissionPage(
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showExplanationDialog = false
-                        try {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(ANDROID_STORAGE_LIMITATIONS_WIKI_URL))
-                            context.startActivity(intent)
-                        } catch (_: Exception) {}
+                        dismissDialog {
+                            showExplanationDialog = false
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(ANDROID_STORAGE_LIMITATIONS_WIKI_URL))
+                                context.startActivity(intent)
+                            } catch (_: Exception) {}
+                        }
                     }
                 ) {
                     Icon(
@@ -132,7 +135,9 @@ fun OnboardingStoragePermissionPage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showExplanationDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showExplanationDialog = false } }) {
                     Text(stringResource(R.string.action_close))
                 }
             }

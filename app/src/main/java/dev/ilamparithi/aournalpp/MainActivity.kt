@@ -42,7 +42,7 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderCopy
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -92,7 +92,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import android.widget.Toast
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -385,11 +384,7 @@ class MainActivity : ComponentActivity() {
                                                 count,
                                                 count
                                             )
-                                            android.widget.Toast.makeText(
-                                                this@MainActivity,
-                                                msg,
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
+                                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(msg)
                                         }
                                         if (emergencyManager.isRecoveredSessionRunning) {
                                             emergencyManager.isRecoveredSessionRunning = false
@@ -453,7 +448,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         if (isOnboardingCompleted && isStorageRevokedPostOnboarding) {
-                            AlertDialog(
+                            AppAlertDialog(
                                 onDismissRequest = { /* Non-dismissible */ },
                                 properties = androidx.compose.ui.window.DialogProperties(
                                     dismissOnBackPress = false,
@@ -492,8 +487,10 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
                                     androidx.compose.material3.TextButton(
-                                        onClick = {
+                                        onClick = { dismissDialog {
                                             val localEnv = LinuxEnvironment(this@MainActivity)
                                             val appDataPath = localEnv.appDataNotesDir.absolutePath
                                             localEnv.setNotesDirectory(appDataPath, syncConfigFromOld = false)
@@ -504,7 +501,7 @@ class MainActivity : ComponentActivity() {
                                                 LinuxEnvironment.PREF_KEY_NOTES_DIR
                                             )
                                             isStorageRevokedPostOnboarding = !hasActiveStorageAccess(this@MainActivity, localEnv)
-                                        }
+                                        } }
                                     ) {
                                         Text(stringResource(R.string.action_switch_to_app_data))
                                     }
@@ -517,7 +514,7 @@ class MainActivity : ComponentActivity() {
                                 BackupPreferences(this@MainActivity).resetAppDataBackupReminderCount()
                                 showAppDataBackupReminder = false
                             }
-                            AlertDialog(
+                            AppAlertDialog(
                                 onDismissRequest = dismissAsRemindLater,
                                 properties = androidx.compose.ui.window.DialogProperties(
                                     dismissOnBackPress = true,
@@ -541,30 +538,36 @@ class MainActivity : ComponentActivity() {
                                     Text(stringResource(R.string.cloud_backup_reminder_desc))
                                 },
                                 confirmButton = {
+                                    val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                                     Button(
                                         onClick = {
-                                            BackupPreferences(this@MainActivity).resetAppDataBackupReminderCount()
-                                            showAppDataBackupReminder = false
-                                            pendingTabNavigation.value = AppTab.CLOUD.id
+                                            dismissDialog {
+                                                BackupPreferences(this@MainActivity).resetAppDataBackupReminderCount()
+                                                showAppDataBackupReminder = false
+                                                pendingTabNavigation.value = AppTab.CLOUD.id
+                                            }
                                         }
                                     ) {
                                         Text(stringResource(R.string.action_set_up_backup))
                                     }
                                 },
                                 dismissButton = {
+                                    val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                                     Row {
                                         androidx.compose.material3.TextButton(
                                             onClick = {
-                                                val prefs = BackupPreferences(this@MainActivity)
-                                                prefs.resetAppDataBackupReminderCount()
-                                                prefs.isAppDataBackupReminderNever = true
-                                                showAppDataBackupReminder = false
+                                                dismissDialog {
+                                                    val prefs = BackupPreferences(this@MainActivity)
+                                                    prefs.resetAppDataBackupReminderCount()
+                                                    prefs.isAppDataBackupReminderNever = true
+                                                    showAppDataBackupReminder = false
+                                                }
                                             }
                                         ) {
                                             Text(stringResource(R.string.action_never_remind))
                                         }
                                         androidx.compose.material3.TextButton(
-                                            onClick = dismissAsRemindLater
+                                            onClick = { dismissDialog { dismissAsRemindLater() } }
                                         ) {
                                             Text(stringResource(R.string.action_remind_me_later))
                                         }
@@ -708,7 +711,7 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = { showEmergencySaveNameDialog.value = false },
                                 onSaveSuccess = { savedFile ->
                                     onEmergencySaveResolved()
-                                    android.widget.Toast.makeText(this@MainActivity, "Saved recovered note as \"${savedFile.name}\"", android.widget.Toast.LENGTH_SHORT).show()
+                                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Saved recovered note as \"${savedFile.name}\"")
                                 },
                                 onFolderCreated = {}
                             )
@@ -777,6 +780,7 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                    dev.ilamparithi.aournalpp.ui.common.AppToastHost()
                 }
             }
         }

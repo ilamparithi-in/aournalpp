@@ -11,7 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -44,7 +44,7 @@ fun AutosaveResolutionDialog(
 ) {
     val isNewer = autosaveInfo.isAutosaveNewer
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -128,9 +128,10 @@ fun AutosaveResolutionDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             if (isNewer) {
                 Button(
-                    onClick = onReplaceWithAutosave,
+                    onClick = { dismissDialog { onReplaceWithAutosave() } },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -141,7 +142,7 @@ fun AutosaveResolutionDialog(
                 }
             } else {
                 Button(
-                    onClick = onKeepExisting,
+                    onClick = { dismissDialog { onKeepExisting() } },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -153,20 +154,21 @@ fun AutosaveResolutionDialog(
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onKeepBoth) {
+                TextButton(onClick = { dismissDialog { onKeepBoth() } }) {
                     Text("Keep Both")
                 }
                 if (isNewer) {
-                    TextButton(onClick = onKeepExisting) {
+                    TextButton(onClick = { dismissDialog { onKeepExisting() } }) {
                         Text("Keep Existing")
                     }
                 } else {
                     OutlinedButton(
-                        onClick = onReplaceWithAutosave,
+                        onClick = { dismissDialog { onReplaceWithAutosave() } },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error

@@ -1,6 +1,5 @@
 package dev.ilamparithi.aournalpp.ui.common
 
-import android.widget.Toast
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -97,7 +96,7 @@ fun AppIconButton(
             }
         }
         if (tooltip.isNotBlank()) {
-            Toast.makeText(context, tooltip, Toast.LENGTH_SHORT).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(tooltip)
         }
         onLongClick?.invoke()
     }
@@ -175,7 +174,7 @@ fun AppFilledTonalIconButton(
             }
         }
         if (tooltip.isNotBlank()) {
-            Toast.makeText(context, tooltip, Toast.LENGTH_SHORT).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(tooltip)
         }
         onLongClick?.invoke()
     }

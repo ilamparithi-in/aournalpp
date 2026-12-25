@@ -13,7 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,7 +79,7 @@ fun FileNamePromptDialog(
     val sanitized = FileNameTemplateEngine.sanitizeFileName(textFieldValue.text)
     val isError = textFieldValue.text.isNotBlank() && sanitized.isEmpty()
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -178,8 +178,10 @@ fun FileNamePromptDialog(
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
             TextButton(
-                onClick = onDismiss,
+                onClick = { dismissDialog { onDismiss() } },
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_cancel))

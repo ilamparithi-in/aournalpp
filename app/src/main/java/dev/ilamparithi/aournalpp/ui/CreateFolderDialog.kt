@@ -2,11 +2,8 @@ package dev.ilamparithi.aournalpp.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -17,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,11 +21,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import dev.ilamparithi.aournalpp.R
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
+import dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss
 import java.io.File
 
 /**
@@ -62,40 +60,36 @@ fun CreateFolderDialog(
     var selectedFolderEmoji by remember { mutableStateOf(initialEmoji) }
     var selectedFolderIconType by remember { mutableStateOf(initialIconType) }
 
-    Dialog(
+    AppAlertDialog(
         onDismissRequest = { if (!isCreating) onDismiss() },
-        properties = AppDialogDefaults.Properties
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            modifier = Modifier.promptWidth()
-        ) {
+        properties = AppDialogDefaults.properties(
+            dismissOnBackPress = !isCreating,
+            dismissOnClickOutside = !isCreating
+        ),
+        modifier = Modifier.promptWidth(),
+        icon = {
+            Icon(
+                imageVector = Icons.Default.CreateNewFolder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = {
+            Text(
+                text = title,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CreateNewFolder,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
                 OutlinedTextField(
                     value = newFolderName,
                     onValueChange = { newFolderName = it },
-                    label = { Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.dialog_folder_name_hint)) },
+                    label = { Text(stringResource(R.string.dialog_folder_name_hint)) },
                     placeholder = { Text("e.g. Physics, Sketches") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
@@ -109,7 +103,7 @@ fun CreateFolderDialog(
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_change_emoji), style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.action_change_emoji), style = MaterialTheme.typography.labelMedium)
                     FolderIconPickerRow(
                         selectedEmoji = selectedFolderEmoji,
                         selectedIconType = selectedFolderIconType,
@@ -121,39 +115,39 @@ fun CreateFolderDialog(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_change_color), style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.action_change_color), style = MaterialTheme.typography.labelMedium)
                     FolderColorPickerRow(
                         selectedColorHex = selectedFolderColor,
                         onColorSelected = { selectedFolderColor = it }
                     )
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        enabled = !isCreating
-                    ) {
-                        Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            val dismissDialog = LocalDialogDismiss.current
+            Button(
+                onClick = {
+                    val trimmed = newFolderName.trim()
+                    if (trimmed.isNotBlank() && !isCreating) {
+                        dismissDialog {
+                            onCreate(trimmed, selectedFolderColor, selectedFolderEmoji, selectedFolderIconType)
+                        }
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            val trimmed = newFolderName.trim()
-                            if (trimmed.isNotBlank() && !isCreating) {
-                                onCreate(trimmed, selectedFolderColor, selectedFolderEmoji, selectedFolderIconType)
-                            }
-                        },
-                        enabled = newFolderName.isNotBlank() && !isCreating,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(confirmButtonLabel)
-                    }
-                }
+                },
+                enabled = newFolderName.isNotBlank() && !isCreating,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(confirmButtonLabel)
+            }
+        },
+        dismissButton = {
+            val dismissDialog = LocalDialogDismiss.current
+            TextButton(
+                onClick = { dismissDialog { onDismiss() } },
+                enabled = !isCreating
+            ) {
+                Text(stringResource(R.string.action_cancel))
             }
         }
-    }
+    )
 }

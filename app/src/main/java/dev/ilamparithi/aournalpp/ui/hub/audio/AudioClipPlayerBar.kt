@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -939,11 +938,7 @@ fun AudioClipPlayerBar(
     val handleCycleSpeed = {
         val next = nextPlaybackSpeed(playbackSpeed)
         playbackSpeed = next
-        Toast.makeText(
-            context,
-            "Playback speed: ${formatPlaybackSpeed(next)}×",
-            Toast.LENGTH_SHORT
-        ).show()
+        dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Playback speed: ${formatPlaybackSpeed(next)}×")
     }
 
     val handleDismiss = {

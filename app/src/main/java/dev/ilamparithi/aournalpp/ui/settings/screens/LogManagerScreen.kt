@@ -51,7 +51,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -145,15 +145,18 @@ fun LogManagerScreen(
     }
 
     if (showClearConfirmationDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showClearConfirmationDialog = false },
             title = { Text(stringResource(R.string.log_manager_clear_dialog_title)) },
             text = { Text(stringResource(R.string.log_manager_clear_dialog_desc)) },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        viewModel.clearAllCrashReports()
-                        showClearConfirmationDialog = false
+                        dismissDialog {
+                            viewModel.clearAllCrashReports()
+                            showClearConfirmationDialog = false
+                        }
                     },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -164,7 +167,9 @@ fun LogManagerScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearConfirmationDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showClearConfirmationDialog = false } }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }
@@ -183,7 +188,7 @@ fun LogManagerScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { dev.ilamparithi.aournalpp.ui.common.AppSnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {

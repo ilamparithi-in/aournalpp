@@ -53,3 +53,8 @@ Per Material 3 transition pattern guidelines (`m3.material.io/styles/motion/tran
 ## Consequences
 - Cohesive, low-motion Material 3 forward/backward transitions across viewport and toolbar titles (zero spring bounce, zero full-width flash).
 - Zero double-`ACTIVATE` races, zero recycled-bitmap crashes across rotations, and accurate preview isolation between fullscreen and split-stage windows.
+
+---
+
+## Amendment (December 2026 — Scope Extension via ADR 0025)
+- `M3Transitions.kt` now also centralizes pure frame calculators and timing specs for all in-bounds component motion (`MenuVerticalExpand`, `SnackbarVerticalExpand`, `DialogVerticalExpand`, `evaluatePullToRefreshFrame`, and `evaluateFabTransformFrame`), consumed by `M3VerticalExpandContainer`, `AppPullToRefreshBox`, `AppFabContainerMenu`, `AppSnackbarHost`, `AppToastHost`, and `AppAlertDialog`. See [ADR 0025](0025-m3-vertical-expand-transitions-and-motion-components.md).

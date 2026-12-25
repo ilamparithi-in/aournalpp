@@ -52,8 +52,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
+import dev.ilamparithi.aournalpp.ui.common.AppBasicAlertDialog
+import dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.logging.CrashReport
 import dev.ilamparithi.aournalpp.logging.CrashType
@@ -78,31 +79,19 @@ fun CrashDetailsDialog(
     val copiedToastMsg = stringResource(R.string.log_manager_copied_toast)
     val shareChooserTitle = stringResource(R.string.log_manager_share_report)
 
-    Dialog(
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
+    AppBasicAlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+        properties = AppDialogDefaults.Properties,
+        modifier = Modifier
+            .widthIn(min = 280.dp, max = 800.dp)
+            .fillMaxWidth(if (isCompact) 0.95f else 0.85f)
+            .fillMaxHeight(0.92f)
     ) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+        val dismissDialog = LocalDialogDismiss.current
+        Column(
+            modifier = Modifier.padding(20.dp)
         ) {
-            val isCompact = maxWidth < 600.dp
-            Surface(
-                modifier = Modifier
-                    .widthIn(min = 280.dp, max = 800.dp)
-                    .fillMaxWidth(if (isCompact) 0.95f else 0.85f)
-                    .fillMaxHeight(0.92f)
-                    .clip(RoundedCornerShape(28.dp)),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp
-            ) {
-            Column(
-                modifier = Modifier.padding(20.dp)
-            ) {
                 // Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -134,7 +123,7 @@ fun CrashDetailsDialog(
                     }
 
                     IconButton(
-                        onClick = onDismiss,
+                        onClick = { dismissDialog { onDismiss() } },
                         modifier = Modifier.minTouchTarget()
                     ) {
                         Icon(
@@ -315,8 +304,10 @@ fun CrashDetailsDialog(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            onDelete(report.id)
-                            onDismiss()
+                            dismissDialog {
+                                onDelete(report.id)
+                                onDismiss()
+                            }
                         },
                         modifier = Modifier.minTouchTarget()
                     ) {
@@ -380,8 +371,6 @@ fun CrashDetailsDialog(
                     }
                 }
             }
-        }
-        }
     }
 }
 

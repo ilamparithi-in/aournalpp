@@ -1,6 +1,6 @@
 package dev.ilamparithi.aournalpp.ui.settings.components
 
-import android.widget.Toast
+import dev.ilamparithi.aournalpp.ui.common.AppToastController
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -62,13 +62,8 @@ fun ValueEditPill(
         mutableStateOf(TextFieldValue(value.toString(), TextRange(value.toString().length)))
     }
 
-    var activeToast by remember { mutableStateOf<Toast?>(null) }
-
     fun showLimitToast() {
-        activeToast?.cancel()
-        activeToast = Toast.makeText(context, limitToastMessage, Toast.LENGTH_SHORT).apply {
-            show()
-        }
+        AppToastController.show(limitToastMessage)
     }
 
     // Synchronize with external value changes (slider movement, reset button) when not actively typing
@@ -213,13 +208,8 @@ fun DecimalValueEditPill(
         mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length)))
     }
 
-    var activeToast by remember { mutableStateOf<Toast?>(null) }
-
     fun showLimitToast() {
-        activeToast?.cancel()
-        activeToast = Toast.makeText(context, limitToastMessage, Toast.LENGTH_SHORT).apply {
-            show()
-        }
+        AppToastController.show(limitToastMessage)
     }
 
     LaunchedEffect(value) {

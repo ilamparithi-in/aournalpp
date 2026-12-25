@@ -51,11 +51,7 @@ fun <T> ViewModeCycleButton(
         onClick = {
             val nextOption = nextViewModeOption(currentMode, options)
             onModeSelected(nextOption.mode)
-            Toast.makeText(
-                context,
-                context.getString(nextOption.labelRes),
-                Toast.LENGTH_SHORT
-            ).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(nextOption.labelRes))
         },
         tooltip = currentLabel,
         modifier = modifier

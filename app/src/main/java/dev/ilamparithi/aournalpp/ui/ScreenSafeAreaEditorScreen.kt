@@ -42,7 +42,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedCard
@@ -193,7 +193,7 @@ fun ScreenSafeAreaEditorScreen(
     }
 
     if (showDiscardConfirmDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDiscardConfirmDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
@@ -207,18 +207,21 @@ fun ScreenSafeAreaEditorScreen(
             title = { Text("Discard Changes?") },
             text = { Text("You have unsaved safe area calibration changes. Are you sure you want to discard them?") },
             dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
                 TextButton(
-                    onClick = {
+                    onClick = { dismissDialog {
                         showDiscardConfirmDialog = false
                         onNavigateBack()
-                    }
+                    } }
                 ) {
                     Text("Discard", color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 FilledTonalButton(
-                    onClick = { showDiscardConfirmDialog = false }
+                    onClick = { dismissDialog { showDiscardConfirmDialog = false } }
                 ) {
                     Text("Keep Editing")
                 }

@@ -13,7 +13,6 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.PixelCopy
 import android.view.Surface
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
@@ -149,6 +148,7 @@ fun CanvasScreen(
         mutableStateOf(x11Prefs.getBoolean(X11Preferences.KEY_FULLSCREEN, false))
     }
     val showEmergencyForceCloseDialog by remember { activity.showEmergencyForceCloseDialogState }
+    val showMicSettingsDialog by remember { activity.showMicSettingsDialogState }
     val preferenceVersion by remember { activity.preferenceUpdateVersionState }
 
                 var toolbarEnabled by remember {
@@ -780,7 +780,7 @@ fun CanvasScreen(
                     val isDialogActive = activity.sessionManager.isModalOrDialogOpenFlow.value
                     if (!FloatingToolbarUtils.canTriggerNewWindow(isSpawningNewWindow, isDialogActive)) {
                         if (isDialogActive) {
-                            Toast.makeText(activity, "Close open dialogs before opening a new window", Toast.LENGTH_SHORT).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Close open dialogs before opening a new window")
                         }
                         return
                     }
@@ -800,12 +800,12 @@ fun CanvasScreen(
                                 val newFile = result.getOrThrow()
                                 repository.recordNoteOpened(newFile.absolutePath)
                                 withContext(Dispatchers.Main) {
-                                    Toast.makeText(activity, "Opening ${newFile.name}...", Toast.LENGTH_SHORT).show()
+                                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Opening ${newFile.name}...")
                                 }
                                 activity.sessionManager.openNoteInNewWindow(newFile.absolutePath)
                             } else {
                                 withContext(Dispatchers.Main) {
-                                    Toast.makeText(activity, "Failed to create note: ${result.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
+                                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Failed to create note: ${result.exceptionOrNull()?.message}")
                                 }
                             }
                         } catch (e: Exception) {
@@ -820,7 +820,7 @@ fun CanvasScreen(
                 fun performOpenNewWindowDialog() {
                     val isDialogActive = activity.sessionManager.isModalOrDialogOpenFlow.value
                     if (isDialogActive) {
-                        Toast.makeText(activity, "Close open dialogs before opening a new window", Toast.LENGTH_SHORT).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Close open dialogs before opening a new window")
                         return
                     }
                     activity.lifecycleScope.launch(Dispatchers.IO) {
@@ -952,11 +952,7 @@ fun CanvasScreen(
                                 if (shouldAdvise && (lastToastedCandidate != candidateTitle || lastToastedOrientation != currentOrientation)) {
                                     lastToastedCandidate = candidateTitle
                                     lastToastedOrientation = currentOrientation
-                                    Toast.makeText(
-                                        activity,
-                                        activity.getString(R.string.dialog_best_viewed_in_landscape),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show(activity.getString(R.string.dialog_best_viewed_in_landscape))
                                 }
                             }
                         }
@@ -1305,11 +1301,7 @@ fun CanvasScreen(
                                 onSyncNow = {
                                     val vault = dev.ilamparithi.aournalpp.backup.security.CredentialsVault.getInstance(activity)
                                     if (!vault.hasActiveEnabledServices()) {
-                                        Toast.makeText(
-                                            activity,
-                                            activity.getString(R.string.toast_no_cloud_configured),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show(activity.getString(R.string.toast_no_cloud_configured))
                                     } else {
                                         val backupPrefs = dev.ilamparithi.aournalpp.backup.worker.BackupPreferences(activity)
                                         val netCheck = dev.ilamparithi.aournalpp.utils.NetworkUtils.checkSyncNetworkPreconditions(
@@ -1317,7 +1309,7 @@ fun CanvasScreen(
                                             wifiOnly = backupPrefs.isWifiOnlyEnabled
                                         )
                                         if (!netCheck.canSync) {
-                                            Toast.makeText(activity, netCheck.errorMessage ?: "Network not available", Toast.LENGTH_SHORT).show()
+                                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(netCheck.errorMessage ?: "Network not available")
                                         } else {
                                             activity.triggerCloudSync()
                                         }
@@ -1326,7 +1318,7 @@ fun CanvasScreen(
                                 onOpenImageSelector = {
                                     activity.lifecycleScope.launch {
                                         if (activity.sessionManager.isModalOrDialogOpen()) {
-                                            Toast.makeText(activity, "Close open dialogs before inserting image", Toast.LENGTH_SHORT).show()
+                                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Close open dialogs before inserting image")
                                         } else {
                                             showImageSourceDialog = true
                                         }
@@ -1474,6 +1466,58 @@ fun CanvasScreen(
                                 },
                                 onCancel = {
                                     activity.showEmergencyForceCloseDialogState.value = false
+                                }
+                            )
+                        }
+
+                        // Microphone Permission Settings Dialog (M3 animated, replaces legacy OS AlertDialog)
+                        if (showMicSettingsDialog) {
+                            dev.ilamparithi.aournalpp.ui.common.AppAlertDialog(
+                                onDismissRequest = { activity.showMicSettingsDialogState.value = false },
+                                properties = dev.ilamparithi.aournalpp.ui.AppDialogDefaults.Properties,
+                                modifier = Modifier.promptWidth(),
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Mic,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                title = {
+                                    Text(
+                                        text = stringResource(R.string.audio_permission_settings_title),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
+                                text = {
+                                    Text(text = stringResource(R.string.audio_permission_settings_desc))
+                                },
+                                confirmButton = {
+                                    val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+                                    Button(
+                                        onClick = {
+                                            dismissDialog {
+                                                activity.showMicSettingsDialogState.value = false
+                                                try {
+                                                    val intent = Intent(
+                                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                        android.net.Uri.parse("package:${activity.packageName}")
+                                                    )
+                                                    activity.startActivity(intent)
+                                                } catch (_: Exception) {}
+                                            }
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.action_open_settings))
+                                    }
+                                },
+                                dismissButton = {
+                                    val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+                                    TextButton(
+                                        onClick = { dismissDialog { activity.showMicSettingsDialogState.value = false } }
+                                    ) {
+                                        Text(stringResource(R.string.action_cancel))
+                                    }
                                 }
                             )
                         }
@@ -1674,12 +1718,12 @@ fun CanvasScreen(
                                             val newFile = result.getOrThrow()
                                             repository.recordNoteOpened(newFile.absolutePath)
                                             withContext(Dispatchers.Main) {
-                                                Toast.makeText(activity, "Opening ${newFile.name}...", Toast.LENGTH_SHORT).show()
+                                                dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Opening ${newFile.name}...")
                                             }
                                             activity.sessionManager.openNoteInNewWindow(newFile.absolutePath)
                                         } else {
                                             withContext(Dispatchers.Main) {
-                                                Toast.makeText(activity, "Failed to create note: ${result.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
+                                                dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Failed to create note: ${result.exceptionOrNull()?.message}")
                                             }
                                         }
                                     }

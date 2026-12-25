@@ -1,6 +1,5 @@
 package dev.ilamparithi.aournalpp.ui.settings.screens
 
-import android.widget.Toast
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -575,11 +574,7 @@ fun ToolbarSettingsScreen(
                                                 .pointerInput(Unit) {
                                                     detectTapGestures(
                                                         onTap = {
-                                                            Toast.makeText(
-                                                                context,
-                                                                resetPrompt,
-                                                                Toast.LENGTH_SHORT
-                                                            ).show()
+                                                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(resetPrompt)
                                                         },
                                                         onLongPress = {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)

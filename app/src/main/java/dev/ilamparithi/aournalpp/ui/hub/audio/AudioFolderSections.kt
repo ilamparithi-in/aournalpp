@@ -37,7 +37,7 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -788,28 +788,32 @@ fun UntaggedCleanupDoubleConfirmDialogs(
 ) {
     val sizeText = FormatUtils.formatFileSize(totalBytes)
     if (step == 1) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.audio_cleanup_confirm_title_1)) },
             text = { Text(stringResource(R.string.audio_cleanup_confirm_body_1, count, sizeText)) },
             confirmButton = {
-                TextButton(onClick = onProceedToStep2) {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+                TextButton(onClick = { dismissDialog { onProceedToStep2() } }) {
                     Text(stringResource(R.string.audio_cleanup_continue))
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { onDismiss() } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
         )
     } else if (step == 2) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.audio_cleanup_confirm_title_2)) },
             text = { Text(stringResource(R.string.audio_cleanup_confirm_body_2, count, sizeText)) },
             confirmButton = {
-                TextButton(onClick = onConfirmDelete) {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+                TextButton(onClick = { dismissDialog { onConfirmDelete() } }) {
                     Text(
                         text = stringResource(R.string.action_delete_permanent),
                         color = MaterialTheme.colorScheme.error
@@ -817,7 +821,9 @@ fun UntaggedCleanupDoubleConfirmDialogs(
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { onDismiss() } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

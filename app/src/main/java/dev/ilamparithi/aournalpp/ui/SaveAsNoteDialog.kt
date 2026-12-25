@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenu
 import dev.ilamparithi.aournalpp.ui.common.AppDropdownMenuItem
@@ -122,7 +122,7 @@ fun SaveAsNoteDialog(
         else -> selectedFolder.name
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -402,10 +402,13 @@ fun SaveAsNoteDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
                 onClick = {
                     if (noteNameInput.isNotBlank()) {
-                        onSave(noteNameInput.trim(), selectedFolder)
+                        val trimmed = noteNameInput.trim()
+                        val target = selectedFolder
+                        dismissDialog { onSave(trimmed, target) }
                     }
                 },
                 enabled = noteNameInput.isNotBlank()
@@ -414,12 +417,13 @@ fun SaveAsNoteDialog(
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = { dismissDialog { onDismiss() } }) {
                     Text("Cancel")
                 }
                 if (onSkip != null) {
-                    TextButton(onClick = onSkip) {
+                    TextButton(onClick = { dismissDialog { onSkip() } }) {
                         Text("Skip")
                     }
                 }

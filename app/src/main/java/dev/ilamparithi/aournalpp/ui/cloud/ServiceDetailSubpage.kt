@@ -1,4 +1,5 @@
 package dev.ilamparithi.aournalpp.ui.cloud
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -724,7 +725,7 @@ fun ServiceDetailSubpage(
 
     // Batch delete confirmation dialog
     if (showBatchDeleteConfirm) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
             title = { Text(stringResource(R.string.dialog_delete_multi_title), fontWeight = FontWeight.Bold) },
             text = {
@@ -737,21 +738,24 @@ fun ServiceDetailSubpage(
                 )
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        val count = selectedMappingIds.size
-                        val updated = service.customMappings.filterNot { selectedMappingIds.contains(it.id) }
-                        onMappingsUpdated(updated)
-                        selectedMappingIds.clear()
-                        isBatchMode = false
-                        showBatchDeleteConfirm = false
-                        onShowSnackbar(
-                            context.resources.getQuantityString(
-                                R.plurals.msg_mappings_deleted,
-                                count,
-                                count
+                        dismissDialog {
+                            val count = selectedMappingIds.size
+                            val updated = service.customMappings.filterNot { selectedMappingIds.contains(it.id) }
+                            onMappingsUpdated(updated)
+                            selectedMappingIds.clear()
+                            isBatchMode = false
+                            showBatchDeleteConfirm = false
+                            onShowSnackbar(
+                                context.resources.getQuantityString(
+                                    R.plurals.msg_mappings_deleted,
+                                    count,
+                                    count
+                                )
                             )
-                        )
+                        }
                     },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
@@ -759,7 +763,9 @@ fun ServiceDetailSubpage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBatchDeleteConfirm = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showBatchDeleteConfirm = false } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -789,7 +795,7 @@ fun ServiceDetailSubpage(
             mutableStateListOf<String>().apply { addAll(initialCheckedSetIds) }
         }
 
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showBatchSaveSetDialog = false },
             modifier = Modifier.promptWidth(),
             title = {
@@ -978,6 +984,7 @@ fun ServiceDetailSubpage(
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
                         val templateItems = selectedMappings.map { m ->
@@ -998,41 +1005,45 @@ fun ServiceDetailSubpage(
                                     createdAtEpochMs = System.currentTimeMillis(),
                                     items = templateItems
                                 )
-                                mappingRepo.saveMappingSet(newSet)
-                                showBatchSaveSetDialog = false
-                                onShowSnackbar("Saved mapping set \"${newSet.name}\"")
-                            }
-                        } else {
-                            var addedCount = 0
-                            var removedCount = 0
-                            existingSets.forEach { set ->
-                                val setPaths = set.items.map { it.localFolderPath }.toSet()
-                                val shouldContain = checkedSetIds.contains(set.id)
-                                if (shouldContain) {
-                                    val toAdd = templateItems.filterNot { setPaths.contains(it.localFolderPath) }
-                                    if (toAdd.isNotEmpty()) {
-                                        val updatedSet = set.copy(items = set.items + toAdd)
-                                        mappingRepo.saveMappingSet(updatedSet)
-                                        addedCount++
-                                    }
-                                } else {
-                                    val hasAny = set.items.any { selectedLocalPaths.contains(it.localFolderPath) }
-                                    if (hasAny) {
-                                        val updatedItems = set.items.filterNot { selectedLocalPaths.contains(it.localFolderPath) }
-                                        val updatedSet = set.copy(items = updatedItems)
-                                        mappingRepo.saveMappingSet(updatedSet)
-                                        removedCount++
-                                    }
+                                dismissDialog {
+                                    mappingRepo.saveMappingSet(newSet)
+                                    showBatchSaveSetDialog = false
+                                    onShowSnackbar("Saved mapping set \"${newSet.name}\"")
                                 }
                             }
-                            showBatchSaveSetDialog = false
-                            val msg = when {
-                                addedCount > 0 && removedCount > 0 -> "Updated sets: added to $addedCount, removed from $removedCount"
-                                addedCount > 0 -> context.resources.getQuantityString(R.plurals.msg_mappings_added_to_sets, addedCount, addedCount)
-                                removedCount > 0 -> context.resources.getQuantityString(R.plurals.msg_mappings_removed_from_sets, removedCount, removedCount)
-                                else -> "Mapping sets unchanged"
+                        } else {
+                            dismissDialog {
+                                var addedCount = 0
+                                var removedCount = 0
+                                existingSets.forEach { set ->
+                                    val setPaths = set.items.map { it.localFolderPath }.toSet()
+                                    val shouldContain = checkedSetIds.contains(set.id)
+                                    if (shouldContain) {
+                                        val toAdd = templateItems.filterNot { setPaths.contains(it.localFolderPath) }
+                                        if (toAdd.isNotEmpty()) {
+                                            val updatedSet = set.copy(items = set.items + toAdd)
+                                            mappingRepo.saveMappingSet(updatedSet)
+                                            addedCount++
+                                        }
+                                    } else {
+                                        val hasAny = set.items.any { selectedLocalPaths.contains(it.localFolderPath) }
+                                        if (hasAny) {
+                                            val updatedItems = set.items.filterNot { selectedLocalPaths.contains(it.localFolderPath) }
+                                            val updatedSet = set.copy(items = updatedItems)
+                                            mappingRepo.saveMappingSet(updatedSet)
+                                            removedCount++
+                                        }
+                                    }
+                                }
+                                showBatchSaveSetDialog = false
+                                val msg = when {
+                                    addedCount > 0 && removedCount > 0 -> "Updated sets: added to $addedCount, removed from $removedCount"
+                                    addedCount > 0 -> context.resources.getQuantityString(R.plurals.msg_mappings_added_to_sets, addedCount, addedCount)
+                                    removedCount > 0 -> context.resources.getQuantityString(R.plurals.msg_mappings_removed_from_sets, removedCount, removedCount)
+                                    else -> "Mapping sets unchanged"
+                                }
+                                onShowSnackbar(msg)
                             }
-                            onShowSnackbar(msg)
                         }
                     },
                     enabled = (isNewSet && setName.isNotBlank()) || (!isNewSet && existingSets.isNotEmpty())
@@ -1041,7 +1052,9 @@ fun ServiceDetailSubpage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBatchSaveSetDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showBatchSaveSetDialog = false } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

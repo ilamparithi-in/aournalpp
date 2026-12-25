@@ -129,18 +129,17 @@ fun EnvironmentUpdateDialog(
     val hasSufficientSpace = diff?.hasSufficientSpace ?: true
     val totalChangesCount = (diff?.updated?.size ?: 0) + (diff?.added?.size ?: 0) + (diff?.removed?.size ?: 0)
 
-    BasicAlertDialog(
+    dev.ilamparithi.aournalpp.ui.common.AppBasicAlertDialog(
         onDismissRequest = { /* Non-dismissible by tapping outside */ },
-        properties = AppDialogDefaults.properties(dismissOnClickOutside = false, dismissOnBackPress = false)
+        properties = AppDialogDefaults.properties(dismissOnClickOutside = false, dismissOnBackPress = false),
+        modifier = Modifier.promptWidth(),
+        shape = RoundedCornerShape(28.dp),
+        containerColor = androidx.compose.material3.AlertDialogDefaults.containerColor,
+        tonalElevation = androidx.compose.material3.AlertDialogDefaults.TonalElevation,
+        shadowElevation = 6.dp
     ) {
-        Surface(
-            modifier = Modifier.promptWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            shadowElevation = 12.dp
-        ) {
-            Column(
+        val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+        Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 24.dp),
@@ -388,7 +387,7 @@ fun EnvironmentUpdateDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         OutlinedButton(
-                            onClick = onSkip,
+                            onClick = { dismissDialog { onSkip() } },
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -412,7 +411,7 @@ fun EnvironmentUpdateDialog(
                         }
 
                         Button(
-                            onClick = onUpdate,
+                            onClick = { dismissDialog { onUpdate() } },
                             enabled = hasSufficientSpace,
                             modifier = Modifier
                                 .weight(1f)
@@ -445,7 +444,7 @@ fun EnvironmentUpdateDialog(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = onUpdate,
+                            onClick = { dismissDialog { onUpdate() } },
                             enabled = hasSufficientSpace,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -473,7 +472,7 @@ fun EnvironmentUpdateDialog(
                         }
 
                         OutlinedButton(
-                            onClick = onSkip,
+                            onClick = { dismissDialog { onSkip() } },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -500,7 +499,6 @@ fun EnvironmentUpdateDialog(
             }
         }
     }
-}
 
 @Composable
 private fun DiffBadge(

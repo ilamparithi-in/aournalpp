@@ -1,7 +1,7 @@
 package dev.ilamparithi.aournalpp.ui.onboarding
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 
 import android.os.Environment
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -177,19 +177,11 @@ fun OnboardingChooseFolderPage(
             val resolved = DocumentTreePathResolver.resolveTreeUri(context, uri)
             if (resolved == null) {
                 isResolvingCloudConflict = false
-                Toast.makeText(
-                    context,
-                    context.getString(dev.ilamparithi.aournalpp.R.string.error_unsupported_notes_folder),
-                    Toast.LENGTH_LONG
-                ).show()
+                dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(dev.ilamparithi.aournalpp.R.string.error_unsupported_notes_folder), dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
             } else {
                 env.setNotesDirectoryPathOnly(resolved)
                 selectedPath = resolved
-                Toast.makeText(
-                    context,
-                    context.getString(dev.ilamparithi.aournalpp.R.string.msg_notes_folder_set, resolved),
-                    Toast.LENGTH_SHORT
-                ).show()
+                dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(dev.ilamparithi.aournalpp.R.string.msg_notes_folder_set, resolved))
 
                 if (isResolvingCloudConflict && selectedCloudService != null) {
                     isResolvingCloudConflict = false
@@ -615,7 +607,7 @@ fun OnboardingChooseFolderPage(
 
     // Dialog -1: Mandatory acknowledgment when selecting App Data Folder
     if (showAppDataAckDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showAppDataAckDialog = false },
             properties = AppDialogDefaults.properties(
                 dismissOnBackPress = true,
@@ -669,19 +661,24 @@ fun OnboardingChooseFolderPage(
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showAppDataAckDialog = false
-                        env.setNotesDirectoryPathOnly(appDataNotesPath)
-                        selectedPath = appDataNotesPath
-                        showGrantedCheckOnContinue = true
+                        dismissDialog {
+                            showAppDataAckDialog = false
+                            env.setNotesDirectoryPathOnly(appDataNotesPath)
+                            selectedPath = appDataNotesPath
+                            showGrantedCheckOnContinue = true
+                        }
                     }
                 ) {
                     Text(stringResource(R.string.onboarding_folder_app_data_ack_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAppDataAckDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showAppDataAckDialog = false } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -690,7 +687,7 @@ fun OnboardingChooseFolderPage(
 
     // Dialog 0: Storage Permission Required for Shared Storage Folder
     if (showStoragePermissionDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = {
                 showStoragePermissionDialog = false
                 pendingRestoreAfterStorageGrant = false
@@ -714,22 +711,27 @@ fun OnboardingChooseFolderPage(
                 Text(androidx.compose.ui.res.stringResource(R.string.onboarding_folder_storage_perm_desc))
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showStoragePermissionDialog = false
-                        onRequestStoragePermission()
+                        dismissDialog {
+                            showStoragePermissionDialog = false
+                            onRequestStoragePermission()
+                        }
                     }
                 ) {
                     Text(androidx.compose.ui.res.stringResource(R.string.action_grant_permission))
                 }
             },
             dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
                 TextButton(
-                    onClick = {
+                    onClick = { dismissDialog {
                         showStoragePermissionDialog = false
                         pendingRestoreAfterStorageGrant = false
                         showAppDataAckDialog = true
-                    }
+                    } }
                 ) {
                     Text(androidx.compose.ui.res.stringResource(R.string.action_switch_to_app_data))
                 }
@@ -739,7 +741,7 @@ fun OnboardingChooseFolderPage(
 
     // Dialog 1: Service Selection Dialog (when multiple services exist)
     if (showServiceSelectionDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showServiceSelectionDialog = false },
             properties = AppDialogDefaults.Properties,
             title = {
@@ -750,6 +752,7 @@ fun OnboardingChooseFolderPage(
                 )
             },
             text = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -757,10 +760,12 @@ fun OnboardingChooseFolderPage(
                     configuredServices.forEach { service ->
                         OutlinedCard(
                             onClick = {
-                                showServiceSelectionDialog = false
-                                selectedCloudService = service
-                                val path = BackupEngine.getCompleteBackupRemoteRoot(service)
-                                checkCloudCompleteSync(service, path)
+                                dismissDialog {
+                                    showServiceSelectionDialog = false
+                                    selectedCloudService = service
+                                    val path = BackupEngine.getCompleteBackupRemoteRoot(service)
+                                    checkCloudCompleteSync(service, path)
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
@@ -793,10 +798,13 @@ fun OnboardingChooseFolderPage(
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showServiceSelectionDialog = false
-                        showProviderPickerDialog = true
+                        dismissDialog {
+                            showServiceSelectionDialog = false
+                            showProviderPickerDialog = true
+                        }
                     }
                 ) {
                     Icon(
@@ -809,7 +817,9 @@ fun OnboardingChooseFolderPage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showServiceSelectionDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showServiceSelectionDialog = false } }) {
                     Text(androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.action_cancel))
                 }
             }
@@ -849,7 +859,7 @@ fun OnboardingChooseFolderPage(
 
     // Dialog 3: No Complete Sync Found Dialog
     if (showNoCompleteSyncDialog && selectedCloudService != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showNoCompleteSyncDialog = false },
             properties = AppDialogDefaults.Properties,
             title = {
@@ -869,34 +879,42 @@ fun OnboardingChooseFolderPage(
                 )
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showNoCompleteSyncDialog = false
-                        showFolderBrowserDialog = true
+                        dismissDialog {
+                            showNoCompleteSyncDialog = false
+                            showFolderBrowserDialog = true
+                        }
                     }
                 ) {
                     Text(androidx.compose.ui.res.stringResource(R.string.action_choose_remote_folder))
                 }
             },
             dismissButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = {
-                            showNoCompleteSyncDialog = false
-                            // Continue anyway: exits cloud restore loop, returns to local folder selection
-                            // Saved cloud services remain in vault!
+                            dismissDialog {
+                                showNoCompleteSyncDialog = false
+                                // Continue anyway: exits cloud restore loop, returns to local folder selection
+                                // Saved cloud services remain in vault!
+                            }
                         }
                     ) {
                         Text(androidx.compose.ui.res.stringResource(R.string.action_continue_anyway))
                     }
                     TextButton(
                         onClick = {
-                            showNoCompleteSyncDialog = false
-                            val currentList = vault.getAllServices()
-                            if (currentList.size > 1) {
-                                showServiceSelectionDialog = true
-                            } else {
-                                showServiceConfigDialog = true
+                            dismissDialog {
+                                showNoCompleteSyncDialog = false
+                                val currentList = vault.getAllServices()
+                                if (currentList.size > 1) {
+                                    showServiceSelectionDialog = true
+                                } else {
+                                    showServiceConfigDialog = true
+                                }
                             }
                         }
                     ) {
@@ -909,7 +927,7 @@ fun OnboardingChooseFolderPage(
 
     // Dialog 3b: Cloud Check Failure Dialog
     if (showCloudErrorDialog && selectedCloudService != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showCloudErrorDialog = false },
             properties = AppDialogDefaults.Properties,
             title = {
@@ -928,17 +946,22 @@ fun OnboardingChooseFolderPage(
                 )
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showCloudErrorDialog = false
-                        checkCloudCompleteSync(selectedCloudService!!, currentRemotePath)
+                        dismissDialog {
+                            showCloudErrorDialog = false
+                            checkCloudCompleteSync(selectedCloudService!!, currentRemotePath)
+                        }
                     }
                 ) {
                     Text(androidx.compose.ui.res.stringResource(R.string.action_retry_restoration))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCloudErrorDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showCloudErrorDialog = false } }) {
                     Text(androidx.compose.ui.res.stringResource(R.string.action_back_to_folder_select))
                 }
             }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Modifier
+import dev.ilamparithi.aournalpp.ui.common.AppToastHost
 import dev.ilamparithi.aournalpp.ui.LicensesScreen
 import dev.ilamparithi.aournalpp.ui.theme.AournalTheme
 
@@ -25,6 +26,7 @@ class LicensesActivity : ComponentActivity() {
                         .navigationBarsPadding()
                 ) {
                     LicensesScreen(onBack = { finish() })
+                    AppToastHost()
                 }
             }
         }

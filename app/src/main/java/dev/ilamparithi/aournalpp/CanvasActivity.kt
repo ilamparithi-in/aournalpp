@@ -21,7 +21,6 @@ import android.view.DragEvent
 import android.view.KeyEvent
 import android.view.PixelCopy
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -35,6 +34,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.lifecycle.lifecycleScope
 import com.termux.x11.LorieView
 import com.termux.x11.input.InputEventSender
@@ -151,7 +151,7 @@ class CanvasActivity : ComponentActivity() {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                             }
                             inst.startActivity(bringToFront)
-                            Toast.makeText(inst, "Save or discard changes to exit", Toast.LENGTH_SHORT).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Save or discard changes to exit")
                         }
                     }
                 }
@@ -206,8 +206,7 @@ class CanvasActivity : ComponentActivity() {
 
     @Volatile
     private var lastMicPermissionPromptMs = 0L
-    @Volatile
-    private var isMicSettingsDialogShowing = false
+    internal val showMicSettingsDialogState = mutableStateOf(false)
 
     private val recordAudioPermissionLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -217,18 +216,14 @@ class CanvasActivity : ComponentActivity() {
             if (!shouldShowRationale) {
                 showMicPermissionSettingsDialog()
             } else {
-                android.widget.Toast.makeText(
-                    this,
-                    R.string.audio_permission_denied_toast,
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                dev.ilamparithi.aournalpp.ui.common.AppToastController.show(this.getString(R.string.audio_permission_denied_toast))
             }
         }
     }
 
     private fun handleAudioPermissionRequired() {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (isMicSettingsDialogShowing || now - lastMicPermissionPromptMs < 1500L) return
+        if (showMicSettingsDialogState.value || now - lastMicPermissionPromptMs < 1500L) return
         lastMicPermissionPromptMs = now
 
         val hasPerm = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
@@ -256,28 +251,8 @@ class CanvasActivity : ComponentActivity() {
     }
 
     private fun showMicPermissionSettingsDialog() {
-        if (isFinishing || isDestroyed || isMicSettingsDialogShowing) return
-        isMicSettingsDialogShowing = true
-        android.app.AlertDialog.Builder(this)
-            .setTitle(R.string.audio_permission_settings_title)
-            .setMessage(R.string.audio_permission_settings_desc)
-            .setPositiveButton(R.string.action_open_settings) { _, _ ->
-                isMicSettingsDialogShowing = false
-                try {
-                    val intent = Intent(
-                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:$packageName")
-                    )
-                    startActivity(intent)
-                } catch (_: Exception) {}
-            }
-            .setNegativeButton(R.string.action_cancel) { _, _ ->
-                isMicSettingsDialogShowing = false
-            }
-            .setOnDismissListener {
-                isMicSettingsDialogShowing = false
-            }
-            .show()
+        if (isFinishing || isDestroyed || showMicSettingsDialogState.value) return
+        showMicSettingsDialogState.value = true
     }
 
     fun applyFullscreenMode(isFullscreen: Boolean) {
@@ -639,12 +614,17 @@ class CanvasActivity : ComponentActivity() {
 
         setContent {
             AournalTheme {
-                CanvasScreen(
-                    activity = this,
-                    targetPath = targetPath,
-                    initialTitle = initialTitle,
-                    openPreferences = openPreferences
-                )
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                ) {
+                    CanvasScreen(
+                        activity = this@CanvasActivity,
+                        targetPath = targetPath,
+                        initialTitle = initialTitle,
+                        openPreferences = openPreferences
+                    )
+                    dev.ilamparithi.aournalpp.ui.common.AppToastHost()
+                }
             }
         }
     }
@@ -682,7 +662,7 @@ class CanvasActivity : ComponentActivity() {
                 runOnUiThread {
                     isAppExitInProgress = false
                     Log.i("CanvasActivity", "Sequential exit aborted by user.")
-                    Toast.makeText(this@CanvasActivity, "Exit aborted", Toast.LENGTH_SHORT).show()
+                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Exit aborted")
                 }
             },
             onPromptBlocking = {
@@ -692,7 +672,7 @@ class CanvasActivity : ComponentActivity() {
                         addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                     }
                     startActivity(bringToFrontIntent)
-                    Toast.makeText(this@CanvasActivity, "Save or discard changes to exit", Toast.LENGTH_SHORT).show()
+                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Save or discard changes to exit")
                 }
             }
         )
@@ -777,7 +757,7 @@ class CanvasActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (sessionManager.isModalOrDialogOpen()) {
                 sessionManager.dismissTopDialogOrModal()
-                Toast.makeText(this@CanvasActivity, "Close the open prompt to exit", Toast.LENGTH_SHORT).show()
+                dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Close the open prompt to exit")
             } else {
                 val prefs = X11Preferences.getPrefs(this@CanvasActivity)
                 val behavior = prefs.getString(
@@ -799,11 +779,11 @@ class CanvasActivity : ComponentActivity() {
                             }
                         },
                         onConflictDetected = { noteName, targetWid ->
-                            Toast.makeText(this@CanvasActivity, getString(R.string.toast_conflict_detected, noteName), Toast.LENGTH_LONG).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(getString(R.string.toast_conflict_detected, noteName), dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                             supervisor.activateWindow(targetWid)
                         },
                         onPromptBlocking = {
-                            Toast.makeText(this@CanvasActivity, "Save or discard changes to exit", Toast.LENGTH_SHORT).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Save or discard changes to exit")
                         }
                     )
                 } else {
@@ -816,7 +796,7 @@ class CanvasActivity : ComponentActivity() {
                     }
                     delay(350.milliseconds)
                     if (sessionManager.isModalOrDialogOpen()) {
-                        Toast.makeText(this@CanvasActivity, "Save or discard changes to exit", Toast.LENGTH_SHORT).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Save or discard changes to exit")
                     }
                 }
             }
@@ -1063,7 +1043,7 @@ class CanvasActivity : ComponentActivity() {
                         } else if (text != null) {
                             activeLorieView?.stageClipboardText(text.toString())
                             injectKeyboardShortcut(KeyEvent.KEYCODE_V, "ctrl+v")
-                            Toast.makeText(this@CanvasActivity, "Text pasted", Toast.LENGTH_SHORT).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Text pasted")
                         }
                     }
                     true
@@ -1085,7 +1065,7 @@ class CanvasActivity : ComponentActivity() {
             cameraLauncher.launch(uri)
         } catch (e: Exception) {
             Log.e("CanvasActivity", "Error launching camera", e)
-            Toast.makeText(this, "Could not open camera: ${e.message}", Toast.LENGTH_SHORT).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Could not open camera: ${e.message}")
         }
     }
 
@@ -1105,7 +1085,7 @@ class CanvasActivity : ComponentActivity() {
             fileLauncher.launch(arrayOf("image/*"))
         } catch (e: Exception) {
             Log.e("CanvasActivity", "Error launching file picker", e)
-            Toast.makeText(this, "Could not open file picker: ${e.message}", Toast.LENGTH_SHORT).show()
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Could not open file picker: ${e.message}")
         }
     }
 
@@ -1167,7 +1147,7 @@ class CanvasActivity : ComponentActivity() {
             try {
                 if (sessionManager.isModalOrDialogOpen()) {
                     withContext(Dispatchers.Main.immediate) {
-                        Toast.makeText(this@CanvasActivity, "Close open dialogs before inserting image", Toast.LENGTH_SHORT).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Close open dialogs before inserting image")
                     }
                     return@launch
                 }
@@ -1222,17 +1202,17 @@ class CanvasActivity : ComponentActivity() {
                         // Isolated in-memory X11 clipboard push: does NOT touch host Android clipboard!
                         activeLorieView?.stageClipboardImage(pngBytes)
                         injectKeyboardShortcut(KeyEvent.KEYCODE_V, "ctrl+v")
-                        Toast.makeText(this@CanvasActivity, successToast, Toast.LENGTH_SHORT).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show(successToast)
                     }
                 } else if (emptyToast != null) {
                     withContext(Dispatchers.Main.immediate) {
-                        Toast.makeText(this@CanvasActivity, emptyToast, Toast.LENGTH_SHORT).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show(emptyToast)
                     }
                 }
             } catch (e: Exception) {
                 Log.e("CanvasActivity", logErrorMsg, e)
                 withContext(Dispatchers.Main.immediate) {
-                    Toast.makeText(this@CanvasActivity, "$errorToastPrefix: ${e.message}", Toast.LENGTH_SHORT).show()
+                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show("$errorToastPrefix: ${e.message}")
                 }
             }
         }

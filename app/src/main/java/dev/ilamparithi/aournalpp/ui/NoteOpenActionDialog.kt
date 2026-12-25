@@ -1,7 +1,6 @@
 package dev.ilamparithi.aournalpp.ui
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -96,7 +95,7 @@ fun NoteOpenActionDialog(
         file.extension.uppercase().ifEmpty { "NOTE" }
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -249,6 +248,7 @@ fun NoteOpenActionDialog(
 
                 val isPdf = remember(file) { NoteOpenManager.isPdf(file) }
                 val defaultAction = remember(file) { NoteOpenManager.getDefaultAction(context, file) }
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
 
                 // Option 1: View as PDF
                 ActionOptionCard(
@@ -266,14 +266,12 @@ fun NoteOpenActionDialog(
                             } else {
                                 context.getString(dev.ilamparithi.aournalpp.R.string.msg_default_action_set_view_xopp)
                             }
-                            Toast.makeText(
-                                context,
-                                toastMsg,
-                                Toast.LENGTH_LONG
-                            ).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(toastMsg, dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                         }
-                        onDismiss()
-                        onViewAsPdf()
+                        dismissDialog {
+                            onDismiss()
+                            onViewAsPdf()
+                        }
                     }
                 )
 
@@ -296,14 +294,12 @@ fun NoteOpenActionDialog(
                             } else {
                                 context.getString(dev.ilamparithi.aournalpp.R.string.msg_default_action_set_edit_xopp)
                             }
-                            Toast.makeText(
-                                context,
-                                toastMsg,
-                                Toast.LENGTH_LONG
-                            ).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(toastMsg, dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
                         }
-                        onDismiss()
-                        onEditInCanvas()
+                        dismissDialog {
+                            onDismiss()
+                            onEditInCanvas()
+                        }
                     }
                 )
 
@@ -349,8 +345,10 @@ fun NoteOpenActionDialog(
         },
         confirmButton = {},
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
             TextButton(
-                onClick = onDismiss,
+                onClick = { dismissDialog { onDismiss() } },
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(

@@ -3,7 +3,6 @@ package dev.ilamparithi.aournalpp.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.background
@@ -28,7 +27,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -80,7 +79,7 @@ fun ConfigViewerDialog(
         }
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -114,7 +113,7 @@ fun ConfigViewerDialog(
                         @Suppress("UsePropertyAccessSyntax")
                         clipboard.setPrimaryClip(clip)
                         copiedState = true
-                        Toast.makeText(context, "${currentType.fileName} copied to clipboard", Toast.LENGTH_SHORT).show()
+                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show("${currentType.fileName} copied to clipboard")
                     }
                 ) {
                     Icon(
@@ -254,7 +253,8 @@ fun ConfigViewerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+            Button(onClick = { dismissDialog { onDismiss() } }) {
                 Text("Close")
             }
         }

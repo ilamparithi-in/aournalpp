@@ -2,7 +2,6 @@ package dev.ilamparithi.aournalpp.ui.settings.screens
 
 import android.app.Activity
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -31,7 +30,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -249,18 +248,14 @@ fun SystemMaintenanceSettingsScreen(
                 currentLinuxLocaleTag = info.tag
                 env.ensureXournalppSettings()
                 showLinuxLanguageDialog = false
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.msg_linux_language_updated, info.displayName),
-                    Toast.LENGTH_LONG
-                ).show()
+                dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.msg_linux_language_updated, info.displayName), dev.ilamparithi.aournalpp.ui.common.ToastDuration.LONG)
             }
         )
     }
 
     // Dialog: Granular Export of Specific Config File
     if (showAdvancedExportDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showAdvancedExportDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
@@ -277,6 +272,7 @@ fun SystemMaintenanceSettingsScreen(
                 )
             },
             text = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = stringResource(R.string.pref_dialog_export_specific_desc),
@@ -289,9 +285,11 @@ fun SystemMaintenanceSettingsScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
-                                    exportTargetType = type
-                                    showAdvancedExportDialog = false
-                                    exportFileLauncher.launch(type.fileName)
+                                    dismissDialog {
+                                        exportTargetType = type
+                                        showAdvancedExportDialog = false
+                                        exportFileLauncher.launch(type.fileName)
+                                    }
                                 },
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -324,7 +322,9 @@ fun SystemMaintenanceSettingsScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showAdvancedExportDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showAdvancedExportDialog = false } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -332,7 +332,7 @@ fun SystemMaintenanceSettingsScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { dev.ilamparithi.aournalpp.ui.common.AppSnackbarHost(snackbarHostState) },
         topBar = {
             if (showTopBar) {
                 TopAppBar(

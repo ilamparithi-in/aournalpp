@@ -16,7 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -63,7 +63,7 @@ fun DeleteNoteDialog(
 ) {
     var doNotAskAgain by remember(note, isViewingTrash) { mutableStateOf(false) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -118,9 +118,10 @@ fun DeleteNoteDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                onClick = { onConfirmDelete(!isViewingTrash && doNotAskAgain) }
+                onClick = { dismissDialog { onConfirmDelete(!isViewingTrash && doNotAskAgain) } }
             ) {
                 Text(
                     if (isViewingTrash) stringResource(R.string.action_delete_permanent)
@@ -129,7 +130,9 @@ fun DeleteNoteDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }
@@ -142,7 +145,7 @@ fun BatchDeletePermanentDialog(
     onDismiss: () -> Unit,
     onConfirmDelete: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -158,15 +161,18 @@ fun BatchDeletePermanentDialog(
             )
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                onClick = onConfirmDelete
+                onClick = { dismissDialog { onConfirmDelete() } }
             ) {
                 Text(stringResource(R.string.action_delete_permanent))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }
@@ -178,7 +184,7 @@ fun EmptyTrashConfirmDialog(
     onDismiss: () -> Unit,
     onConfirmEmpty: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -188,15 +194,18 @@ fun EmptyTrashConfirmDialog(
             Text(stringResource(R.string.dialog_empty_trash_body))
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                onClick = onConfirmEmpty
+                onClick = { dismissDialog { onConfirmEmpty() } }
             ) {
                 Text(stringResource(R.string.hub_menu_empty_trash))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }
@@ -211,7 +220,7 @@ fun RenameNoteDialog(
 ) {
     var renameInputText by remember(note) { mutableStateOf(note.title) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -231,17 +240,20 @@ fun RenameNoteDialog(
             )
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(onClick = {
                 val trimmed = renameInputText.trim()
                 if (trimmed.isNotBlank()) {
-                    onRename(trimmed)
+                    dismissDialog { onRename(trimmed) }
                 }
             }) {
                 Text(stringResource(R.string.action_rename))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }
@@ -274,7 +286,7 @@ fun EmptyNotesCleanupDialog(
     val stateSelected = stringResource(R.string.state_selected)
     val stateNotSelected = stringResource(R.string.state_not_selected)
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -375,10 +387,11 @@ fun EmptyNotesCleanupDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(
                 enabled = selectedNotes.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                onClick = { onConfirmCleanup(selectedNotes) }
+                onClick = { dismissDialog { onConfirmCleanup(selectedNotes) } }
             ) {
                 Text(
                     stringResource(
@@ -390,7 +403,9 @@ fun EmptyNotesCleanupDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }

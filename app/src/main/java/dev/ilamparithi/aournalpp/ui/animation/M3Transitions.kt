@@ -431,4 +431,293 @@ object M3Transitions {
             animationSpec = tween(durationMillis = TOP_LEVEL_EXIT_MS, easing = StandardAccelerateEasing)
         ) + shrink
     }
+
+    // -------------------------------------------------------------------------
+    // M3 Vertical-Expand In-Bounds Specs (Menus, Snackbars/Toasts, Dialogs)
+    // Measured frame-by-frame from m3.material.io 60 fps reference videos:
+    // - Menus:    GM3-Transitions-TransitionPatterns-7-2-v01.mp4
+    // - Snackbar: GM3-Transitions-TransitionPatterns-7-3-v01.mp4
+    // - Dialogs:  GM3-Transitions-TransitionPatterns-7-1-v01.mp4 (Android)
+    // -------------------------------------------------------------------------
+
+    /** Anchored edge a vertically expanding surface grows away from. */
+    enum class AnchorEdge { TOP, BOTTOM }
+
+    /** Pure timing/easing/fade/glide specification for [M3VerticalExpandContainer]. */
+    data class VerticalExpandSpec(
+        val enterDurationMs: Int,
+        val enterEasing: Easing,
+        val exitDurationMs: Int,
+        val exitEasing: Easing,
+        val cardEnterFadeEndMs: Int,
+        val cardExitFadeStartMs: Int,
+        val contentEnterFadeStartMs: Int,
+        val contentEnterFadeEndMs: Int,
+        val contentEnterGlideDp: Float,
+        val contentExitFadeStartMs: Int,
+        val contentExitFadeEndMs: Int,
+        val contentExitGlideDp: Float,
+        val useLeadingEdgeFade: Boolean = false
+    ) {
+        fun durationMs(isEntering: Boolean, reduceAnimations: Boolean): Int =
+            if (reduceAnimations) {
+                if (isEntering) REDUCED_ENTER_MS else REDUCED_EXIT_MS
+            } else {
+                if (isEntering) enterDurationMs else exitDurationMs
+            }
+    }
+
+    /** Evaluated frame state returned by [evaluateVerticalExpandFrame]. */
+    data class VerticalExpandFrame(
+        val heightFraction: Float,
+        val cardAlpha: Float,
+        val contentAlpha: Float,
+        val contentOffsetDp: Float
+    )
+
+    val MenuVerticalExpand = VerticalExpandSpec(
+        enterDurationMs = 400,
+        enterEasing = StandardDecelerateEasing,
+        exitDurationMs = 200,
+        exitEasing = EmphasizedAccelerateEasing,
+        cardEnterFadeEndMs = 45,
+        cardExitFadeStartMs = 145,
+        contentEnterFadeStartMs = 0,
+        contentEnterFadeEndMs = 220,
+        contentEnterGlideDp = 12f,
+        contentExitFadeStartMs = 20,
+        contentExitFadeEndMs = 140,
+        contentExitGlideDp = 12f,
+        useLeadingEdgeFade = true
+    )
+
+    val SnackbarVerticalExpand = VerticalExpandSpec(
+        enterDurationMs = 400,
+        enterEasing = EmphasizedDecelerateEasing,
+        exitDurationMs = 150,
+        exitEasing = EmphasizedAccelerateEasing,
+        cardEnterFadeEndMs = 16,
+        cardExitFadeStartMs = 100,
+        contentEnterFadeStartMs = 55,
+        contentEnterFadeEndMs = 180,
+        contentEnterGlideDp = 9f,
+        contentExitFadeStartMs = 15,
+        contentExitFadeEndMs = 100,
+        contentExitGlideDp = 8f,
+        useLeadingEdgeFade = false
+    )
+
+    val DialogVerticalExpand = VerticalExpandSpec(
+        enterDurationMs = 300,
+        enterEasing = StandardDecelerateEasing,
+        exitDurationMs = 220,
+        exitEasing = EmphasizedEasing,
+        cardEnterFadeEndMs = 60,
+        cardExitFadeStartMs = 130,
+        contentEnterFadeStartMs = 60,
+        contentEnterFadeEndMs = 240,
+        contentEnterGlideDp = 10f,
+        contentExitFadeStartMs = 0,
+        contentExitFadeEndMs = 110,
+        contentExitGlideDp = 8f,
+        useLeadingEdgeFade = false
+    )
+
+    private fun linearWindow(elapsedMs: Float, startMs: Int, endMs: Int): Float {
+        if (endMs <= startMs) return if (elapsedMs >= endMs) 1f else 0f
+        return ((elapsedMs - startMs) / (endMs - startMs).toFloat()).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Evaluates all decoupled visual properties for a single frame of a vertical-expand transition.
+     * Under [reduceAnimations], returns full height and zero spatial glide with a short clean fade.
+     */
+    fun evaluateVerticalExpandFrame(
+        spec: VerticalExpandSpec,
+        isEntering: Boolean,
+        elapsedMs: Float,
+        anchorEdge: AnchorEdge,
+        reduceAnimations: Boolean = false
+    ): VerticalExpandFrame {
+        val totalMs = spec.durationMs(isEntering, reduceAnimations)
+        val t = elapsedMs.coerceIn(0f, totalMs.toFloat())
+        if (reduceAnimations) {
+            val u = if (totalMs > 0) (t / totalMs).coerceIn(0f, 1f) else 1f
+            val alpha = if (isEntering) {
+                StandardDecelerateEasing.transform(u)
+            } else {
+                1f - StandardAccelerateEasing.transform(u)
+            }
+            return VerticalExpandFrame(
+                heightFraction = 1f,
+                cardAlpha = alpha,
+                contentAlpha = alpha,
+                contentOffsetDp = 0f
+            )
+        }
+
+        // Content starts shifted toward anchor edge and glides away from it on enter (reverse on exit).
+        val sign = if (anchorEdge == AnchorEdge.TOP) -1f else 1f
+        val u = if (totalMs > 0) (t / totalMs).coerceIn(0f, 1f) else 1f
+        return if (isEntering) {
+            val eased = spec.enterEasing.transform(u)
+            VerticalExpandFrame(
+                heightFraction = eased,
+                cardAlpha = linearWindow(t, 0, spec.cardEnterFadeEndMs),
+                contentAlpha = linearWindow(t, spec.contentEnterFadeStartMs, spec.contentEnterFadeEndMs),
+                contentOffsetDp = sign * spec.contentEnterGlideDp * (1f - eased)
+            )
+        } else {
+            val eased = spec.exitEasing.transform(u)
+            VerticalExpandFrame(
+                heightFraction = (1f - eased).coerceIn(0f, 1f),
+                cardAlpha = 1f - linearWindow(t, spec.cardExitFadeStartMs, spec.exitDurationMs),
+                contentAlpha = 1f - linearWindow(t, spec.contentExitFadeStartMs, spec.contentExitFadeEndMs),
+                contentOffsetDp = sign * spec.contentExitGlideDp * eased
+            )
+        }
+    }
+
+    /**
+     * Resolves whether a popup menu should expand downward ([AnchorEdge.TOP]) or upward
+     * ([AnchorEdge.BOTTOM]) based on its vertical placement relative to its anchor.
+     */
+    fun resolveMenuAnchorEdge(
+        anchorTop: Int,
+        anchorBottom: Int,
+        menuTop: Int,
+        menuBottom: Int
+    ): AnchorEdge = if (menuBottom <= anchorTop || (menuTop < anchorTop && menuBottom <= anchorBottom)) {
+        AnchorEdge.BOTTOM
+    } else {
+        AnchorEdge.TOP
+    }
+
+    // -------------------------------------------------------------------------
+    // Pull-to-Refresh (in-place scaling LoadingIndicator + content pull-down)
+    // Measured from m0fcq8u9-Loading-Indicator-Overview-B.mp4
+    // -------------------------------------------------------------------------
+
+    data class PullToRefreshFrame(
+        val contentOffsetDp: Float,
+        val indicatorScale: Float,
+        val indicatorAlpha: Float
+    )
+
+    const val PULL_TO_REFRESH_MAX_SHIFT_DP = 76f
+
+    /**
+     * Pure frame calculator for M3 pull-to-refresh: pulls content downward like a springy
+     * edge limiter while growing the centered loading indicator in place (`0f -> 1f`).
+     * Under [reduceAnimations], content stays stationary and the indicator simply toggles opacity.
+     */
+    fun evaluatePullToRefreshFrame(
+        distanceFraction: Float,
+        isRefreshing: Boolean,
+        maxContentShiftDp: Float = PULL_TO_REFRESH_MAX_SHIFT_DP,
+        reduceAnimations: Boolean = false
+    ): PullToRefreshFrame {
+        val raw = if (isRefreshing) maxOf(distanceFraction, 1f) else distanceFraction.coerceAtLeast(0f)
+        if (reduceAnimations) {
+            val visible = isRefreshing || raw > 0.1f
+            return PullToRefreshFrame(
+                contentOffsetDp = 0f,
+                indicatorScale = 1f,
+                indicatorAlpha = if (visible) 1f else 0f
+            )
+        }
+        // Gentle asymptotic overshoot past 1.0 (feels like springy scroll-to-bottom limiter).
+        val contentFraction = if (raw <= 1f) {
+            raw
+        } else {
+            1f + (1f - 1f / (1f + (raw - 1f) * 0.45f)) * 0.38f
+        }
+        val clamped = raw.coerceIn(0f, 1f)
+        val scale = StandardDecelerateEasing.transform(clamped)
+        val alpha = (raw / 0.25f).coerceIn(0f, 1f)
+        return PullToRefreshFrame(
+            contentOffsetDp = maxContentShiftDp * contentFraction,
+            indicatorScale = scale,
+            indicatorAlpha = alpha
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // Persistent Container-Transform FAB Menu
+    // Re-measured frame-by-frame from GM3-Transitions-TransitionPatterns-3-5-v01.mp4:
+    // - Both enter & exit use the M3 Emphasized two-segment S-curve (NOT EmphasizedAccelerate).
+    // - Enter (350 ms): width leads height by 50 ms (Emp 0..300 ms vs Emp 50..310 ms).
+    // - Exit  (333 ms): height leads width by 33 ms (1-Emp 0..220 ms vs 1-Emp 33..333 ms).
+    // -------------------------------------------------------------------------
+
+    const val FAB_EXPAND_ENTER_MS = 350
+    const val FAB_EXPAND_EXIT_MS = 333
+    const val FAB_SCRIM_MAX_ALPHA = 0.36f
+
+    data class FabTransformFrame(
+        val widthProgress: Float,
+        val heightProgress: Float,
+        val scrimAlpha: Float,
+        val pillLabelAlpha: Float,
+        val itemsAlpha: Float,
+        val radiusProgress: Float
+    )
+
+    /**
+     * Pure frame calculator for the unified persistent container-transform FAB menu.
+     * Takes elapsed milliseconds (`0f..FAB_EXPAND_ENTER_MS` when entering, `0f..FAB_EXPAND_EXIT_MS`
+     * when exiting, or `0f..REDUCED_ENTER_MS/REDUCED_EXIT_MS` when [reduceAnimations] is true).
+     */
+    fun evaluateFabTransformFrame(
+        elapsedMs: Float,
+        isEntering: Boolean,
+        reduceAnimations: Boolean = false
+    ): FabTransformFrame {
+        if (reduceAnimations) {
+            val totalMs = if (isEntering) REDUCED_ENTER_MS else REDUCED_EXIT_MS
+            val u = (elapsedMs / totalMs.toFloat()).coerceIn(0f, 1f)
+            val alpha = if (isEntering) {
+                StandardDecelerateEasing.transform(u)
+            } else {
+                1f - StandardAccelerateEasing.transform(u)
+            }
+            val expanded = if (alpha > 0.005f) 1f else 0f
+            return FabTransformFrame(
+                widthProgress = expanded,
+                heightProgress = expanded,
+                scrimAlpha = FAB_SCRIM_MAX_ALPHA * alpha,
+                pillLabelAlpha = alpha,
+                itemsAlpha = alpha,
+                radiusProgress = expanded
+            )
+        }
+
+        val totalMs = if (isEntering) FAB_EXPAND_ENTER_MS else FAB_EXPAND_EXIT_MS
+        val t = elapsedMs.coerceIn(0f, totalMs.toFloat())
+        return if (isEntering) {
+            val w = EmphasizedEasing.transform((t / 300f).coerceIn(0f, 1f))
+            val h = EmphasizedEasing.transform(((t - 50f) / 260f).coerceIn(0f, 1f))
+            val scrimP = EmphasizedEasing.transform((t / 260f).coerceIn(0f, 1f))
+            FabTransformFrame(
+                widthProgress = w,
+                heightProgress = h,
+                scrimAlpha = FAB_SCRIM_MAX_ALPHA * scrimP,
+                pillLabelAlpha = linearWindow(t, 85, 200),
+                itemsAlpha = linearWindow(t, 115, 260),
+                radiusProgress = (w * 0.6f + h * 0.4f).coerceIn(0f, 1f)
+            )
+        } else {
+            val h = 1f - EmphasizedEasing.transform((t / 220f).coerceIn(0f, 1f))
+            val w = 1f - EmphasizedEasing.transform(((t - 33f) / 300f).coerceIn(0f, 1f))
+            val scrimP = 1f - EmphasizedEasing.transform((t / 260f).coerceIn(0f, 1f))
+            FabTransformFrame(
+                widthProgress = w,
+                heightProgress = h,
+                scrimAlpha = FAB_SCRIM_MAX_ALPHA * scrimP,
+                pillLabelAlpha = 1f - linearWindow(t, 10, 75),
+                itemsAlpha = 1f - linearWindow(t, 0, 55),
+                radiusProgress = (w * 0.6f + h * 0.4f).coerceIn(0f, 1f)
+            )
+        }
+    }
 }

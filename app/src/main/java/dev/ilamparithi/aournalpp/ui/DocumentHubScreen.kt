@@ -579,7 +579,7 @@ fun DocumentHubScreen(
             Scaffold(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 containerColor = MaterialTheme.colorScheme.surface,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { dev.ilamparithi.aournalpp.ui.common.AppSnackbarHost(snackbarHostState) },
         topBar = {
             DocumentHubTopBar(
                 isSelectionMode = isSelectionMode,
@@ -748,19 +748,12 @@ fun DocumentHubScreen(
         }
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            PullToRefreshBox(
+            dev.ilamparithi.aournalpp.ui.common.AppPullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = { viewModel.refresh() },
                 state = pullRefreshState,
-                indicator = {
-                    PullToRefreshDefaults.LoadingIndicator(
-                        state = pullRefreshState,
-                        isRefreshing = isRefreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                indicatorColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -1743,9 +1736,14 @@ fun DocumentHubScreen(
             )
         }
 
-        if (isPdfConverting) {
-            PdfConversionProgressDialog(message = convertingMessage)
+        var lastConvertingMessage by remember { mutableStateOf(convertingMessage) }
+        if (convertingMessage.isNotBlank()) {
+            lastConvertingMessage = convertingMessage
         }
+        PdfConversionProgressDialog(
+            message = lastConvertingMessage,
+            visible = isPdfConverting
+        )
 
         if (showNewFolderDialog) {
             val isRoot = currentDirectory.canonicalPath == repository.getRootNotesDirectory().canonicalPath
@@ -2417,20 +2415,23 @@ fun DocumentHubScreen(
         }
 
         singleClipToDelete?.let { clip ->
-            androidx.compose.material3.AlertDialog(
+            dev.ilamparithi.aournalpp.ui.common.AppAlertDialog(
                 onDismissRequest = { singleClipToDelete = null },
                 title = { Text(stringResource(R.string.audio_action_delete_clip)) },
                 text = { Text("Delete \"${clip.fileName}\" permanently? This cannot be undone.") },
                 confirmButton = {
+                    val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                     androidx.compose.material3.TextButton(
                         onClick = {
-                            singleClipToDelete = null
-                            if (activeAudioClip?.path == clip.path) {
-                                activeAudioClip = null
-                            }
-                            scope.launch {
-                                viewModel.deleteAudioFiles(listOf(clip))
-                                snackbarHostState.showSnackbar("Deleted \"${clip.fileName}\"")
+                            dismissDialog {
+                                singleClipToDelete = null
+                                if (activeAudioClip?.path == clip.path) {
+                                    activeAudioClip = null
+                                }
+                                scope.launch {
+                                    viewModel.deleteAudioFiles(listOf(clip))
+                                    snackbarHostState.showSnackbar("Deleted \"${clip.fileName}\"")
+                                }
                             }
                         }
                     ) {
@@ -2441,7 +2442,9 @@ fun DocumentHubScreen(
                     }
                 },
                 dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { singleClipToDelete = null }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                    androidx.compose.material3.TextButton(onClick = { dismissDialog { singleClipToDelete = null } }) {
                         Text(stringResource(R.string.action_cancel))
                     }
                 }

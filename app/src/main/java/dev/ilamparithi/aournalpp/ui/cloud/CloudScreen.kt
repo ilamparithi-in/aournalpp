@@ -122,7 +122,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import dev.ilamparithi.aournalpp.ui.AppDialogDefaults
 import dev.ilamparithi.aournalpp.ui.promptWidth
 import androidx.compose.material3.Badge
@@ -644,7 +644,7 @@ fun CloudScreen(
                     } else {
                         Scaffold(
                             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                            snackbarHost = { dev.ilamparithi.aournalpp.ui.common.AppSnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -1544,100 +1544,31 @@ fun CloudScreen(
         }
     }
 
-    AppAnimatedVisibility(
-        visible = isFabExpanded,
-        enter = fadeIn(animationSpec = spring(stiffness = 400f)),
-        exit = fadeOut(animationSpec = spring(stiffness = 400f))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.35f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { isFabExpanded = false }
-        )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.BottomEnd
-    ) {
-        val mappingItemSpring by appAnimateFloatAsState(
-            targetValue = if (isFabExpanded) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = 340f),
-            label = "mappingItemSpring"
-        )
-        val serviceItemSpring by appAnimateFloatAsState(
-            targetValue = if (isFabExpanded) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
-            label = "serviceItemSpring"
-        )
-
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            SpeedDialActionItem(
-                progress = mappingItemSpring,
+    dev.ilamparithi.aournalpp.ui.common.AppFabContainerMenu(
+        isExpanded = isFabExpanded,
+        onExpandedChange = { isFabExpanded = it },
+        primaryIcon = Icons.Default.Add,
+        primaryLabel = stringResource(R.string.action_add_cloud_service),
+        primaryContentDescription = "Expand Cloud Actions",
+        onPrimaryAction = {
+            editingService = null
+            showServiceDialog = true
+        },
+        secondaryActions = listOf(
+            dev.ilamparithi.aournalpp.ui.common.FabMenuAction(
                 icon = Icons.Default.CreateNewFolder,
                 label = stringResource(R.string.action_add_custom_mapping),
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 onClick = {
-                    isFabExpanded = false
                     editingMapping = null
                     initialMappingLocalPath = ""
                     mappingTargetServiceId = null
                     showMappingDialog = true
                 }
             )
-
-            SpeedDialActionItem(
-                progress = serviceItemSpring,
-                icon = Icons.Default.Add,
-                label = stringResource(R.string.action_add_cloud_service),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                onClick = {
-                    isFabExpanded = false
-                    editingService = null
-                    showServiceDialog = true
-                }
-            )
-
-            val fabInteractionSource = remember { MutableInteractionSource() }
-            val isFabPressed by fabInteractionSource.collectIsPressedAsState()
-            val fabPressScale by appAnimateFloatAsState(
-                targetValue = if (isFabPressed) 0.90f else 1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-                label = "fabPressScale"
-            )
-
-            FloatingActionButton(
-                onClick = { isFabExpanded = !isFabExpanded },
-                interactionSource = fabInteractionSource,
-                shape = RoundedCornerShape(20.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp),
-                modifier = Modifier
-                    .size(64.dp)
-                    .scale(fabPressScale)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Expand Cloud Actions",
-                    modifier = Modifier
-                        .size(32.dp)
-                        .rotate(fabRotation)
-                )
-            }
-        }
-    }
+        ),
+        expandedWidth = dev.ilamparithi.aournalpp.ui.common.AppFabMenuExpandedWidth,
+        modifier = Modifier.fillMaxSize()
+    )
 }
 }
 }
@@ -1714,7 +1645,7 @@ fun CloudScreen(
 
     if (showRestoreConfirmDialog && restoreTargetService != null) {
         val srv = restoreTargetService!!
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = {
                 showRestoreConfirmDialog = false
                 restoreTargetService = null
@@ -1735,38 +1666,41 @@ fun CloudScreen(
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showRestoreConfirmDialog = false
-                        restoreTargetService = null
-                        dev.ilamparithi.aournalpp.AournalppApplication.applicationScope.launch(Dispatchers.IO) {
-                            withContext(Dispatchers.Main) {
-                                snackbarHostState.showSnackbar("Restoring from ${srv.name}...")
-                            }
-                            try {
-                                val result = engine.performRestore(
-                                    serviceConfig = srv,
-                                    conflictPolicy = selectedConflictPolicy,
-                                    concurrency = concurrencyWorkers
-                                )
-                                refreshState()
+                        dismissDialog {
+                            showRestoreConfirmDialog = false
+                            restoreTargetService = null
+                            dev.ilamparithi.aournalpp.AournalppApplication.applicationScope.launch(Dispatchers.IO) {
                                 withContext(Dispatchers.Main) {
-                                    if (result.isSuccess) {
-                                        snackbarHostState.showSnackbar(
-                                            context.resources.getQuantityString(
-                                                R.plurals.msg_restore_files_complete,
-                                                result.filesRestored,
-                                                result.filesRestored
-                                            )
-                                        )
-                                    } else {
-                                        snackbarHostState.showSnackbar("Restore errors: ${result.errors.firstOrNull() ?: "failed"}")
-                                    }
+                                    snackbarHostState.showSnackbar("Restoring from ${srv.name}...")
                                 }
-                            } catch (e: Exception) {
-                                if (e is CancellationException) throw e
-                                withContext(Dispatchers.Main) {
-                                    snackbarHostState.showSnackbar("Restore failed: ${e.message}")
+                                try {
+                                    val result = engine.performRestore(
+                                        serviceConfig = srv,
+                                        conflictPolicy = selectedConflictPolicy,
+                                        concurrency = concurrencyWorkers
+                                    )
+                                    refreshState()
+                                    withContext(Dispatchers.Main) {
+                                        if (result.isSuccess) {
+                                            snackbarHostState.showSnackbar(
+                                                context.resources.getQuantityString(
+                                                    R.plurals.msg_restore_files_complete,
+                                                    result.filesRestored,
+                                                    result.filesRestored
+                                                )
+                                            )
+                                        } else {
+                                            snackbarHostState.showSnackbar("Restore errors: ${result.errors.firstOrNull() ?: "failed"}")
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
+                                    withContext(Dispatchers.Main) {
+                                        snackbarHostState.showSnackbar("Restore failed: ${e.message}")
+                                    }
                                 }
                             }
                         }
@@ -1776,10 +1710,12 @@ fun CloudScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog {
                     showRestoreConfirmDialog = false
                     restoreTargetService = null
-                }) {
+                } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -1788,7 +1724,7 @@ fun CloudScreen(
 
     if (showDeleteConfirmDialog && servicePendingDeletion != null) {
         val target = servicePendingDeletion!!
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = {
                 showDeleteConfirmDialog = false
                 servicePendingDeletion = null
@@ -1801,22 +1737,25 @@ fun CloudScreen(
                 Text(stringResource(R.string.dialog_delete_cloud_message, target.name))
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showDeleteConfirmDialog = false
-                        servicePendingDeletion = null
-                        vault.markServicePendingDeletion(target.id)
-                        selectedDetailServiceId = null
-                        refreshState()
-                        coroutineScope.launch {
-                            val result = snackbarHostState.showSnackbar(
-                                message = context.getString(R.string.label_cloud_pending_deletion),
-                                actionLabel = context.getString(R.string.action_restore_cloud),
-                                duration = SnackbarDuration.Long
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                vault.restorePendingDeletedService(target.id)
-                                refreshState()
+                        dismissDialog {
+                            showDeleteConfirmDialog = false
+                            servicePendingDeletion = null
+                            vault.markServicePendingDeletion(target.id)
+                            selectedDetailServiceId = null
+                            refreshState()
+                            coroutineScope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = context.getString(R.string.label_cloud_pending_deletion),
+                                    actionLabel = context.getString(R.string.action_restore_cloud),
+                                    duration = SnackbarDuration.Long
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    vault.restorePendingDeletedService(target.id)
+                                    refreshState()
+                                }
                             }
                         }
                     },
@@ -1829,11 +1768,13 @@ fun CloudScreen(
                 }
             },
             dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
                 TextButton(
-                    onClick = {
+                    onClick = { dismissDialog {
                         showDeleteConfirmDialog = false
                         servicePendingDeletion = null
-                    }
+                    } }
                 ) {
                     Text(stringResource(R.string.action_cancel))
                 }
@@ -1842,63 +1783,18 @@ fun CloudScreen(
     }
 
     if (showDeviceRenameDialog) {
-        var editName by remember {
-            mutableStateOf(DeviceIdentity.getCustomDeviceName(context) ?: DeviceIdentity.getDeviceName())
-        }
-        AlertDialog(
-            onDismissRequest = { showDeviceRenameDialog = false },
-            properties = AppDialogDefaults.Properties,
-            modifier = Modifier.promptWidth(),
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.TabletAndroid,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
+        DeviceRenameDialog(
+            initialName = DeviceIdentity.getCustomDeviceName(context) ?: DeviceIdentity.getDeviceName(),
+            onDismiss = { showDeviceRenameDialog = false },
+            onSave = { name ->
+                DeviceIdentity.setCustomDeviceName(context, name)
+                showDeviceRenameDialog = false
+                refreshState()
             },
-            title = { Text(stringResource(R.string.cloud_device_rename_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = stringResource(R.string.cloud_device_rename_dialog_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = editName,
-                        onValueChange = { editName = it },
-                        label = { Text(stringResource(R.string.cloud_device_rename_field_label)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        DeviceIdentity.setCustomDeviceName(context, editName.trim())
-                        showDeviceRenameDialog = false
-                        refreshState()
-                    }
-                ) {
-                    Text(stringResource(android.R.string.ok))
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = {
-                            DeviceIdentity.setCustomDeviceName(context, null)
-                            showDeviceRenameDialog = false
-                            refreshState()
-                        }
-                    ) {
-                        Text(stringResource(R.string.cloud_device_reset_default))
-                    }
-                    TextButton(onClick = { showDeviceRenameDialog = false }) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
-                }
+            onResetDefault = {
+                DeviceIdentity.setCustomDeviceName(context, null)
+                showDeviceRenameDialog = false
+                refreshState()
             }
         )
     }

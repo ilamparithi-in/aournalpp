@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import dev.ilamparithi.aournalpp.data.X11Preferences
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
 import dev.ilamparithi.aournalpp.runtime.NotesHomeConfigManager
+import dev.ilamparithi.aournalpp.ui.common.AppToastHost
 import dev.ilamparithi.aournalpp.ui.settings.SettingsNavigationHost
 import dev.ilamparithi.aournalpp.ui.theme.AournalppTheme
 import kotlinx.coroutines.launch
@@ -31,6 +32,7 @@ class SettingsActivity : ComponentActivity() {
                         .navigationBarsPadding()
                 ) {
                     SettingsNavigationHost(onFinish = { finish() })
+                    AppToastHost()
                 }
             }
         }

@@ -20,7 +20,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +69,7 @@ fun AppLanguagePickerDialog(
         }
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -82,6 +82,7 @@ fun AppLanguagePickerDialog(
             )
         },
         text = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -105,7 +106,7 @@ fun AppLanguagePickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { onLanguageSelected(item.tag) },
+                                .clickable { dismissDialog { onLanguageSelected(item.tag) } },
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                             shape = RoundedCornerShape(10.dp)
                         ) {
@@ -146,7 +147,9 @@ fun AppLanguagePickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismissRequest() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }
@@ -176,7 +179,7 @@ fun XournalppLanguagePickerDialog(
         }
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -189,6 +192,7 @@ fun XournalppLanguagePickerDialog(
             )
         },
         text = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -218,7 +222,7 @@ fun XournalppLanguagePickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { onLanguageSelected(item) },
+                                .clickable { dismissDialog { onLanguageSelected(item) } },
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                             shape = RoundedCornerShape(10.dp)
                         ) {
@@ -259,7 +263,9 @@ fun XournalppLanguagePickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+            TextButton(onClick = { dismissDialog { onDismissRequest() } }) {
                 Text(stringResource(R.string.action_cancel))
             }
         }

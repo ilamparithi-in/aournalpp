@@ -1,6 +1,5 @@
 package dev.ilamparithi.aournalpp.ui.onboarding
 
-import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -104,11 +103,7 @@ fun OnboardingCompletionPage(
         ) {
             FilledTonalButton(
                 onClick = {
-                    Toast.makeText(
-                        context,
-                        context.getString(dev.ilamparithi.aournalpp.R.string.msg_quick_tour_future),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(dev.ilamparithi.aournalpp.R.string.msg_quick_tour_future))
                 },
                 enabled = !isRevealing,
                 modifier = Modifier

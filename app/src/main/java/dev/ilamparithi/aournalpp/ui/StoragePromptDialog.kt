@@ -55,10 +55,6 @@ fun StoragePromptDialog(
     onContinue: () -> Unit,
     onClose: () -> Unit
 ) {
-    BackHandler(enabled = true) {
-        onClose()
-    }
-
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val isWideScreen = configuration.screenWidthDp >= 520 || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -67,18 +63,17 @@ fun StoragePromptDialog(
     val availFormatted = Formatter.formatFileSize(context, availableBytes)
     val missingFormatted = Formatter.formatFileSize(context, if (missingBytes > 0) missingBytes else requiredBytes - availableBytes)
 
-    BasicAlertDialog(
-        onDismissRequest = { /* Non-dismissible by tapping outside */ },
-        properties = AppDialogDefaults.properties(dismissOnClickOutside = false, dismissOnBackPress = false)
+    dev.ilamparithi.aournalpp.ui.common.AppBasicAlertDialog(
+        onDismissRequest = onClose,
+        properties = AppDialogDefaults.properties(dismissOnClickOutside = false, dismissOnBackPress = true),
+        modifier = Modifier.promptWidth(),
+        shape = RoundedCornerShape(28.dp),
+        containerColor = androidx.compose.material3.AlertDialogDefaults.containerColor,
+        tonalElevation = androidx.compose.material3.AlertDialogDefaults.TonalElevation,
+        shadowElevation = 6.dp
     ) {
-        Surface(
-            modifier = Modifier.promptWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            shadowElevation = 12.dp
-        ) {
-            Column(
+        val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+        Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 24.dp),
@@ -164,7 +159,7 @@ fun StoragePromptDialog(
                 // Actions
                 if (isInsufficient) {
                     Button(
-                        onClick = onClose,
+                        onClick = { dismissDialog { onClose() } },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -193,7 +188,7 @@ fun StoragePromptDialog(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             OutlinedButton(
-                                onClick = onClose,
+                                onClick = { dismissDialog { onClose() } },
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -211,7 +206,7 @@ fun StoragePromptDialog(
                             }
 
                             Button(
-                                onClick = onContinue,
+                                onClick = { dismissDialog { onContinue() } },
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -243,7 +238,7 @@ fun StoragePromptDialog(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = onContinue,
+                                onClick = { dismissDialog { onContinue() } },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
@@ -270,7 +265,7 @@ fun StoragePromptDialog(
                             }
 
                             OutlinedButton(
-                                onClick = onClose,
+                                onClick = { dismissDialog { onClose() } },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
@@ -292,4 +287,3 @@ fun StoragePromptDialog(
             }
         }
     }
-}

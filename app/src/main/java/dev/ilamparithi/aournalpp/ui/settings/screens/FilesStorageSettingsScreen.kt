@@ -2,7 +2,6 @@ package dev.ilamparithi.aournalpp.ui.settings.screens
 
 import android.content.Context
 import android.os.Environment
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -39,7 +38,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -177,7 +176,7 @@ fun FilesStorageSettingsScreen(
     }
 
     if (showCustomPathDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showCustomPathDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
@@ -220,15 +219,18 @@ fun FilesStorageSettingsScreen(
                 }
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
                         if (customPathInput.isNotBlank()) {
                             val trimmed = customPathInput.trim()
-                            if (trimmed != currentNotesDir) {
-                                val label = if (trimmed.contains("Documents/")) "Documents / " + trimmed.substringAfter("Documents/") else trimmed.substringAfterLast('/')
-                                requestNotesFolderChange(label, trimmed)
+                            dismissDialog {
+                                if (trimmed != currentNotesDir) {
+                                    val label = if (trimmed.contains("Documents/")) "Documents / " + trimmed.substringAfter("Documents/") else trimmed.substringAfterLast('/')
+                                    requestNotesFolderChange(label, trimmed)
+                                }
+                                showCustomPathDialog = false
                             }
-                            showCustomPathDialog = false
                         }
                     }
                 ) {
@@ -236,7 +238,9 @@ fun FilesStorageSettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCustomPathDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showCustomPathDialog = false } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -244,7 +248,7 @@ fun FilesStorageSettingsScreen(
     }
 
     if (showStoragePermRequiredDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showStoragePermRequiredDialog = false },
             properties = AppDialogDefaults.Properties,
             modifier = Modifier.promptWidth(),
@@ -265,17 +269,22 @@ fun FilesStorageSettingsScreen(
                 Text(stringResource(R.string.folder_migration_perm_required_desc))
             },
             confirmButton = {
+                val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 Button(
                     onClick = {
-                        showStoragePermRequiredDialog = false
-                        launchStoragePermissionSettings(context)
+                        dismissDialog {
+                            showStoragePermRequiredDialog = false
+                            launchStoragePermissionSettings(context)
+                        }
                     }
                 ) {
                     Text(stringResource(R.string.action_open_settings))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showStoragePermRequiredDialog = false }) {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+
+                TextButton(onClick = { dismissDialog { showStoragePermRequiredDialog = false } }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -360,7 +369,7 @@ fun FilesStorageSettingsScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { dev.ilamparithi.aournalpp.ui.common.AppSnackbarHost(snackbarHostState) },
         topBar = {
             if (showTopBar) {
                 TopAppBar(
@@ -1018,7 +1027,7 @@ private fun FileNameTemplateSection(
                             val def = selectedTarget.defaultTemplate
                             textFieldValue = TextFieldValue(def, selection = TextRange(def.length))
                             prefs.edit().putString(selectedTarget.key, def).apply()
-                            Toast.makeText(context, msgPatternResetDefault, Toast.LENGTH_SHORT).show()
+                            dev.ilamparithi.aournalpp.ui.common.AppToastController.show(msgPatternResetDefault)
                         }
                     ) {
                         Icon(

@@ -33,7 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material3.AlertDialog
+import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -367,7 +367,7 @@ fun CustomColorPickerDialog(
         hexInput = colorToHex(c)
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         properties = AppDialogDefaults.Properties,
         modifier = Modifier.promptWidth(),
@@ -657,24 +657,31 @@ fun CustomColorPickerDialog(
             }
         },
         confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(onClick = {
-                onColorSelected(colorToHex(currentColor))
-                onDismiss()
+                val hex = colorToHex(currentColor)
+                dismissDialog {
+                    onColorSelected(hex)
+                    onDismiss()
+                }
             }) {
                 Text("Select Color")
             }
         },
         dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (onResetToDefault != null) {
                     TextButton(onClick = {
-                        onResetToDefault()
-                        onDismiss()
+                        dismissDialog {
+                            onResetToDefault()
+                            onDismiss()
+                        }
                     }) {
                         Text("Reset")
                     }
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = { dismissDialog { onDismiss() } }) {
                     Text("Cancel")
                 }
             }
