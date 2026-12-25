@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -282,8 +281,7 @@ fun <T> ConnectedButtonGroup(
                         color = animatedContentColor,
                         textAlign = TextAlign.Center,
                         maxLines = if (allowWrap) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (allowWrap) Modifier else Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -500,8 +498,7 @@ fun <T> MultiSelectConnectedButtonGroup(
                         color = animatedContentColor,
                         textAlign = TextAlign.Center,
                         maxLines = if (allowWrap) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (allowWrap) Modifier else Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

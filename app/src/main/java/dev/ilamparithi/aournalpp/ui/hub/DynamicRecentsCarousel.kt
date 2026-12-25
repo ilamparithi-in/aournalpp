@@ -20,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -93,6 +95,9 @@ fun DynamicRecentsCarousel(
             )
         }
 
+        val actionLabels = rememberNoteActionLabels()
+        val showLastPage by dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current.showLastPageFlow.collectAsState()
+
         HorizontalMultiBrowseCarousel(
             state = carouselState,
             preferredItemWidth = 230.dp,
@@ -111,17 +116,19 @@ fun DynamicRecentsCarousel(
                         .maskClip(MaterialTheme.shapes.extraLarge),
                     shape = MaterialTheme.shapes.extraLarge,
                     pdfExportManager = pdfExportManager,
-                    onClick = { onOpenNote(note) },
-                    onOpenAs = onOpenAsNote?.let { { it(note) } },
-                    onTogglePin = { onTogglePin(note) },
-                    onShareExport = onShareExport?.let { { it(note) } },
-                    onExportPdf = onExportPdf?.let { { it(note) } },
-                    onSharePdf = onSharePdf?.let { { it(note) } },
-                    onShareXopp = onShareXopp?.let { { it(note) } },
-                    onRename = { onRenameNote(note) },
-                    onDuplicate = onDuplicate?.let { { it(note) } },
-                    onCopyMove = onCopyMoveNote?.let { { it(note) } },
-                    onDelete = { onDeleteNote(note) }
+                    onNoteClick = onOpenNote,
+                    onOpenAs = onOpenAsNote,
+                    onTogglePin = onTogglePin,
+                    onShareExport = onShareExport,
+                    onExportPdf = onExportPdf,
+                    onSharePdf = onSharePdf,
+                    onShareXopp = onShareXopp,
+                    onRename = onRenameNote,
+                    onDuplicate = onDuplicate,
+                    onCopyMove = onCopyMoveNote,
+                    onDelete = onDeleteNote,
+                    showLastPage = showLastPage,
+                    actionLabels = actionLabels
                 )
             }
         }

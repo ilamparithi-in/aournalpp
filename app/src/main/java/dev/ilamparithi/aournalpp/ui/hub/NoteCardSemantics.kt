@@ -34,8 +34,31 @@ fun rememberNoteThumbnail(
     preferEmbeddedOnly: Boolean = false,
     highQuality: Boolean = false
 ): State<ImageBitmap?> {
-    val context = LocalContext.current
     val showLastPage by thumbnailManager.showLastPageFlow.collectAsState()
+    return rememberNoteThumbnail(
+        note = note,
+        pdfExportManager = pdfExportManager,
+        thumbnailManager = thumbnailManager,
+        showLastPage = showLastPage,
+        preferEmbeddedOnly = preferEmbeddedOnly,
+        highQuality = highQuality
+    )
+}
+
+/**
+ * Overload accepting an already-collected [showLastPage] flag to avoid duplicate Flow collectors
+ * across screens that render many note cards simultaneously.
+ */
+@Composable
+fun rememberNoteThumbnail(
+    note: NoteDocument,
+    pdfExportManager: PdfExportManager,
+    thumbnailManager: IThumbnailManager,
+    showLastPage: Boolean,
+    preferEmbeddedOnly: Boolean = false,
+    highQuality: Boolean = false
+): State<ImageBitmap?> {
+    val context = LocalContext.current
     val useEmbedded = preferEmbeddedOnly && !showLastPage
     val initialCached = remember(note.path, note.lastModifiedMs, useEmbedded, highQuality, showLastPage, thumbnailManager) {
         if (useEmbedded) {

@@ -70,9 +70,11 @@ import androidx.compose.ui.unit.sp
 import dev.ilamparithi.aournalpp.model.NoteDocument
 import dev.ilamparithi.aournalpp.model.NoteFileType
 import dev.ilamparithi.aournalpp.ui.hub.NoteActionDropdown
+import dev.ilamparithi.aournalpp.ui.hub.NoteActionLabels
 import dev.ilamparithi.aournalpp.ui.hub.NoteCardCallbacks
 import dev.ilamparithi.aournalpp.ui.hub.PinnedBadge
 import dev.ilamparithi.aournalpp.ui.hub.SelectionCheckboxBadge
+import dev.ilamparithi.aournalpp.ui.hub.rememberNoteActionLabels
 import dev.ilamparithi.aournalpp.ui.hub.rememberNoteCardSemantics
 import dev.ilamparithi.aournalpp.ui.hub.rememberNoteThumbnail
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
@@ -98,6 +100,94 @@ import dev.ilamparithi.aournalpp.utils.minTouchTarget
  * - Bottom: Floating folder-palette details pill ([FloatingDetailsPill]) with folder icon/emoji, folder name, and modification timestamp
  * - Long press: Radial sweep & persistent turbulence floating preview
  */
+/**
+ * Standardized Note Card Composable accepting stable `(NoteDocument) -> Unit` callbacks
+ * so parent grids/collages never allocate fresh per-card lambdas on recomposition.
+ */
+@Composable
+fun StandardNoteCard(
+    note: NoteDocument,
+    modifier: Modifier = Modifier,
+    pdfExportManager: PdfExportManager,
+    shape: Shape = RoundedCornerShape(18.dp),
+    initialCornerRadiusDp: Float = 18f,
+    onNoteClick: (NoteDocument) -> Unit,
+    onNoteLongClick: ((NoteDocument) -> Unit)? = null,
+    // Context Action Handlers
+    onOpenAs: ((NoteDocument) -> Unit)? = null,
+    onTogglePin: ((NoteDocument) -> Unit)? = null,
+    onShareExport: ((NoteDocument) -> Unit)? = null,
+    onExportPdf: ((NoteDocument) -> Unit)? = null,
+    onSharePdf: ((NoteDocument) -> Unit)? = null,
+    onShareXopp: ((NoteDocument) -> Unit)? = null,
+    onGoToAudio: ((NoteDocument) -> Unit)? = null,
+    onViewRecordings: ((NoteDocument) -> Unit)? = null,
+    onShareWithAudio: ((NoteDocument) -> Unit)? = null,
+    onRename: ((NoteDocument) -> Unit)? = null,
+    onDuplicate: ((NoteDocument) -> Unit)? = null,
+    onCopyMove: ((NoteDocument) -> Unit)? = null,
+    onDelete: ((NoteDocument) -> Unit)? = null,
+    onRestore: ((NoteDocument) -> Unit)? = null,
+    // State Flags
+    isSelected: Boolean = false,
+    isSelectionMode: Boolean = false,
+    isTrashMode: Boolean = false,
+    enableFloatingPreview: Boolean = true,
+    highQualityThumbnail: Boolean = false,
+    showLastPage: Boolean? = null,
+    thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current,
+    actionLabels: NoteActionLabels = rememberNoteActionLabels()
+) {
+    val handleClick = remember(note, onNoteClick) { { onNoteClick(note) } }
+    val handleLongClick = remember(note, onNoteLongClick) { onNoteLongClick?.let { action -> { action(note) } } }
+    val handleOpenAs = remember(note, onOpenAs) { onOpenAs?.let { action -> { action(note) } } }
+    val handleTogglePin = remember(note, onTogglePin) { onTogglePin?.let { action -> { action(note) } } }
+    val handleShareExport = remember(note, onShareExport) { onShareExport?.let { action -> { action(note) } } }
+    val handleExportPdf = remember(note, onExportPdf) { onExportPdf?.let { action -> { action(note) } } }
+    val handleSharePdf = remember(note, onSharePdf) { onSharePdf?.let { action -> { action(note) } } }
+    val handleShareXopp = remember(note, onShareXopp) { onShareXopp?.let { action -> { action(note) } } }
+    val handleGoToAudio = remember(note, onGoToAudio) { onGoToAudio?.let { action -> { action(note) } } }
+    val handleViewRecordings = remember(note, onViewRecordings) { onViewRecordings?.let { action -> { action(note) } } }
+    val handleShareWithAudio = remember(note, onShareWithAudio) { onShareWithAudio?.let { action -> { action(note) } } }
+    val handleRename = remember(note, onRename) { onRename?.let { action -> { action(note) } } }
+    val handleDuplicate = remember(note, onDuplicate) { onDuplicate?.let { action -> { action(note) } } }
+    val handleCopyMove = remember(note, onCopyMove) { onCopyMove?.let { action -> { action(note) } } }
+    val handleDelete = remember(note, onDelete) { onDelete?.let { action -> { action(note) } } }
+    val handleRestore = remember(note, onRestore) { onRestore?.let { action -> { action(note) } } }
+
+    StandardNoteCardInternal(
+        note = note,
+        modifier = modifier,
+        pdfExportManager = pdfExportManager,
+        shape = shape,
+        initialCornerRadiusDp = initialCornerRadiusDp,
+        onClick = handleClick,
+        onLongClick = handleLongClick,
+        onOpenAs = handleOpenAs,
+        onTogglePin = handleTogglePin,
+        onShareExport = handleShareExport,
+        onExportPdf = handleExportPdf,
+        onSharePdf = handleSharePdf,
+        onShareXopp = handleShareXopp,
+        onGoToAudio = handleGoToAudio,
+        onViewRecordings = handleViewRecordings,
+        onShareWithAudio = handleShareWithAudio,
+        onRename = handleRename,
+        onDuplicate = handleDuplicate,
+        onCopyMove = handleCopyMove,
+        onDelete = handleDelete,
+        onRestore = handleRestore,
+        isSelected = isSelected,
+        isSelectionMode = isSelectionMode,
+        isTrashMode = isTrashMode,
+        enableFloatingPreview = enableFloatingPreview,
+        highQualityThumbnail = highQualityThumbnail,
+        showLastPage = showLastPage,
+        thumbnailManager = thumbnailManager,
+        actionLabels = actionLabels
+    )
+}
+
 @Composable
 fun StandardNoteCard(
     note: NoteDocument,
@@ -128,26 +218,94 @@ fun StandardNoteCard(
     isTrashMode: Boolean = false,
     enableFloatingPreview: Boolean = true,
     highQualityThumbnail: Boolean = false,
-    thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current
+    showLastPage: Boolean? = null,
+    thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager = dev.ilamparithi.aournalpp.utils.LocalThumbnailManager.current,
+    actionLabels: NoteActionLabels = rememberNoteActionLabels()
+) {
+    StandardNoteCardInternal(
+        note = note,
+        modifier = modifier,
+        pdfExportManager = pdfExportManager,
+        shape = shape,
+        initialCornerRadiusDp = initialCornerRadiusDp,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onOpenAs = onOpenAs,
+        onTogglePin = onTogglePin,
+        onShareExport = onShareExport,
+        onExportPdf = onExportPdf,
+        onSharePdf = onSharePdf,
+        onShareXopp = onShareXopp,
+        onGoToAudio = onGoToAudio,
+        onViewRecordings = onViewRecordings,
+        onShareWithAudio = onShareWithAudio,
+        onRename = onRename,
+        onDuplicate = onDuplicate,
+        onCopyMove = onCopyMove,
+        onDelete = onDelete,
+        onRestore = onRestore,
+        isSelected = isSelected,
+        isSelectionMode = isSelectionMode,
+        isTrashMode = isTrashMode,
+        enableFloatingPreview = enableFloatingPreview,
+        highQualityThumbnail = highQualityThumbnail,
+        showLastPage = showLastPage,
+        thumbnailManager = thumbnailManager,
+        actionLabels = actionLabels
+    )
+}
+
+@Composable
+private fun StandardNoteCardInternal(
+    note: NoteDocument,
+    modifier: Modifier,
+    pdfExportManager: PdfExportManager,
+    shape: Shape,
+    initialCornerRadiusDp: Float,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    onOpenAs: (() -> Unit)?,
+    onTogglePin: (() -> Unit)?,
+    onShareExport: (() -> Unit)?,
+    onExportPdf: (() -> Unit)?,
+    onSharePdf: (() -> Unit)?,
+    onShareXopp: (() -> Unit)?,
+    onGoToAudio: (() -> Unit)?,
+    onViewRecordings: (() -> Unit)?,
+    onShareWithAudio: (() -> Unit)?,
+    onRename: (() -> Unit)?,
+    onDuplicate: (() -> Unit)?,
+    onCopyMove: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+    onRestore: (() -> Unit)?,
+    isSelected: Boolean,
+    isSelectionMode: Boolean,
+    isTrashMode: Boolean,
+    enableFloatingPreview: Boolean,
+    highQualityThumbnail: Boolean,
+    showLastPage: Boolean?,
+    thumbnailManager: dev.ilamparithi.aournalpp.utils.IThumbnailManager,
+    actionLabels: NoteActionLabels
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val onOpenMenu = remember { { showMenu = true } }
     val onDismissMenu = remember { { showMenu = false } }
-    val showLastPage by thumbnailManager.showLastPageFlow.collectAsState()
+    val effectiveShowLastPage = showLastPage ?: thumbnailManager.showLastPageFlow.collectAsState().value
 
     val thumbnailImage by rememberNoteThumbnail(
         note = note,
         pdfExportManager = pdfExportManager,
         thumbnailManager = thumbnailManager,
+        showLastPage = effectiveShowLastPage,
         preferEmbeddedOnly = false,
         highQuality = highQualityThumbnail
     )
-    val thumbnailFile = remember(thumbnailImage, highQualityThumbnail, showLastPage) {
+    val thumbnailFile = remember(thumbnailImage, highQualityThumbnail, effectiveShowLastPage) {
         thumbnailManager.getCachedThumbnailFile(
             noteFile = note.file,
             lastModifiedMs = note.lastModifiedMs,
             highQuality = highQualityThumbnail,
-            lastPage = showLastPage
+            lastPage = effectiveShowLastPage
         )
     }
 
@@ -162,7 +320,8 @@ fun StandardNoteCard(
 
     val callbacks = remember(
         onClick, onLongClick, onOpenAs, onTogglePin, onShareExport, onExportPdf,
-        onSharePdf, onShareXopp, onRename, onDuplicate, onCopyMove, onDelete, onRestore
+        onSharePdf, onShareXopp, onGoToAudio, onViewRecordings, onShareWithAudio,
+        onRename, onDuplicate, onCopyMove, onDelete, onRestore, note.hasAudio
     ) {
         NoteCardCallbacks(
             onClick = onClick,
@@ -189,11 +348,12 @@ fun StandardNoteCard(
         isSelected = isSelected,
         isSelectionMode = isSelectionMode,
         isTrashMode = isTrashMode,
-        callbacks = callbacks
+        callbacks = callbacks,
+        labels = actionLabels
     )
 
     val baseModifier = modifier
-        .shadow(elevation = 4.dp, shape = shape)
+        .shadow(elevation = 2.dp, shape = shape)
         .clip(shape)
         .background(MaterialTheme.colorScheme.surfaceVariant)
         .border(
@@ -389,7 +549,7 @@ fun FloatingDetailsPill(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = tintedBgColor,
-        shadowElevation = 6.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(1.dp, folderColor.copy(alpha = 0.45f)),
         modifier = modifier.fillMaxWidth()
     ) {

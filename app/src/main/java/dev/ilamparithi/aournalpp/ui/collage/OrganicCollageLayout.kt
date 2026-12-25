@@ -74,6 +74,8 @@ import dev.ilamparithi.aournalpp.model.NoteDocument
 import dev.ilamparithi.aournalpp.model.NoteFileType
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.ui.FileTypePill
+import dev.ilamparithi.aournalpp.ui.hub.NoteActionLabels
+import dev.ilamparithi.aournalpp.ui.hub.rememberNoteActionLabels
 import dev.ilamparithi.aournalpp.ui.theme.ArchShape
 import dev.ilamparithi.aournalpp.ui.theme.CloverShape
 import dev.ilamparithi.aournalpp.ui.theme.ScallopShape
@@ -445,7 +447,9 @@ fun OrganicCollageView(
     onShareXopp: ((NoteDocument) -> Unit)? = null,
     onRename: ((NoteDocument) -> Unit)? = null,
     onDuplicate: ((NoteDocument) -> Unit)? = null,
-    onDelete: ((NoteDocument) -> Unit)? = null
+    onDelete: ((NoteDocument) -> Unit)? = null,
+    showLastPage: Boolean? = null,
+    actionLabels: NoteActionLabels = rememberNoteActionLabels()
 ) {
     if (notes.isEmpty()) {
         CreativeEmptyCollageState(onNewNoteClick = onNewNoteClick)
@@ -533,16 +537,18 @@ fun OrganicCollageView(
                                     note = liveNote,
                                     shape = cardShape,
                                     pdfExportManager = pdfExportManager,
-                                    onClick = { onNoteClick(liveNote) },
-                                    onOpenAs = onOpenAs?.let { { it(liveNote) } },
-                                    onTogglePin = onTogglePin?.let { { it(liveNote) } },
-                                    onShareExport = onShareExport?.let { { it(liveNote) } },
-                                    onExportPdf = onExportPdf?.let { { it(liveNote) } },
-                                    onSharePdf = onSharePdf?.let { { it(liveNote) } },
-                                    onShareXopp = onShareXopp?.let { { it(liveNote) } },
-                                    onRename = onRename?.let { { it(liveNote) } },
-                                    onDuplicate = onDuplicate?.let { { it(liveNote) } },
-                                    onDelete = onDelete?.let { { it(liveNote) } }
+                                    onNoteClick = onNoteClick,
+                                    onOpenAs = onOpenAs,
+                                    onTogglePin = onTogglePin,
+                                    onShareExport = onShareExport,
+                                    onExportPdf = onExportPdf,
+                                    onSharePdf = onSharePdf,
+                                    onShareXopp = onShareXopp,
+                                    onRename = onRename,
+                                    onDuplicate = onDuplicate,
+                                    onDelete = onDelete,
+                                    showLastPage = showLastPage,
+                                    actionLabels = actionLabels
                                 )
                             }
                         }
@@ -562,24 +568,26 @@ fun CollageCardView(
     note: NoteDocument,
     shape: Shape,
     pdfExportManager: PdfExportManager,
-    onClick: () -> Unit,
-    onOpenAs: (() -> Unit)? = null,
-    onTogglePin: (() -> Unit)? = null,
-    onShareExport: (() -> Unit)? = null,
-    onExportPdf: (() -> Unit)? = null,
-    onSharePdf: (() -> Unit)? = null,
-    onShareXopp: (() -> Unit)? = null,
-    onRename: (() -> Unit)? = null,
-    onDuplicate: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null,
-    highQualityThumbnail: Boolean = true
+    onNoteClick: (NoteDocument) -> Unit,
+    onOpenAs: ((NoteDocument) -> Unit)? = null,
+    onTogglePin: ((NoteDocument) -> Unit)? = null,
+    onShareExport: ((NoteDocument) -> Unit)? = null,
+    onExportPdf: ((NoteDocument) -> Unit)? = null,
+    onSharePdf: ((NoteDocument) -> Unit)? = null,
+    onShareXopp: ((NoteDocument) -> Unit)? = null,
+    onRename: ((NoteDocument) -> Unit)? = null,
+    onDuplicate: ((NoteDocument) -> Unit)? = null,
+    onDelete: ((NoteDocument) -> Unit)? = null,
+    highQualityThumbnail: Boolean = true,
+    showLastPage: Boolean? = null,
+    actionLabels: NoteActionLabels = rememberNoteActionLabels()
 ) {
     dev.ilamparithi.aournalpp.ui.StandardNoteCard(
         note = note,
         modifier = Modifier.fillMaxSize(),
         shape = shape,
         pdfExportManager = pdfExportManager,
-        onClick = onClick,
+        onNoteClick = onNoteClick,
         onOpenAs = onOpenAs,
         onTogglePin = onTogglePin,
         onShareExport = onShareExport,
@@ -589,7 +597,9 @@ fun CollageCardView(
         onRename = onRename,
         onDuplicate = onDuplicate,
         onDelete = onDelete,
-        highQualityThumbnail = highQualityThumbnail
+        highQualityThumbnail = highQualityThumbnail,
+        showLastPage = showLastPage,
+        actionLabels = actionLabels
     )
 }
 

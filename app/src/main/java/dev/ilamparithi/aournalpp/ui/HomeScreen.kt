@@ -29,7 +29,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.widthIn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ilamparithi.aournalpp.runtime.ActiveNotesTracker
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -197,6 +196,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.ilamparithi.aournalpp.ui.home.HomeViewModel
 import dev.ilamparithi.aournalpp.ui.home.HomeDialogState
 import dev.ilamparithi.aournalpp.ui.home.HomeUiState
+import dev.ilamparithi.aournalpp.ui.hub.NoteActionLabels
+import dev.ilamparithi.aournalpp.ui.hub.rememberNoteActionLabels
 import androidx.activity.result.ActivityResultLauncher
 
 data class PendingSingleExport(
@@ -224,8 +225,9 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val showLastPage by ThumbnailManager.showLastPageFlow.collectAsStateWithLifecycle()
+    val noteActionLabels = rememberNoteActionLabels()
 
-    val pullRefreshState = rememberPullToRefreshState()
     val scrollState = rememberScrollState()
     val localView = LocalView.current
 
@@ -251,39 +253,43 @@ fun HomeScreen(
         }
     }
 
-    fun handleNoteOpen(file: File) {
-        NoteOpenManager.handleFileOpen(
-            context = context,
-            file = file,
-            pdfExportManager = pdfExportManager,
-            scope = scope,
-            repository = repository,
-            localView = localView,
-            onShowPrompt = { viewModel.setDialogState(HomeDialogState.NoteAction(it)) },
-            onShowActiveNotePrompt = { targetFile, match ->
-                viewModel.setDialogState(HomeDialogState.ActiveSessionPrompt(targetFile, match))
-            },
-            onShowAutosavePrompt = { noteDoc, _ ->
-                viewModel.setDialogState(HomeDialogState.AutosavePrompt(noteDoc))
-            },
-            onConvertingState = { isConverting ->
-                if (isConverting) {
-                    viewModel.setDialogState(
-                        HomeDialogState.PdfConverting("Rendering PDF for \"${file.nameWithoutExtension}\"...")
-                    )
-                } else if (uiState.dialogState is HomeDialogState.PdfConverting) {
-                    viewModel.dismissDialog()
+    val handleNoteOpen: (File) -> Unit = remember(context, pdfExportManager, scope, repository, localView, viewModel, snackbarHostState) {
+        { file: File ->
+            NoteOpenManager.handleFileOpen(
+                context = context,
+                file = file,
+                pdfExportManager = pdfExportManager,
+                scope = scope,
+                repository = repository,
+                localView = localView,
+                onShowPrompt = { viewModel.setDialogState(HomeDialogState.NoteAction(it)) },
+                onShowActiveNotePrompt = { targetFile, match ->
+                    viewModel.setDialogState(HomeDialogState.ActiveSessionPrompt(targetFile, match))
+                },
+                onShowAutosavePrompt = { noteDoc, _ ->
+                    viewModel.setDialogState(HomeDialogState.AutosavePrompt(noteDoc))
+                },
+                onConvertingState = { isConverting ->
+                    if (isConverting) {
+                        viewModel.setDialogState(
+                            HomeDialogState.PdfConverting("Rendering PDF for \"${file.nameWithoutExtension}\"...")
+                        )
+                    } else if (viewModel.dialogState.value is HomeDialogState.PdfConverting) {
+                        viewModel.dismissDialog()
+                    }
+                },
+                onError = { err ->
+                    scope.launch { snackbarHostState.showSnackbar(err) }
                 }
-            },
-            onError = { err ->
-                scope.launch { snackbarHostState.showSnackbar(err) }
-            }
-        )
+            )
+        }
     }
 
-    val onNoteClick: (NoteDocument) -> Unit = { note ->
-        viewModel.onNoteClick(note, context) { file ->
-            handleNoteOpen(file)
+    val onNoteClick: (NoteDocument) -> Unit = remember(viewModel, context, handleNoteOpen) {
+        { note ->
+            viewModel.onNoteClick(note, context) { file ->
+                handleNoteOpen(file)
+            }
         }
     }
 
@@ -311,16 +317,18 @@ fun HomeScreen(
         }
     }
 
-    val onTogglePin: (NoteDocument) -> Unit = { note ->
-        viewModel.togglePin(note)
+    val onTogglePin: (NoteDocument) -> Unit = remember(viewModel) {
+        { note -> viewModel.togglePin(note) }
     }
 
-    val onDuplicate: (NoteDocument) -> Unit = { note ->
-        viewModel.duplicateNote(note) { result ->
-            if (result.isSuccess) {
-                scope.launch { snackbarHostState.showSnackbar("Duplicated \"${note.title}\"") }
-            } else {
-                scope.launch { snackbarHostState.showSnackbar("Failed to duplicate: ${result.exceptionOrNull()?.message}") }
+    val onDuplicate: (NoteDocument) -> Unit = remember(viewModel, scope, snackbarHostState) {
+        { note ->
+            viewModel.duplicateNote(note) { result ->
+                if (result.isSuccess) {
+                    scope.launch { snackbarHostState.showSnackbar("Duplicated \"${note.title}\"") }
+                } else {
+                    scope.launch { snackbarHostState.showSnackbar("Failed to duplicate: ${result.exceptionOrNull()?.message}") }
+                }
             }
         }
     }
@@ -353,54 +361,78 @@ fun HomeScreen(
         }
     }
 
-    val onOpenAs: (NoteDocument) -> Unit = { note ->
-        viewModel.setDialogState(HomeDialogState.NoteAction(note.file))
+    val onOpenAs: (NoteDocument) -> Unit = remember(viewModel) {
+        { note -> viewModel.setDialogState(HomeDialogState.NoteAction(note.file)) }
     }
 
-    val onShareExport: (NoteDocument) -> Unit = { note ->
-        viewModel.setDialogState(HomeDialogState.ShareExport(note))
+    val onShareExport: (NoteDocument) -> Unit = remember(viewModel) {
+        { note -> viewModel.setDialogState(HomeDialogState.ShareExport(note)) }
     }
 
-    val onRename: (NoteDocument) -> Unit = { note ->
-        val activeMatch = ActiveNotesTracker.findActiveNote(context, note.file)
-        if (activeMatch != null) {
-            viewModel.setDialogState(
-                HomeDialogState.ActiveNoteBlocked(note.file, activeMatch, ActiveNoteBlockedOperation.RENAME)
-            )
-        } else {
-            viewModel.setDialogState(HomeDialogState.RenameNote(note))
-        }
-    }
-
-    val performMoveNoteToTrash: (NoteDocument) -> Unit = { note ->
-        viewModel.deleteNote(note) { result ->
-            if (result.isSuccess) {
-                scope.launch {
-                    val action = snackbarHostState.showSnackbar(
-                        message = "Moved \"${note.title}\" to Trash",
-                        actionLabel = "Undo",
-                        duration = androidx.compose.material3.SnackbarDuration.Short
-                    )
-                    if (action == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                        viewModel.restoreFromTrash(note)
-                    }
-                }
+    val onRename: (NoteDocument) -> Unit = remember(context, viewModel) {
+        { note ->
+            val activeMatch = ActiveNotesTracker.findActiveNote(context, note.file)
+            if (activeMatch != null) {
+                viewModel.setDialogState(
+                    HomeDialogState.ActiveNoteBlocked(note.file, activeMatch, ActiveNoteBlockedOperation.RENAME)
+                )
             } else {
-                scope.launch { snackbarHostState.showSnackbar("Failed to delete: ${result.exceptionOrNull()?.message}") }
+                viewModel.setDialogState(HomeDialogState.RenameNote(note))
             }
         }
     }
 
-    val onDelete: (NoteDocument) -> Unit = { note ->
-        val activeMatch = ActiveNotesTracker.findActiveNote(context, note.file)
-        if (activeMatch != null) {
-            viewModel.setDialogState(
-                HomeDialogState.ActiveNoteBlocked(note.file, activeMatch, ActiveNoteBlockedOperation.DELETE)
-            )
-        } else if (!generalPrefs.getBoolean(AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH, true)) {
-            performMoveNoteToTrash(note)
-        } else {
-            viewModel.setDialogState(HomeDialogState.DeleteNote(note))
+    val performMoveNoteToTrash: (NoteDocument) -> Unit = remember(viewModel, scope, snackbarHostState) {
+        { note ->
+            viewModel.deleteNote(note) { result ->
+                if (result.isSuccess) {
+                    scope.launch {
+                        val action = snackbarHostState.showSnackbar(
+                            message = "Moved \"${note.title}\" to Trash",
+                            actionLabel = "Undo",
+                            duration = androidx.compose.material3.SnackbarDuration.Short
+                        )
+                        if (action == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                            viewModel.restoreFromTrash(note)
+                        }
+                    }
+                } else {
+                    scope.launch { snackbarHostState.showSnackbar("Failed to delete: ${result.exceptionOrNull()?.message}") }
+                }
+            }
+        }
+    }
+
+    val onDelete: (NoteDocument) -> Unit = remember(context, viewModel, generalPrefs, performMoveNoteToTrash) {
+        { note ->
+            val activeMatch = ActiveNotesTracker.findActiveNote(context, note.file)
+            if (activeMatch != null) {
+                viewModel.setDialogState(
+                    HomeDialogState.ActiveNoteBlocked(note.file, activeMatch, ActiveNoteBlockedOperation.DELETE)
+                )
+            } else if (!generalPrefs.getBoolean(AppPreferences.PREF_CONFIRM_MOVE_TO_TRASH, true)) {
+                performMoveNoteToTrash(note)
+            } else {
+                viewModel.setDialogState(HomeDialogState.DeleteNote(note))
+            }
+        }
+    }
+
+    val onToggleFileType: (NoteFileType) -> Unit = remember(viewModel) {
+        { type -> viewModel.toggleFileType(type) }
+    }
+
+    val onViewModeSelected: (String) -> Unit = remember(viewModel) {
+        { mode -> viewModel.setViewMode(mode) }
+    }
+
+    val onNewNoteClick: () -> Unit = remember(viewModel, context) {
+        { viewModel.promptNewNote(context) }
+    }
+
+    val onSyncFinished: (String) -> Unit = remember(scope, snackbarHostState) {
+        { message ->
+            scope.launch { snackbarHostState.showSnackbar(message) }
         }
     }
 
@@ -457,26 +489,13 @@ fun HomeScreen(
             topBar = {
                 HomeTopAppBar(
                     isWideOrLandscape = isWideOrLandscape,
-                    onSyncFinished = { message ->
-                        scope.launch { snackbarHostState.showSnackbar(message) }
-                    },
+                    onSyncFinished = onSyncFinished,
                     onOpenActiveTransfers = onOpenActiveTransfers
                 )
             }
         ) { innerPadding ->
-            PullToRefreshBox(
-                isRefreshing = uiState.isRefreshing,
-                onRefresh = { viewModel.refresh() },
-                state = pullRefreshState,
-                indicator = {
-                    PullToRefreshDefaults.LoadingIndicator(
-                        state = pullRefreshState,
-                        isRefreshing = uiState.isRefreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                },
+            HomeRefreshContainer(
+                viewModel = viewModel,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -576,7 +595,8 @@ fun HomeScreen(
                         EnlargedContinueHeroSection(
                             note = note,
                             pdfExportManager = pdfExportManager,
-                            onResume = { onNoteClick(note) }
+                            showLastPage = showLastPage,
+                            onResume = onNoteClick
                         )
                     }
 
@@ -628,13 +648,13 @@ fun HomeScreen(
                                 ) {
                                     NoteFileTypeFilterRow(
                                         enabledFileTypes = uiState.enabledFileTypes,
-                                        onToggleFileType = { viewModel.toggleFileType(it) }
+                                        onToggleFileType = onToggleFileType
                                     )
 
                                     ViewModeCycleButton(
                                         currentMode = uiState.viewMode,
                                         options = homeViewModeOptions,
-                                        onModeSelected = { nextMode -> viewModel.setViewMode(nextMode) }
+                                        onModeSelected = onViewModeSelected
                                     )
 
                                     TextButton(onClick = onNavigateToFiles) {
@@ -685,31 +705,33 @@ fun HomeScreen(
                                 ViewModeCycleButton(
                                     currentMode = uiState.viewMode,
                                     options = homeViewModeOptions,
-                                    onModeSelected = { nextMode -> viewModel.setViewMode(nextMode) }
+                                    onModeSelected = onViewModeSelected
                                 )
 
                                 NoteFileTypeFilterRow(
                                     enabledFileTypes = uiState.enabledFileTypes,
-                                    onToggleFileType = { viewModel.toggleFileType(it) }
+                                    onToggleFileType = onToggleFileType
                                 )
                             }
                         }
 
                         if (uiState.recentNotes.isEmpty()) {
-                            CreativeEmptyCollageState(onNewNoteClick = { viewModel.promptNewNote(context) })
+                            CreativeEmptyCollageState(onNewNoteClick = onNewNoteClick)
                         } else if (uiState.viewMode == "EXPRESSIVE") {
                             OrganicCollageView(
                                 notes = uiState.recentNotes,
                                 pdfExportManager = pdfExportManager,
                                 onNoteClick = onNoteClick,
-                                onNewNoteClick = { viewModel.promptNewNote(context) },
+                                onNewNoteClick = onNewNoteClick,
                                 refreshSeed = uiState.refreshSeed,
                                 onOpenAs = onOpenAs,
                                 onTogglePin = onTogglePin,
                                 onShareExport = onShareExport,
                                 onRename = onRename,
                                 onDuplicate = onDuplicate,
-                                onDelete = onDelete
+                                onDelete = onDelete,
+                                showLastPage = showLastPage,
+                                actionLabels = noteActionLabels
                             )
                         } else {
                             NormalHomeGalleryView(
@@ -721,7 +743,9 @@ fun HomeScreen(
                                 onShareExport = onShareExport,
                                 onRename = onRename,
                                 onDuplicate = onDuplicate,
-                                onDelete = onDelete
+                                onDelete = onDelete,
+                                showLastPage = showLastPage,
+                                actionLabels = noteActionLabels
                             )
                         }
                     }
@@ -731,25 +755,21 @@ fun HomeScreen(
             }
         }
 
-        // 4. Expressive Speed Dial Floating Action Menu (Bottom Right)
-        HomeFloatingActionMenu(
-            isExpanded = uiState.isFabExpanded,
-            onExpandedChange = { viewModel.setFabExpanded(it) },
+        // 4. Expressive Speed Dial Floating Action Menu (Bottom Right, isolated state read)
+        HomeFabOverlay(
+            viewModel = viewModel,
             onCreateFolderClick = {
                 viewModel.setDialogState(HomeDialogState.CreateFolder)
             },
             onOpenFileClick = {
                 importFileLauncher.launch(arrayOf("*/*", "application/pdf", "application/x-xopp", "application/x-xoj", "application/octet-stream"))
             },
-            onCreateNoteClick = {
-                viewModel.promptNewNote(context)
-            },
+            onCreateNoteClick = onNewNoteClick,
             modifier = Modifier.align(Alignment.BottomEnd)
         )
     }
 
-    HomeDialogHost(
-        dialogState = uiState.dialogState,
+    HomeDialogHostLayer(
         viewModel = viewModel,
         pdfExportManager = pdfExportManager,
         snackbarHostState = snackbarHostState,
@@ -757,7 +777,81 @@ fun HomeScreen(
         singleSaveLauncher = singleSaveLauncher,
         onSavePendingExport = { pendingSingleExport = it },
         onStartNewNote = { startNewNote() },
-        onDirectOpen = { file -> handleNoteOpen(file) }
+        onDirectOpen = handleNoteOpen
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HomeRefreshContainer(
+    viewModel: HomeViewModel,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val pullRefreshState = rememberPullToRefreshState()
+    val onRefresh = remember(viewModel) { { viewModel.refresh() } }
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        state = pullRefreshState,
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(
+                state = pullRefreshState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                color = MaterialTheme.colorScheme.primary
+            )
+        },
+        modifier = modifier
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun HomeFabOverlay(
+    viewModel: HomeViewModel,
+    onCreateFolderClick: () -> Unit,
+    onOpenFileClick: () -> Unit,
+    onCreateNoteClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isFabExpanded by viewModel.isFabExpanded.collectAsStateWithLifecycle()
+    val onExpandedChange: (Boolean) -> Unit = remember(viewModel) { { viewModel.setFabExpanded(it) } }
+    HomeFloatingActionMenu(
+        isExpanded = isFabExpanded,
+        onExpandedChange = onExpandedChange,
+        onCreateFolderClick = onCreateFolderClick,
+        onOpenFileClick = onOpenFileClick,
+        onCreateNoteClick = onCreateNoteClick,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun HomeDialogHostLayer(
+    viewModel: HomeViewModel,
+    pdfExportManager: PdfExportManager,
+    snackbarHostState: SnackbarHostState,
+    localView: View,
+    singleSaveLauncher: ActivityResultLauncher<String>,
+    onSavePendingExport: (PendingSingleExport) -> Unit,
+    onStartNewNote: () -> Unit,
+    onDirectOpen: (File) -> Unit
+) {
+    val dialogState by viewModel.dialogState.collectAsStateWithLifecycle()
+    HomeDialogHost(
+        dialogState = dialogState,
+        viewModel = viewModel,
+        pdfExportManager = pdfExportManager,
+        snackbarHostState = snackbarHostState,
+        localView = localView,
+        singleSaveLauncher = singleSaveLauncher,
+        onSavePendingExport = onSavePendingExport,
+        onStartNewNote = onStartNewNote,
+        onDirectOpen = onDirectOpen
     )
 }
 
@@ -1183,11 +1277,13 @@ private fun HomeDialogHost(
 private fun EnlargedContinueHeroSection(
     note: NoteDocument,
     pdfExportManager: PdfExportManager,
-    onResume: () -> Unit
+    showLastPage: Boolean,
+    onResume: (NoteDocument) -> Unit
 ) {
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val handleResume = remember(note, onResume) { { onResume(note) } }
 
     val cardScale by appAnimateFloatAsState(
         targetValue = if (isPressed) 0.98f else 1f,
@@ -1195,7 +1291,6 @@ private fun EnlargedContinueHeroSection(
         label = "heroScale"
     )
 
-    val showLastPage by ThumbnailManager.showLastPageFlow.collectAsState()
     val thumbnailImage by produceState<ImageBitmap?>(
         initialValue = ThumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = true, lastPage = showLastPage),
         key1 = "${note.path}_${note.lastModifiedMs}_$showLastPage"
@@ -1218,8 +1313,10 @@ private fun EnlargedContinueHeroSection(
         ThumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs, highQuality = true, lastPage = showLastPage)
     }
 
-    val heroFolderAccent = note.folderColorHex?.let {
-        try { Color(it.toColorInt()) } catch (e: Exception) { null }
+    val heroFolderAccent = remember(note.folderColorHex) {
+        note.folderColorHex?.let {
+            try { Color(it.toColorInt()) } catch (e: Exception) { null }
+        }
     } ?: MaterialTheme.colorScheme.primary
 
     val resumeActionLabel = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_hero_resume_action)
@@ -1242,7 +1339,7 @@ private fun EnlargedContinueHeroSection(
                 this.contentDescription = a11yHeroDescription
                 customActions = listOf(
                     CustomAccessibilityAction(resumeActionLabel) {
-                        onResume()
+                        handleResume()
                         true
                     }
                 )
@@ -1250,7 +1347,7 @@ private fun EnlargedContinueHeroSection(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onResume
+                onClick = handleResume
             ),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
@@ -1279,7 +1376,7 @@ private fun EnlargedContinueHeroSection(
                         thumbnailFile = thumbnailFile,
                         folderColor = heroFolderAccent,
                         initialCornerRadiusDp = 20f,
-                        onClick = onResume
+                        onClick = handleResume
                     )
             ) {
                 if (thumbnailImage != null) {
@@ -1320,12 +1417,11 @@ private fun EnlargedContinueHeroSection(
                     letterSpacing = 1.2.sp
                 )
 
-                Text(
+                InteractiveMarqueeText(
                     text = note.title,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee()
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 val folderDisplayName = if (note.folder.isBlank() || note.folder == "Notes Home") "Notes Home" else "In ${note.folder}"
@@ -1368,12 +1464,11 @@ private fun EnlargedContinueHeroSection(
                         }
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
+                    InteractiveMarqueeText(
                         text = metadataSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee()
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
 
@@ -1385,7 +1480,7 @@ private fun EnlargedContinueHeroSection(
                 }
 
                 Button(
-                    onClick = onResume,
+                    onClick = handleResume,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = heroFolderAccent,
@@ -1421,10 +1516,12 @@ private fun NormalHomeGalleryView(
     onShareXopp: ((NoteDocument) -> Unit)? = null,
     onRename: ((NoteDocument) -> Unit)? = null,
     onDuplicate: ((NoteDocument) -> Unit)? = null,
-    onDelete: ((NoteDocument) -> Unit)? = null
+    onDelete: ((NoteDocument) -> Unit)? = null,
+    showLastPage: Boolean? = null,
+    actionLabels: NoteActionLabels = rememberNoteActionLabels()
 ) {
-    val pinnedNotes = notes.filter { it.isPinned }
-    val regularNotes = notes.filter { !it.isPinned }
+    val pinnedNotes = remember(notes) { notes.filter { it.isPinned } }
+    val regularNotes = remember(notes) { notes.filter { !it.isPinned } }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1452,7 +1549,7 @@ private fun NormalHomeGalleryView(
                     )
                 }
 
-                val chunkedPinned = pinnedNotes.chunked(2)
+                val chunkedPinned = remember(pinnedNotes) { pinnedNotes.chunked(2) }
                 chunkedPinned.forEach { rowNotes ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1464,23 +1561,25 @@ private fun NormalHomeGalleryView(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(240.dp)
-                                    ) {
-                                        CollageCardView(
-                                            note = note,
-                                            shape = RoundedCornerShape(18.dp),
-                                            pdfExportManager = pdfExportManager,
-                                            onClick = { onNoteClick(note) },
-                                            onOpenAs = onOpenAs?.let { { it(note) } },
-                                            onTogglePin = onTogglePin?.let { { it(note) } },
-                                            onShareExport = onShareExport?.let { { it(note) } },
-                                            onExportPdf = onExportPdf?.let { { it(note) } },
-                                            onSharePdf = onSharePdf?.let { { it(note) } },
-                                            onShareXopp = onShareXopp?.let { { it(note) } },
-                                            onRename = onRename?.let { { it(note) } },
-                                            onDuplicate = onDuplicate?.let { { it(note) } },
-                                            onDelete = onDelete?.let { { it(note) } }
-                                        )
-                                    }
+                                ) {
+                                    CollageCardView(
+                                        note = note,
+                                        shape = RoundedCornerShape(18.dp),
+                                        pdfExportManager = pdfExportManager,
+                                        onNoteClick = onNoteClick,
+                                        onOpenAs = onOpenAs,
+                                        onTogglePin = onTogglePin,
+                                        onShareExport = onShareExport,
+                                        onExportPdf = onExportPdf,
+                                        onSharePdf = onSharePdf,
+                                        onShareXopp = onShareXopp,
+                                        onRename = onRename,
+                                        onDuplicate = onDuplicate,
+                                        onDelete = onDelete,
+                                        showLastPage = showLastPage,
+                                        actionLabels = actionLabels
+                                    )
+                                }
                             }
                         }
                         if (rowNotes.size == 1) {
@@ -1503,7 +1602,7 @@ private fun NormalHomeGalleryView(
                     )
                 }
 
-                val chunked = regularNotes.chunked(2)
+                val chunked = remember(regularNotes) { regularNotes.chunked(2) }
                 chunked.forEach { rowNotes ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1520,16 +1619,18 @@ private fun NormalHomeGalleryView(
                                         note = note,
                                         shape = RoundedCornerShape(16.dp),
                                         pdfExportManager = pdfExportManager,
-                                        onClick = { onNoteClick(note) },
-                                        onOpenAs = onOpenAs?.let { { it(note) } },
-                                        onTogglePin = onTogglePin?.let { { it(note) } },
-                                        onShareExport = onShareExport?.let { { it(note) } },
-                                        onExportPdf = onExportPdf?.let { { it(note) } },
-                                        onSharePdf = onSharePdf?.let { { it(note) } },
-                                        onShareXopp = onShareXopp?.let { { it(note) } },
-                                        onRename = onRename?.let { { it(note) } },
-                                        onDuplicate = onDuplicate?.let { { it(note) } },
-                                        onDelete = onDelete?.let { { it(note) } }
+                                        onNoteClick = onNoteClick,
+                                        onOpenAs = onOpenAs,
+                                        onTogglePin = onTogglePin,
+                                        onShareExport = onShareExport,
+                                        onExportPdf = onExportPdf,
+                                        onSharePdf = onSharePdf,
+                                        onShareXopp = onShareXopp,
+                                        onRename = onRename,
+                                        onDuplicate = onDuplicate,
+                                        onDelete = onDelete,
+                                        showLastPage = showLastPage,
+                                        actionLabels = actionLabels
                                     )
                                 }
                             }

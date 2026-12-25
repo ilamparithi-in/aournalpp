@@ -1,8 +1,6 @@
 package dev.ilamparithi.aournalpp.ui.home
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,15 +29,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.ui.SpeedDialActionItem
 import dev.ilamparithi.aournalpp.ui.animation.AppAnimatedVisibility
-import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
+import dev.ilamparithi.aournalpp.ui.animation.appAnimateFloatAsState
 
 /**
  * Expressive Speed Dial Floating Action Menu for the Home screen, featuring staggered spring
@@ -54,11 +51,9 @@ fun HomeFloatingActionMenu(
     onCreateNoteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val reduceAnimations = LocalMotionPreferences.current.reduceAnimations
-
-    val fabRotation by animateFloatAsState(
+    val fabRotationState = appAnimateFloatAsState(
         targetValue = if (isExpanded) 135f else 0f,
-        animationSpec = if (reduceAnimations) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
         label = "fabRotation"
     )
 
@@ -84,17 +79,17 @@ fun HomeFloatingActionMenu(
         modifier = modifier
             .padding(24.dp)
     ) {
-        val folderItemSpring by animateFloatAsState(
+        val folderItemSpring by appAnimateFloatAsState(
             targetValue = if (isExpanded) 1f else 0f,
             animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
             label = "folderItemSpring"
         )
-        val pdfItemSpring by animateFloatAsState(
+        val pdfItemSpring by appAnimateFloatAsState(
             targetValue = if (isExpanded) 1f else 0f,
             animationSpec = spring(dampingRatio = 0.78f, stiffness = 340f),
             label = "pdfItemSpring"
         )
-        val noteItemSpring by animateFloatAsState(
+        val noteItemSpring by appAnimateFloatAsState(
             targetValue = if (isExpanded) 1f else 0f,
             animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
             label = "noteItemSpring"
@@ -144,7 +139,7 @@ fun HomeFloatingActionMenu(
             // Main Speed Dial FAB with spring physics on press & rotate
             val fabInteractionSource = remember { MutableInteractionSource() }
             val isFabPressed by fabInteractionSource.collectIsPressedAsState()
-            val fabPressScale by animateFloatAsState(
+            val fabPressScaleState = appAnimateFloatAsState(
                 targetValue = if (isFabPressed) 0.90f else 1f,
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
                 label = "fabPressScale"
@@ -159,14 +154,20 @@ fun HomeFloatingActionMenu(
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp),
                 modifier = Modifier
                     .size(64.dp)
-                    .scale(fabPressScale)
+                    .graphicsLayer {
+                        val s = fabPressScaleState.value
+                        scaleX = s
+                        scaleY = s
+                    }
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = stringResource(R.string.cd_expand_doc_actions),
                     modifier = Modifier
                         .size(32.dp)
-                        .rotate(fabRotation)
+                        .graphicsLayer {
+                            rotationZ = fabRotationState.value
+                        }
                 )
             }
         }

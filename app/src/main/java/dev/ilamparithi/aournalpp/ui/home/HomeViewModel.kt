@@ -108,6 +108,16 @@ class HomeViewModel @JvmOverloads constructor(
     )
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    // Dedicated high-churn overlay flows so toggling FAB/refresh/dialogs never recomposes note cards
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private val _isFabExpanded = MutableStateFlow(false)
+    val isFabExpanded: StateFlow<Boolean> = _isFabExpanded.asStateFlow()
+
+    private val _dialogState = MutableStateFlow<HomeDialogState>(HomeDialogState.None)
+    val dialogState: StateFlow<HomeDialogState> = _dialogState.asStateFlow()
+
     private var lastLoadedTimestamp: Long = 0L
     private var loadJob: Job? = null
     private var initialChecksDone: Boolean = false
@@ -177,6 +187,7 @@ class HomeViewModel @JvmOverloads constructor(
         val activeTypes = AppPreferences.loadEnabledFileTypes(prefs)
         val filteredNotes = payload.notes.filter { activeTypes.contains(it.fileType) }
 
+        _isRefreshing.value = false
         _uiState.update { current ->
             current.copy(
                 rawRecentNotes = payload.notes,
@@ -208,7 +219,7 @@ class HomeViewModel @JvmOverloads constructor(
 
             val autoloadOverridden = withContext(ioDispatcher) { env.checkAndOverrideAutoloadPreference() }
             if (autoloadOverridden || env.hasPendingAutoloadOverrideNotification()) {
-                _uiState.update { it.copy(dialogState = HomeDialogState.AutoloadOverride) }
+                setDialogState(HomeDialogState.AutoloadOverride)
             }
         }
     }
@@ -222,7 +233,8 @@ class HomeViewModel @JvmOverloads constructor(
 
     fun refresh() {
         val savedTypes = AppPreferences.loadEnabledFileTypes(prefs)
-        _uiState.update { it.copy(isRefreshing = true, refreshSeed = System.currentTimeMillis(), enabledFileTypes = savedTypes) }
+        _isRefreshing.value = true
+        _uiState.update { it.copy(refreshSeed = System.currentTimeMillis(), enabledFileTypes = savedTypes) }
         loadHomeData(force = true)
     }
 
@@ -250,15 +262,15 @@ class HomeViewModel @JvmOverloads constructor(
     }
 
     fun setFabExpanded(expanded: Boolean) {
-        _uiState.update { it.copy(isFabExpanded = expanded) }
+        _isFabExpanded.value = expanded
     }
 
     fun setDialogState(state: HomeDialogState) {
-        _uiState.update { it.copy(dialogState = state) }
+        _dialogState.value = state
     }
 
     fun dismissDialog() {
-        _uiState.update { it.copy(dialogState = HomeDialogState.None) }
+        _dialogState.value = HomeDialogState.None
     }
 
     fun dismissAutoloadOverride() {
