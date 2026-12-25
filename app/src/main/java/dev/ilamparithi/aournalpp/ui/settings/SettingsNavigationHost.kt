@@ -252,7 +252,10 @@ fun SettingsNavigationHost(onFinish: () -> Unit) {
                                 .fillMaxHeight()
                         ) {
                             val detailTransitionSpec: androidx.compose.animation.AnimatedContentTransitionScope<SettingsCategory>.() -> androidx.compose.animation.ContentTransform = {
-                                M3Transitions.topLevel<SettingsCategory>(
+                                val isForward = SettingsTransitionHelper.isForwardCategoryTransition(initialState, targetState)
+                                M3Transitions.forwardBackward<SettingsCategory>(
+                                    isForward = isForward,
+                                    slideOffsetPx = sharedAxisOffsetPx,
                                     reduceAnimations = reduceAnimations
                                 )(this)
                             }

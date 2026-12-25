@@ -16,8 +16,8 @@ Accepted
 
 ### 1. Standardized Transition Specifications (`M3Transitions.kt`)
 > **Amended (Option A — Pure M3 Easing & Duration):** Replaced `SpringSlideTransition` spring physics across both app navigation and `:canvas` window switching with pure Material 3 easing & duration specifications centralized in `M3Transitions.kt` (zero spring bounce, clean sequential fades where outgoing exits before incoming enters).
-- **Top-level destinations** (`NavigationBar`/`NavigationRail`, unrelated Settings categories, Trash toggle): quick sequential fade (`90ms` exit accelerate → `210ms` enter decelerate delayed `90ms`), no slide.
-- **Forward & backward** (folders, compact/full-page Settings, Cloud subpages): short `30dp` shared-axis X slide (`300ms` Standard easing) + clean sequential fade.
+- **Top-level destinations** (`NavigationBar`/`NavigationRail`, Trash toggle): quick sequential fade (`90ms` exit accelerate → `210ms` enter decelerate delayed `90ms`), no slide.
+- **Forward & backward** (folders, Settings categories and compact/full-page subpages, Cloud subpages): short `30dp` shared-axis X slide (`300ms` Standard easing) + clean sequential fade.
 - **Lateral** (`WindowSwitchTransitionOverlay`, toolbar title switches): pure M3 easing & duration horizontal peer slide + clean sequential fade.
 - **Future portability:** All screen transition specs route through `M3Transitions` so internals can be swapped cleanly once M3 completes its transition migration to motion physics.
 - **Natural Settling**: Transition completion continues to rely on Compose `updateTransition` awaiting `transition.currentState == 1 && transition.targetState == 1`.

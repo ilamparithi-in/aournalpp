@@ -118,12 +118,27 @@ class SettingsTransitionTest {
 
     @Test
     fun testSettingsCategoryM3TransitionSpecs() {
-        // Wide-screen sidebar category switching uses M3 Top level sequential fade
-        val topLevelSpec = M3Transitions.topLevel<SettingsCategory>(reduceAnimations = false)
-        assertNotNull(topLevelSpec)
+        // Wide-screen sidebar category switching uses M3 Forward & backward (30dp easing + clean fade)
+        val detailForwardSpec = M3Transitions.forwardBackward<SettingsCategory>(
+            isForward = true,
+            slideOffsetPx = 90,
+            reduceAnimations = false
+        )
+        assertNotNull(detailForwardSpec)
+
+        val detailBackwardSpec = M3Transitions.forwardBackward<SettingsCategory>(
+            isForward = false,
+            slideOffsetPx = 90,
+            reduceAnimations = false
+        )
+        assertNotNull(detailBackwardSpec)
 
         // Reduced motion fallback
-        val reducedSpec = M3Transitions.topLevel<SettingsCategory>(reduceAnimations = true)
+        val reducedSpec = M3Transitions.forwardBackward<SettingsCategory>(
+            isForward = true,
+            slideOffsetPx = 90,
+            reduceAnimations = true
+        )
         assertNotNull(reducedSpec)
 
         // Compact push-pop navigation uses M3 Forward & backward (30dp easing + clean fade)
