@@ -99,6 +99,7 @@ import dev.ilamparithi.aournalpp.ui.animation.AppAnimationSpecs
 import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
 import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
 import dev.ilamparithi.aournalpp.ui.rememberCutoutPlacement
+import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutConfig
 import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutMode
 import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutToolbarButton
 import dev.ilamparithi.aournalpp.utils.WindowPreviewUtils
@@ -230,6 +231,7 @@ fun TemporarySaveCard(
 
 internal data class TitleDisplayState(
     val cleanTitle: String,
+    val isDirty: Boolean,
     val icon: ImageVector,
     val index: Int,
     val windowId: String = ""
@@ -267,7 +269,12 @@ fun FloatingToolbarOverlay(
     onOpenNewWindow: () -> Unit = {},
     onOpenNewWindowDialog: () -> Unit = {},
     activeSnapMode: SnapLayoutMode = SnapLayoutMode.SINGLE,
+    activeSnapConfig: SnapLayoutConfig? = null,
     isSnapMirrored: Boolean = false,
+    isLandscape: Boolean = true,
+    dividerRatios: Map<String, Float> = emptyMap(),
+    isForwardSwitch: Boolean = true,
+    isRapidTitleSwitchHint: Boolean = false,
     onSelectSnapMode: (SnapLayoutMode, Boolean) -> Unit = { _, _ -> },
     onToggleSnapMirror: () -> Unit = {},
     openWindowCount: Int = 1,
@@ -350,40 +357,40 @@ fun FloatingToolbarOverlay(
         safeCurrentTitleWidthDp
     }
 
-    val titleSwitchTracker = remember {
-        object {
-            var lastTime = 0L
-            var lastState: TitleDisplayState? = null
-            var isRapid = false
-        }
-    }
-
+    val isDirtyCurrent = displayTitle.startsWith("*")
     val cleanDisplayTitle = remember(displayTitle) { displayTitle.removePrefix("*").trim() }
-    val currentTitleState = TitleDisplayState(cleanDisplayTitle, windowIcon, windowIndex, windowId)
+    val currentTitleState = TitleDisplayState(
+        cleanTitle = cleanDisplayTitle,
+        isDirty = isDirtyCurrent,
+        icon = windowIcon,
+        index = windowIndex,
+        windowId = windowId
+    )
 
-    if (titleSwitchTracker.lastState != null && titleSwitchTracker.lastState != currentTitleState) {
-        val currentTime = System.currentTimeMillis()
-        val delta = currentTime - titleSwitchTracker.lastTime
-        titleSwitchTracker.isRapid = titleSwitchTracker.lastTime > 0L && delta < 320L
-        titleSwitchTracker.lastTime = currentTime
-        titleSwitchTracker.lastState = currentTitleState
-    } else if (titleSwitchTracker.lastState == null) {
-        titleSwitchTracker.lastState = currentTitleState
-    }
+    var lastObservedTitleState by remember { mutableStateOf<TitleDisplayState?>(null) }
+    var lastSwitchTimestampMs by remember { mutableLongStateOf(0L) }
+    var isRapidTitleSwitch by remember { mutableStateOf(false) }
 
-    val isRapidTitleSwitch = titleSwitchTracker.isRapid
-
-    LaunchedEffect(titleSwitchTracker.lastTime) {
-        if (isRapidTitleSwitch) {
-            delay(320.milliseconds)
-            titleSwitchTracker.isRapid = false
+    LaunchedEffect(currentTitleState) {
+        val prev = lastObservedTitleState
+        if (prev != null && prev != currentTitleState) {
+            val now = System.currentTimeMillis()
+            val delta = now - lastSwitchTimestampMs
+            isRapidTitleSwitch = isRapidTitleSwitchHint || (lastSwitchTimestampMs > 0L && delta < 320L)
+            lastSwitchTimestampMs = now
+            if (isRapidTitleSwitch) {
+                delay(320.milliseconds)
+                isRapidTitleSwitch = false
+            }
         }
+        lastObservedTitleState = currentTitleState
     }
 
+    val effectiveRapidSwitch = isRapidTitleSwitch || isRapidTitleSwitchHint
     val sharedAxisOffsetPx = M3Transitions.rememberSharedAxisOffsetPx()
     val animatedTitleWidthDp by appAnimateDpAsState(
         targetValue = targetTitleWidthDp,
-        animationSpec = if (isRapidTitleSwitch) {
+        animationSpec = if (effectiveRapidSwitch) {
             tween(durationMillis = M3Transitions.SHORT_4_MS, easing = M3Transitions.StandardEasing)
         } else {
             AppAnimationSpecs.springDp(
@@ -626,7 +633,7 @@ fun FloatingToolbarOverlay(
                             ) { interactionSignal.tryEmit(Unit) },
                         showBack = showBack,
                         showClose = showClose,
-                        showWindowSwitcher = FloatingToolbarUtils.isWindowSwitcherVisibleInToolbar(showWindowSwitcher, openWindowCount),
+                        showWindowSwitcher = showWindowSwitcher,
                         showSnapLayouts = showSnapLayouts && openWindowCount > 1,
                         showNewWindow = showNewWindow,
                         showTitle = showTitle,
@@ -674,7 +681,10 @@ fun FloatingToolbarOverlay(
                         snapLayoutsContent = {
                             SnapLayoutToolbarButton(
                                 activeMode = activeSnapMode,
+                                activeConfig = activeSnapConfig,
                                 isMirrored = isSnapMirrored,
+                                isLandscape = isLandscape,
+                                dividerRatios = dividerRatios,
                                 openWindowCount = openWindowCount,
                                 isMenuOpen = isSnapDropdownOpen,
                                 onMenuOpenChange = { isSnapDropdownOpen = it },
@@ -689,7 +699,6 @@ fun FloatingToolbarOverlay(
                             )
                         },
                         titleContent = {
-                            val isDirty = displayTitle.startsWith("*")
                             Box(
                                 modifier = Modifier.width(animatedTitleWidthDp),
                                 contentAlignment = Alignment.Center
@@ -697,16 +706,15 @@ fun FloatingToolbarOverlay(
                                 AnimatedContent(
                                     targetState = currentTitleState,
                                     transitionSpec = {
-                                        val isForward = targetState.index >= initialState.index
-                                        M3Transitions.lateral<TitleDisplayState>(
-                                            isForward = isForward,
+                                        M3Transitions.forwardBackward<TitleDisplayState>(
+                                            isForward = isForwardSwitch,
                                             slideOffsetPx = sharedAxisOffsetPx,
                                             reduceAnimations = reduceMotion
                                         )(this)
                                     },
                                     label = "windowTitleSwitchTransition"
                                 ) { targetTitleState ->
-                                    val titleText = if (isDirty) "*${targetTitleState.cleanTitle}" else targetTitleState.cleanTitle
+                                    val titleText = if (targetTitleState.isDirty) "*${targetTitleState.cleanTitle}" else targetTitleState.cleanTitle
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.Center,
@@ -908,22 +916,20 @@ fun FloatingToolbarOverlay(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (showTitle) {
-                            val isDirty = displayTitle.startsWith("*")
                             val reduceMotion = LocalMotionPreferences.current.reduceAnimations
                             Box(contentAlignment = Alignment.Center) {
                                 AnimatedContent(
                                     targetState = currentTitleState,
                                     transitionSpec = {
-                                        val isForward = targetState.index >= initialState.index
-                                        M3Transitions.lateral<TitleDisplayState>(
-                                            isForward = isForward,
+                                        M3Transitions.forwardBackward<TitleDisplayState>(
+                                            isForward = isForwardSwitch,
                                             slideOffsetPx = sharedAxisOffsetPx,
                                             reduceAnimations = reduceMotion
                                         )(this)
                                     },
                                     label = "collapsedWindowTitleSwitchTransition"
                                 ) { targetTitleState ->
-                                    val titleText = if (isDirty) "*${targetTitleState.cleanTitle}" else targetTitleState.cleanTitle
+                                    val titleText = if (targetTitleState.isDirty) "*${targetTitleState.cleanTitle}" else targetTitleState.cleanTitle
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)

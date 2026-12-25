@@ -54,6 +54,10 @@ data class ActiveWorkspaceState(
     val sessionInfo: ActiveSessionInfo,
     val windows: List<ActiveWindowEntry> = emptyList(),
     val snapMode: String = "single",
+    val activeLayoutId: String = snapMode,
+    val isMirrored: Boolean = false,
+    val foregroundPresentation: String = "single",
+    val overlayWindowId: String? = null,
     val slotAssignments: Map<Int, String> = emptyMap(),
     val dividerRatios: Map<String, Float> = emptyMap(),
     val previewTimestamp: Long = System.currentTimeMillis()
@@ -83,6 +87,12 @@ data class ActiveWorkspaceState(
         put("windows", winArray)
 
         put("snapMode", snapMode)
+        put("activeLayoutId", activeLayoutId)
+        put("isMirrored", isMirrored)
+        put("foregroundPresentation", foregroundPresentation)
+        if (overlayWindowId != null) {
+            put("overlayWindowId", overlayWindowId)
+        }
 
         val slotsObj = JSONObject()
         slotAssignments.forEach { (slotIdx, winId) ->
@@ -121,6 +131,19 @@ data class ActiveWorkspaceState(
             }
 
             val snapMode = json.optString("snapMode", "single")
+            val activeLayoutId = json.optString("activeLayoutId", snapMode)
+            val isMirrored = json.optBoolean("isMirrored", false)
+            val defaultPresentation = when (snapMode) {
+                "unlocked" -> "unlocked"
+                "split_two", "split_three", "grid_four" -> "split_stage"
+                else -> "single"
+            }
+            val foregroundPresentation = json.optString("foregroundPresentation", defaultPresentation)
+            val overlayWindowId = if (json.has("overlayWindowId") && !json.isNull("overlayWindowId")) {
+                json.getString("overlayWindowId").takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
 
             val slotsMap = mutableMapOf<Int, String>()
             val slotsObj = json.optJSONObject("slotAssignments")
@@ -145,6 +168,10 @@ data class ActiveWorkspaceState(
                 sessionInfo = sessionInfo,
                 windows = winList,
                 snapMode = snapMode,
+                activeLayoutId = activeLayoutId,
+                isMirrored = isMirrored,
+                foregroundPresentation = foregroundPresentation,
+                overlayWindowId = overlayWindowId,
                 slotAssignments = slotsMap,
                 dividerRatios = ratiosMap,
                 previewTimestamp = previewTimestamp

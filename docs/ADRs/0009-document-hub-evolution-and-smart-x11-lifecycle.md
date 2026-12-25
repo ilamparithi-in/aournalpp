@@ -16,7 +16,7 @@ Accepted
    - Implemented in `MainAppShell.kt` using `BoxWithConstraints`:
      - Width >= 600dp (Tablets / Landscape): Left `NavigationRail` with expressive icon containers and page titles.
      - Width < 600dp (Phones / Portrait): Bottom `NavigationBar`.
-   - Visible tabs (`computeVisibleAppTabs`): **Home** (`HOME`), **Notes** (`FILES`), **Cloud** (`CLOUD`), and **Settings** (`SETTINGS`), plus **Workspace** (`WORKSPACE`, `ActiveWorkspacePortalScreen`) when a canvas session is running. **About & Licenses** is nested inside Settings (see ADR 0021).
+   - Visible tabs (`computeVisibleAppTabs`): **Home** (`HOME`), **Notes** (`FILES`), **Cloud** (`CLOUD`), and **Settings** (`SETTINGS`), plus **Workspace** (`WORKSPACE`, `ActiveWorkspacePortalScreen`) when a canvas session is running. Stage layout rendering and foreground overlay awareness follow ADR 0016 and ADR 0024. **About & Licenses** is nested inside Settings (see ADR 0021).
 
 2. **Headless Page Previews (`ThumbnailManager.kt`)**:
    - Utilizes Android's native `android.graphics.pdf.PdfRenderer` for PDFs and `XoppParser` + `XoppNativeRenderer` (with headless fallback) for `.xopp` / `.xoj` notes.

@@ -81,7 +81,7 @@ fun SnapDividerOverlay(
     dividers: List<DividerGeometry>,
     modifier: Modifier = Modifier,
     onUpdateRatio: (String, Float) -> Unit,
-    onResetRatio: (String) -> Unit = {},
+    onResetDivider: (String) -> Unit = {},
     onDragEnd: () -> Unit = {}
 ) {
     if (dividers.isEmpty() || viewportWidth <= 0 || viewportHeight <= 0) return
@@ -91,6 +91,7 @@ fun SnapDividerOverlay(
     val coroutineScope = rememberCoroutineScope()
 
     val currentOnUpdateRatio by rememberUpdatedState(onUpdateRatio)
+    val currentOnResetDivider by rememberUpdatedState(onResetDivider)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
 
     Box(
@@ -158,7 +159,7 @@ fun SnapDividerOverlay(
                                             animRatio.snapTo(currentDiv.defaultRatio)
                                             currentLiveRatio = currentDiv.defaultRatio
                                             rawDragRatio = currentDiv.defaultRatio
-                                            currentOnUpdateRatio(currentDiv.id, currentDiv.defaultRatio)
+                                            currentOnResetDivider(currentDiv.id)
                                         } else {
                                             animRatio.animateTo(
                                                 targetValue = currentDiv.defaultRatio,
@@ -171,6 +172,7 @@ fun SnapDividerOverlay(
                                                 rawDragRatio = value
                                                 currentOnUpdateRatio(currentDiv.id, value)
                                             }
+                                            currentOnResetDivider(currentDiv.id)
                                         }
                                         isResetAnimating = false
                                         currentOnDragEnd()
@@ -272,7 +274,7 @@ fun SnapDividerOverlay(
                                             animRatio.snapTo(currentDiv.defaultRatio)
                                             currentLiveRatio = currentDiv.defaultRatio
                                             rawDragRatio = currentDiv.defaultRatio
-                                            currentOnUpdateRatio(currentDiv.id, currentDiv.defaultRatio)
+                                            currentOnResetDivider(currentDiv.id)
                                         } else {
                                             animRatio.animateTo(
                                                 targetValue = currentDiv.defaultRatio,
@@ -285,6 +287,7 @@ fun SnapDividerOverlay(
                                                 rawDragRatio = value
                                                 currentOnUpdateRatio(currentDiv.id, value)
                                             }
+                                            currentOnResetDivider(currentDiv.id)
                                         }
                                         isResetAnimating = false
                                         currentOnDragEnd()

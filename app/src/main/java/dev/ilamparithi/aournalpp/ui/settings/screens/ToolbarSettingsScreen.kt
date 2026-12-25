@@ -34,6 +34,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import dev.ilamparithi.aournalpp.ui.common.ResponsiveActionRow
 import dev.ilamparithi.aournalpp.ui.settings.components.SettingsIconBadge
+import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutMode
+import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutPreviewIcon
+import dev.ilamparithi.aournalpp.ui.snap.WindowSwitcherIcon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
@@ -810,7 +814,7 @@ fun ToolbarSettingsScreen(
                                 saveBooleanPref(X11Preferences.KEY_TOOLBAR_SHOW_WINDOW_SWITCHER, showWindowSwitcher)
                             },
                             label = { Text(stringResource(R.string.pref_toolbar_chip_switcher)) },
-                            leadingIcon = { Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            leadingIcon = { WindowSwitcherIcon(color = LocalContentColor.current, modifier = Modifier.size(16.dp)) }
                         )
                         FilterChip(
                             selected = showSnapLayouts,
@@ -819,7 +823,13 @@ fun ToolbarSettingsScreen(
                                 saveBooleanPref(X11Preferences.KEY_TOOLBAR_SHOW_SNAP_LAYOUTS, showSnapLayouts)
                             },
                             label = { Text(stringResource(R.string.pref_toolbar_chip_snap)) },
-                            leadingIcon = { Icon(Icons.Default.GridView, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            leadingIcon = {
+                                SnapLayoutPreviewIcon(
+                                    mode = SnapLayoutMode.SPLIT_TWO,
+                                    color = LocalContentColor.current,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         )
                         FilterChip(
                             selected = showKeyboard,
@@ -1050,11 +1060,18 @@ fun ToolbarSettingsScreen(
                         checked = showWindowSwitcher,
                         shape = RectangleShape,
                         leadingContent = {
-                            SettingsIconBadge(
-                                imageVector = Icons.Default.Layers,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    WindowSwitcherIcon(
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         },
                         onCheckedChange = {
                             showWindowSwitcher = it
@@ -1074,11 +1091,19 @@ fun ToolbarSettingsScreen(
                         checked = showSnapLayouts,
                         shape = RectangleShape,
                         leadingContent = {
-                            SettingsIconBadge(
-                                imageVector = Icons.Default.GridView,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    SnapLayoutPreviewIcon(
+                                        mode = SnapLayoutMode.SPLIT_TWO,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         },
                         onCheckedChange = {
                             showSnapLayouts = it

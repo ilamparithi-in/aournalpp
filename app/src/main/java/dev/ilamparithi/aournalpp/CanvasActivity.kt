@@ -420,6 +420,10 @@ class CanvasActivity : ComponentActivity() {
     internal var inputSender: InputEventSender? = null
     internal var penMapper: LenovoPenButtonMapper? = null
     internal var activeLorieView: LorieView? = null
+    internal var hardwareAltTabHandler: ((forward: Boolean, hasWindowFocus: Boolean) -> Unit)? = null
+    internal var targetWindowRequestHandler: ((windowId: String) -> Unit)? = null
+    internal var canCaptureSingleFullViewportPreview: (() -> String?)? = null
+    private var consumingAltTabUp = false
 
     internal val showEmergencyForceCloseDialogState = mutableStateOf(false)
     internal val isKeyboardOpenState = mutableStateOf(false)
@@ -1239,6 +1243,27 @@ class CanvasActivity : ComponentActivity() {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             return super.dispatchKeyEvent(event)
         }
+        // Intercept hardware Alt+Tab / Alt+Shift+Tab only while this CanvasActivity holds focus
+        if (event.keyCode == KeyEvent.KEYCODE_TAB) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.isAltPressed && hasWindowFocus()) {
+                val handler = hardwareAltTabHandler
+                if (handler != null) {
+                    if (event.repeatCount == 0) {
+                        consumingAltTabUp = true
+                        // Release any in-flight Alt key-down sent to X11 so GTK mnemonics never stick
+                        inputSender?.let { sender ->
+                            sender.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_LEFT))
+                            sender.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_RIGHT))
+                        }
+                        handler(!event.isShiftPressed, true)
+                    }
+                    return true
+                }
+            } else if (event.action == KeyEvent.ACTION_UP && consumingAltTabUp) {
+                consumingAltTabUp = false
+                return true
+            }
+        }
         val mapper = penMapper
         if (mapper != null && mapper.onKeyEvent(event)) {
             return true
@@ -1274,20 +1299,19 @@ class CanvasActivity : ComponentActivity() {
             lifecycleScope.launch(Dispatchers.IO) {
                 DocumentRepository.getInstance(this@CanvasActivity).recordNoteOpened(targetPath)
             }
+            val captureTargetId = canCaptureSingleFullViewportPreview?.invoke()
             activeLorieView?.let { view ->
                 val surfaceView = view.pictureView
-                if (surfaceView.width > 0 && surfaceView.height > 0 && surfaceView.holder.surface?.isValid == true) {
+                if (captureTargetId != null && surfaceView.width > 0 && surfaceView.height > 0 && surfaceView.holder.surface?.isValid == true) {
                     try {
                         val bmp = createBitmap(surfaceView.width, surfaceView.height)
                         PixelCopy.request(surfaceView, bmp, { res ->
                             if (res == PixelCopy.SUCCESS) {
                                 lifecycleScope.launch(Dispatchers.IO) {
-                                    val currentWins = supervisor.queryOpenWindows()
-                                    val activeWin = currentWins.firstOrNull { it.isActive } ?: currentWins.firstOrNull()
-                                    if (activeWin != null) {
-                                        WindowPreviewManager.savePreview(env.tmpDir, activeWin.id, bmp)
-                                    }
+                                    WindowPreviewManager.savePreview(env.tmpDir, captureTargetId, bmp)
                                 }
+                            } else if (!bmp.isRecycled) {
+                                bmp.recycle()
                             }
                         }, Handler(Looper.getMainLooper()))
                     } catch (e: Exception) {
@@ -1302,8 +1326,13 @@ class CanvasActivity : ComponentActivity() {
 
         val targetWindowId = intent.getStringExtra(EXTRA_TARGET_WINDOW_ID)
         if (!targetWindowId.isNullOrBlank()) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                supervisor.activateWindow(targetWindowId)
+            val handler = targetWindowRequestHandler
+            if (handler != null) {
+                handler(targetWindowId)
+            } else {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    supervisor.activateWindow(targetWindowId)
+                }
             }
         }
 

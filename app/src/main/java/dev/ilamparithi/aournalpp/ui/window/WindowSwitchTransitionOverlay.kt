@@ -4,27 +4,10 @@ import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.zIndex
-import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.milliseconds
-
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,59 +15,86 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
+import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
+import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Transition overlay that displays the sliding spring animation between windows in CanvasActivity.
- * Reuses the standardized spring slide and fade animation matching MainActivity.
- * The background is rendered with the desktop background according to settings, hiding
- * the Openbox-side window switch occurring on the live surface underneath.
+ * Transition overlay displayed over `LorieView` while switching between fullscreen document windows.
+ *
+ * Uses Material 3's Android **Forward and backward** screen transition pattern via
+ * [M3Transitions.forwardBackward] (`30dp` short horizontal slide + clean sequential fade,
+ * zero spring bounce) backed by the configured desktop wallpaper so Openbox window activation
+ * underneath is never exposed mid-frame (ADR 0017).
+ *
+ * Purely visual: window activation is dispatched immediately by `WorkspaceWindowCoordinator`
+ * via `X11CommandExecutor`, so rapid Alt+Tab taps never double-fire `ACTIVATE`.
  */
 @Composable
 fun WindowSwitchTransitionOverlay(
+    sequence: Int,
     outgoingBitmap: Bitmap?,
+    outgoingIsFullViewport: Boolean,
     incomingBitmap: Bitmap?,
+    incomingIsFullViewport: Boolean,
     targetTitle: String,
     targetIcon: ImageVector,
     wallpaperBitmap: ImageBitmap,
     isForward: Boolean,
-    onStarted: () -> Unit,
-    onTransitionFinished: () -> Unit
+    onTransitionFinished: (Int) -> Unit
 ) {
-    // Current step in the 2-state transition: 0 = outgoing, 1 = incoming
-    var animationState by remember { mutableStateOf(0) }
-    val transition = updateTransition(targetState = animationState, label = "WindowSwitchSpringSlide")
+    val completedFlag = remember(sequence) { AtomicBoolean(false) }
+    var animationState by remember(sequence) { mutableIntStateOf(0) }
+    val transition = updateTransition(targetState = animationState, label = "WindowSwitchForwardBackward")
 
-    LaunchedEffect(Unit) {
-        // Allow the overlay and wallpaper backdrop to render on screen first, safely covering LorieView
-        delay(32.milliseconds)
-        onStarted()
-        animationState = 1
-    }
-
-    // Await natural completion of the spring animation (including full rebound and settling)
-    LaunchedEffect(transition.currentState, transition.targetState) {
-        if (transition.currentState == 1 && transition.targetState == 1) {
-            onTransitionFinished()
+    fun finishOnce() {
+        if (completedFlag.compareAndSet(false, true)) {
+            onTransitionFinished(sequence)
         }
     }
 
-    // Fallback safety timeout in case of interrupted lifecycle
-    LaunchedEffect(Unit) {
-        delay(900.milliseconds)
-        onTransitionFinished()
+    LaunchedEffect(sequence) {
+        animationState = 1
     }
 
-    // Touch barrier to ensure gestures aren't delivered to LorieView mid-flight
+    // Complete cleanly once M3 forward/backward transition reaches its target state
+    LaunchedEffect(transition.currentState, transition.targetState, sequence) {
+        if (transition.currentState == 1 && transition.targetState == 1) {
+            finishOnce()
+        }
+    }
+
+    // Safety fallback timeout (longer than 300ms transition duration) with idempotent guard
+    LaunchedEffect(sequence) {
+        delay(650.milliseconds)
+        finishOnce()
+    }
+
+    // Touch barrier so gestures do not hit the X11 surface mid-transition
     Box(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(10f)
             .pointerInput(Unit) {
-                // Consume all touch inputs during the brief transition
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
@@ -93,7 +103,6 @@ fun WindowSwitchTransitionOverlay(
                 }
             }
     ) {
-        // Desktop background according to settings
         Image(
             bitmap = wallpaperBitmap,
             contentDescription = null,
@@ -101,16 +110,19 @@ fun WindowSwitchTransitionOverlay(
             modifier = Modifier.fillMaxSize()
         )
 
-        val reduceMotion = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
+        val reduceMotion = LocalMotionPreferences.current.reduceAnimations
+        val slideOffsetPx = M3Transitions.rememberSharedAxisOffsetPx()
         transition.AnimatedContent(
-            transitionSpec = M3Transitions.lateralFullWidth(
+            transitionSpec = M3Transitions.forwardBackward(
                 isForward = isForward,
+                slideOffsetPx = slideOffsetPx,
                 reduceAnimations = reduceMotion
             ),
             contentKey = { it },
             modifier = Modifier.fillMaxSize()
         ) { targetStep ->
             val displayBitmap = if (targetStep == 0) outgoingBitmap else incomingBitmap
+            val isFullViewport = if (targetStep == 0) outgoingIsFullViewport else incomingIsFullViewport
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -119,11 +131,10 @@ fun WindowSwitchTransitionOverlay(
                     Image(
                         bitmap = displayBitmap.asImageBitmap(),
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                        contentScale = if (isFullViewport) ContentScale.Crop else ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else if (targetStep == 1) {
-                    // Fallback preview card if target window hasn't been cached yet
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,

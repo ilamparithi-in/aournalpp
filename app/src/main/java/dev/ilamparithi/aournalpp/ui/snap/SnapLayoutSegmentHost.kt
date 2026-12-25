@@ -70,7 +70,10 @@ fun SnapLayoutSegmentHost(
     if (geometries.isEmpty() || openWindows.isEmpty()) return
     val density = LocalDensity.current
 
-    var editingSlotIndex by remember { mutableStateOf<Int?>(null) }
+    var editingSlotIndex by remember { mutableStateOf(activeConfiguringSlot) }
+    LaunchedEffect(activeConfiguringSlot) {
+        editingSlotIndex = activeConfiguringSlot
+    }
 
     // All windows currently assigned to any slot
     val allAssignedWindowIds = remember(assignedSlotMap) {

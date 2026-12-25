@@ -5,15 +5,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.milliseconds
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
-class ProcessSupervisor(val env: LinuxEnvironment) {
+class ProcessSupervisor(val env: LinuxEnvironment) : WindowManagerGateway {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val activeProcesses = CopyOnWriteArrayList<Process>()
     private val isTerminatingAll = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -52,28 +61,44 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
         return process
     }
 
-    private val _documentTitle = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val documentTitle: kotlinx.coroutines.flow.StateFlow<String?> = _documentTitle
+    private val _documentTitle = MutableStateFlow<String?>(null)
+    override val documentTitle: StateFlow<String?> = _documentTitle
 
-    private val _isModalOrDialogOpen = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val isModalOrDialogOpen: kotlinx.coroutines.flow.StateFlow<Boolean> = _isModalOrDialogOpen
+    private val _isModalOrDialogOpen = MutableStateFlow(false)
+    override val isModalOrDialogOpen: StateFlow<Boolean> = _isModalOrDialogOpen
 
-    private val _activePromptTitle = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val activePromptTitle: kotlinx.coroutines.flow.StateFlow<String?> = _activePromptTitle
+    private val _activePromptTitle = MutableStateFlow<String?>(null)
+    override val activePromptTitle: StateFlow<String?> = _activePromptTitle
 
-    private val _activeWindowId = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val activeWindowId: kotlinx.coroutines.flow.StateFlow<String?> = _activeWindowId
+    private val _activeWindowId = MutableStateFlow<String?>(null)
+    override val activeWindowId: StateFlow<String?> = _activeWindowId
 
-    private val _openWindows = kotlinx.coroutines.flow.MutableStateFlow<List<X11WindowInfo>>(emptyList())
-    val openWindows: kotlinx.coroutines.flow.StateFlow<List<X11WindowInfo>> = _openWindows
+    private val _lastActiveDocumentId = MutableStateFlow<String?>(null)
+    override val lastActiveDocumentId: StateFlow<String?> = _lastActiveDocumentId
+
+    private val _openWindows = MutableStateFlow<List<X11WindowInfo>>(emptyList())
+    override val openWindows: StateFlow<List<X11WindowInfo>> = _openWindows
 
     @Volatile
     private var titleWatcherJob: kotlinx.coroutines.Job? = null
 
+    private data class PendingActivation(
+        val windowId: String,
+        val seq: Long,
+        val deadlineMs: Long
+    )
+
+    private val activationSeq = AtomicLong(0L)
+    private val pendingActivation = AtomicReference<PendingActivation?>(null)
+    private val openboxConfigMutex = Mutex()
+    private val watcherIoLock = Any()
+
     @Volatile
-    private var pendingActivationWindowId: String? = null
+    private var watcherProtocolV2Active = false
     @Volatile
-    private var pendingActivationTime: Long = 0L
+    private var watcherBinaryOut: BufferedOutputStream? = null
+    @Volatile
+    private var watcherProcessRef: Process? = null
 
     private val xournalProcesses = CopyOnWriteArrayList<Process>()
     private var onXournalExitListener: (() -> Unit)? = null
@@ -196,8 +221,43 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
     @Volatile
     private var watcherStdinWriter: java.io.BufferedWriter? = null
 
+    private fun clearWatcherStreams(brokenProcess: Process? = null) {
+        synchronized(watcherIoLock) {
+            try { watcherStdinWriter?.close() } catch (_: Exception) {}
+            try { watcherBinaryOut?.close() } catch (_: Exception) {}
+            watcherStdinWriter = null
+            watcherBinaryOut = null
+            watcherProtocolV2Active = false
+        }
+        if (brokenProcess != null && brokenProcess === watcherProcessRef) {
+            try { brokenProcess.destroy() } catch (_: Exception) {}
+        }
+    }
+
+    private fun sendWatcherBinaryFrame(frame: ByteArray): Boolean {
+        synchronized(watcherIoLock) {
+            if (!watcherProtocolV2Active) return false
+            val out = watcherBinaryOut ?: return false
+            return try {
+                out.write(frame)
+                out.flush()
+                true
+            } catch (e: Exception) {
+                Log.w("ProcessSupervisor", "Binary watcher pipe failed; clearing writer for restart", e)
+                val proc = watcherProcessRef
+                try { out.close() } catch (_: Exception) {}
+                watcherBinaryOut = null
+                watcherStdinWriter = null
+                watcherProtocolV2Active = false
+                try { proc?.destroy() } catch (_: Exception) {}
+                false
+            }
+        }
+    }
+
     fun sendWatcherCommand(command: String): Boolean {
-        synchronized(this) {
+        synchronized(watcherIoLock) {
+            if (watcherProtocolV2Active) return false
             val writer = watcherStdinWriter
             if (writer != null) {
                 try {
@@ -206,15 +266,87 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
                     writer.flush()
                     return true
                 } catch (e: Exception) {
-                    Log.w("ProcessSupervisor", "Failed to send command to watcher: $command", e)
+                    Log.w("ProcessSupervisor", "Failed to send command to watcher; clearing writer for restart: $command", e)
+                    val proc = watcherProcessRef
+                    try { writer.close() } catch (_: Exception) {}
+                    watcherStdinWriter = null
+                    try { proc?.destroy() } catch (_: Exception) {}
                 }
             }
         }
         return false
     }
 
+    override fun applyBatch(
+        batch: List<WindowSnapAssignment>,
+        raise: Boolean,
+        unmaximize: Boolean,
+        focusWindowId: String?
+    ): Boolean {
+        if (batch.isEmpty()) return true
+        if (watcherProtocolV2Active) {
+            val frame = BinaryWindowWatcherCodec.encodeSnapBatch(
+                batch = batch,
+                raise = raise,
+                unmaximize = unmaximize,
+                focusWindowId = focusWindowId
+            )
+            if (sendWatcherBinaryFrame(frame)) {
+                return true
+            }
+        }
+        return snapWindowsBatch(batch).also { ok ->
+            if (ok && !focusWindowId.isNullOrBlank()) {
+                activateWindow(focusWindowId)
+            }
+        }
+    }
+
+    override fun applyWindowState(
+        windowId: String,
+        decorated: Boolean,
+        maximized: Boolean,
+        rect: WindowSnapAssignment?
+    ): Boolean {
+        if (watcherProtocolV2Active) {
+            val mode = when {
+                maximized -> BinaryWindowWatcherCodec.STATE_MODE_MAXIMIZED
+                rect != null -> BinaryWindowWatcherCodec.STATE_MODE_RECT
+                else -> BinaryWindowWatcherCodec.STATE_MODE_FREE
+            }
+            val frame = BinaryWindowWatcherCodec.encodeApplyWindowState(
+                windowId = windowId,
+                decorated = decorated,
+                mode = mode,
+                x = rect?.x ?: 0,
+                y = rect?.y ?: 0,
+                width = rect?.width ?: 0,
+                height = rect?.height ?: 0
+            )
+            if (sendWatcherBinaryFrame(frame)) {
+                return true
+            }
+        }
+        val dOk = setWindowDecorations(windowId, decorated)
+        val gOk = when {
+            maximized -> setWindowMaximized(windowId, true)
+            rect != null -> snapWindowsBatch(listOf(rect))
+            else -> setWindowMaximized(windowId, false)
+        }
+        return dOk || gOk
+    }
+
     fun snapWindowsBatch(batch: List<WindowSnapAssignment>): Boolean {
         if (batch.isEmpty()) return true
+        if (watcherProtocolV2Active) {
+            val frame = BinaryWindowWatcherCodec.encodeSnapBatch(
+                batch = batch,
+                raise = false,
+                unmaximize = true,
+                focusWindowId = null
+            )
+            if (sendWatcherBinaryFrame(frame)) return true
+        }
         val batchStr = batch.joinToString("|") { "${it.windowId}:${it.x},${it.y},${it.width},${it.height}" }
         if (sendWatcherCommand("SNAP_BATCH $batchStr")) {
             return true
@@ -228,6 +360,12 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
     }
 
     fun setWindowMaximized(windowId: String, maximize: Boolean): Boolean {
+        if (watcherProtocolV2Active) {
+            val currentDecor = _openWindows.value.find { it.id == windowId }?.isDecorated ?: false
+            val mode = if (maximize) BinaryWindowWatcherCodec.STATE_MODE_MAXIMIZED else BinaryWindowWatcherCodec.STATE_MODE_FREE
+            val frame = BinaryWindowWatcherCodec.encodeApplyWindowState(windowId, currentDecor, mode)
+            if (sendWatcherBinaryFrame(frame)) return true
+        }
         val cmd = if (maximize) "MAXIMIZE $windowId" else "UNMAXIMIZE $windowId"
         if (sendWatcherCommand(cmd)) return true
         val watcherFile = env.resolveExecutable("xopp-title-watcher")
@@ -240,6 +378,12 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
     }
 
     fun setWindowDecorations(windowId: String, decorated: Boolean): Boolean {
+        if (watcherProtocolV2Active) {
+            val currentMax = _openWindows.value.find { it.id == windowId }?.isMaximized ?: false
+            val mode = if (currentMax) BinaryWindowWatcherCodec.STATE_MODE_MAXIMIZED else BinaryWindowWatcherCodec.STATE_MODE_FREE
+            val frame = BinaryWindowWatcherCodec.encodeApplyWindowState(windowId, decorated, mode)
+            if (sendWatcherBinaryFrame(frame)) return true
+        }
         val flagVal = if (decorated) 1 else 0
         if (sendWatcherCommand("SET_DECOR $windowId $flagVal")) return true
         val watcherFile = env.resolveExecutable("xopp-title-watcher")
@@ -259,46 +403,73 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
         return false
     }
 
+    override suspend fun updateOpenboxConfig(
+        snapLayoutActive: Boolean,
+        toolbarEnabled: Boolean,
+        viewportWidth: Int,
+        viewportHeight: Int
+    ) {
+        openboxConfigMutex.withLock {
+            env.updateOpenboxSnapMode(snapLayoutActive, toolbarEnabled, viewportWidth, viewportHeight)
+            reconfigureOpenbox()
+        }
+    }
+
     fun updateOpenboxSnapMode(
         snapLayoutActive: Boolean,
         toolbarEnabled: Boolean = env.isToolbarEnabled(),
         viewportWidth: Int = 0,
         viewportHeight: Int = 0
     ) {
-        env.updateOpenboxSnapMode(snapLayoutActive, toolbarEnabled, viewportWidth, viewportHeight)
-        reconfigureOpenbox()
+        synchronized(this) {
+            env.updateOpenboxSnapMode(snapLayoutActive, toolbarEnabled, viewportWidth, viewportHeight)
+            reconfigureOpenbox()
+        }
     }
 
-    fun activateWindow(windowId: String): Boolean {
-        pendingActivationWindowId = windowId
-        pendingActivationTime = System.currentTimeMillis()
-        val activated = if (sendWatcherCommand("ACTIVATE $windowId")) {
-            true
-        } else {
-            val xdotoolBin = env.resolveExecutable("xdotool")
-            if (xdotoolBin.exists() && xdotoolBin.canExecute()) {
-                val (code, _) = runBinary(listOf(xdotoolBin.absolutePath, "windowactivate", "--sync", windowId))
-                code == 0
-            } else {
-                false
+    override fun activateWindow(windowId: String, respectDialogs: Boolean): Boolean {
+        val activated = when {
+            watcherProtocolV2Active -> sendWatcherBinaryFrame(
+                BinaryWindowWatcherCodec.encodeActivate(windowId, respectDialogs)
+            )
+            sendWatcherCommand("ACTIVATE $windowId") -> true
+            else -> {
+                val xdotoolBin = env.resolveExecutable("xdotool")
+                if (xdotoolBin.exists() && xdotoolBin.canExecute()) {
+                    val (code, _) = runBinary(listOf(xdotoolBin.absolutePath, "windowactivate", "--sync", windowId))
+                    code == 0
+                } else {
+                    false
+                }
             }
         }
         if (activated) {
-            val current = _openWindows.value
-            if (current.isNotEmpty()) {
-                val updated = current.map { it.copy(isActive = (it.id == windowId)) }
-                _openWindows.value = updated
-                updated.find { it.isActive }?.let { active ->
-                    if (active.title.isNotBlank() && active.title != "Xournal++") {
-                        _documentTitle.value = active.title
+            val seq = activationSeq.incrementAndGet()
+            pendingActivation.set(PendingActivation(windowId, seq, System.currentTimeMillis() + 500L))
+            _activeWindowId.value = windowId
+            _lastActiveDocumentId.value = windowId
+            _openWindows.update { current ->
+                if (current.isEmpty()) current
+                else {
+                    val updated = current.map { it.copy(isActive = (it.id == windowId)) }
+                    updated.find { it.isActive }?.let { active ->
+                        if (active.title.isNotBlank() && active.title != "Xournal++") {
+                            _documentTitle.value = active.title
+                        }
                     }
+                    updated
                 }
             }
         }
         return activated
     }
 
-    fun closeWindow(windowId: String): Boolean {
+    fun activateWindow(windowId: String): Boolean = activateWindow(windowId, respectDialogs = true)
+
+    override fun closeWindow(windowId: String): Boolean {
+        if (watcherProtocolV2Active && sendWatcherBinaryFrame(BinaryWindowWatcherCodec.encodeClose(windowId))) {
+            return true
+        }
         if (sendWatcherCommand("CLOSE $windowId")) return true
         val watcherFile = env.resolveExecutable("xopp-title-watcher")
         if (watcherFile.exists() && watcherFile.canExecute()) {
@@ -389,6 +560,136 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
         }
     }
 
+    private fun resolveEffectiveActiveId(
+        reportedActiveId: String?,
+        dialogOpen: Boolean
+    ): String {
+        val pending = pendingActivation.get()
+        if (dialogOpen) {
+            pendingActivation.set(null)
+            return reportedActiveId ?: ""
+        }
+        val now = System.currentTimeMillis()
+        val isPendingValid = pending != null && now < pending.deadlineMs
+        return if (!reportedActiveId.isNullOrBlank() && reportedActiveId != "0" && reportedActiveId != "None") {
+            if (isPendingValid) {
+                if (reportedActiveId == pending.windowId) {
+                    pendingActivation.compareAndSet(pending, null)
+                    reportedActiveId
+                } else {
+                    pending.windowId
+                }
+            } else {
+                if (pending != null) pendingActivation.compareAndSet(pending, null)
+                reportedActiveId
+            }
+        } else {
+            if (isPendingValid) pending.windowId else _activeWindowId.value ?: ""
+        }
+    }
+
+    private fun applyBinaryEvent(event: BinaryWindowWatcherCodec.WatcherEvent) {
+        when (event) {
+            is BinaryWindowWatcherCodec.WatcherEvent.Hello -> {
+                synchronized(watcherIoLock) {
+                    watcherProtocolV2Active = event.protocolVersion >= 2
+                }
+                Log.i("ProcessSupervisor", "Watcher v${event.protocolVersion} connected (caps=0x${event.capabilities.toString(16)})")
+            }
+            is BinaryWindowWatcherCodec.WatcherEvent.DialogState -> {
+                val open = event.dialogCount > 0
+                _isModalOrDialogOpen.value = open
+                _activePromptTitle.value = if (open) event.promptTitle else null
+                if (open) {
+                    pendingActivation.set(null)
+                }
+                Log.d("NativeProcess:TitleWatcher", "DIALOGS:${event.dialogCount} PROMPT:${event.promptTitle ?: ""}")
+            }
+            is BinaryWindowWatcherCodec.WatcherEvent.WindowsSnapshot -> {
+                val dialogOpen = _isModalOrDialogOpen.value
+                val effectiveActiveId = resolveEffectiveActiveId(event.activeWindowId, dialogOpen)
+                _activeWindowId.value = effectiveActiveId.takeIf { it.isNotBlank() && it != "0" }
+                if (!event.lastActiveDocumentId.isNullOrBlank() && event.lastActiveDocumentId != "0") {
+                    _lastActiveDocumentId.value = event.lastActiveDocumentId
+                }
+                val windowList = event.windows.map { rec ->
+                    val clean = sanitizeWindowTitle(rec.rawTitle).ifBlank {
+                        rec.rawTitle.replace(APP_SUFFIX_REGEX, "").replace(AUTOSAVED_REGEX, "").trim()
+                    }.ifBlank { "Untitled Note" }
+                    X11WindowInfo(
+                        id = rec.windowId,
+                        title = clean,
+                        isActive = (rec.windowId == effectiveActiveId),
+                        isMaximized = rec.isMaximized,
+                        isDecorated = rec.isDecorated
+                    )
+                }
+                _openWindows.value = windowList
+                val activeWin = windowList.find { it.isActive }
+                if (activeWin != null && activeWin.title.isNotBlank() && activeWin.title != "Xournal++") {
+                    _documentTitle.value = activeWin.title
+                    _lastActiveDocumentId.value = activeWin.id
+                } else if (windowList.isEmpty()) {
+                    _documentTitle.value = null
+                }
+                Log.d("NativeProcess:TitleWatcher", "v2 snapshot: active=$effectiveActiveId lastDoc=${_lastActiveDocumentId.value} count=${windowList.size}")
+            }
+        }
+    }
+
+    private fun applyLegacyLine(line: String) {
+        Log.d("NativeProcess:TitleWatcher", line)
+        if (line.startsWith("TITLE:")) {
+            val raw = line.removePrefix("TITLE:").trim()
+            val clean = sanitizeWindowTitle(raw)
+            if (clean.isNotBlank() && clean != "Xournal++") {
+                _documentTitle.value = clean
+                _openWindows.update { currentWins ->
+                    if (currentWins.size == 1) listOf(currentWins[0].copy(title = clean)) else currentWins
+                }
+            }
+        } else if (line.startsWith("DIALOGS:")) {
+            val count = line.removePrefix("DIALOGS:").trim().toIntOrNull() ?: 0
+            val open = count > 0
+            _isModalOrDialogOpen.value = open
+            if (!open) {
+                _activePromptTitle.value = null
+            } else {
+                pendingActivation.set(null)
+            }
+        } else if (line.startsWith("PROMPT:")) {
+            val prompt = line.removePrefix("PROMPT:").trim()
+            _activePromptTitle.value = prompt.ifBlank { null }
+        } else if (line.startsWith("WINDOWS:")) {
+            val payload = line.removePrefix("WINDOWS:").trim()
+            val parts = payload.split("|")
+            val reportedActiveId = parts.firstOrNull() ?: ""
+            val effectiveActiveId = resolveEffectiveActiveId(reportedActiveId, _isModalOrDialogOpen.value)
+            _activeWindowId.value = effectiveActiveId.takeIf { it.isNotBlank() && it != "0" && it != "None" }
+            val windowList = mutableListOf<X11WindowInfo>()
+            for (i in 1 until parts.size) {
+                val entry = parts[i]
+                val sep = entry.indexOf(':')
+                if (sep > 0) {
+                    val wid = entry.substring(0, sep)
+                    val rawTitle = entry.substring(sep + 1)
+                    val clean = sanitizeWindowTitle(rawTitle).ifBlank {
+                        rawTitle.replace(APP_SUFFIX_REGEX, "").replace(AUTOSAVED_REGEX, "").trim()
+                    }.ifBlank { "Untitled Note" }
+                    windowList.add(X11WindowInfo(id = wid, title = clean, isActive = (wid == effectiveActiveId)))
+                }
+            }
+            val activeWin = windowList.find { it.isActive }
+            if (activeWin != null && activeWin.title.isNotBlank() && activeWin.title != "Xournal++") {
+                _documentTitle.value = activeWin.title
+                _lastActiveDocumentId.value = activeWin.id
+            } else if (windowList.isEmpty()) {
+                _documentTitle.value = null
+            }
+            _openWindows.value = windowList
+        }
+    }
+
     fun startTitleWatcher() {
         val watcherFile = env.resolveExecutable("xopp-title-watcher")
         if (!watcherFile.exists() || !watcherFile.canExecute()) {
@@ -398,100 +699,100 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
 
         titleWatcherJob?.cancel()
         titleWatcherJob = scope.launch {
+            var useBinaryV2 = true
             while (isActive) {
                 var process: Process? = null
+                var stderrJob: kotlinx.coroutines.Job? = null
                 try {
-                    val command = listOf(watcherFile.absolutePath)
+                    val command = if (useBinaryV2) {
+                        listOf(watcherFile.absolutePath, "--protocol=v2")
+                    } else {
+                        listOf(watcherFile.absolutePath)
+                    }
                     Log.i("ProcessSupervisor", "Starting X11 title watcher: $command")
                     val proc = ProcessBuilder(command)
                         .directory(env.homeDir)
-                        .redirectErrorStream(true)
+                        .redirectErrorStream(false) // Keep stderr separated from binary stdout frames!
                         .apply { environment().putAll(env.getEnvMap()) }
                         .start()
                     process = proc
+                    watcherProcessRef = proc
                     activeProcesses.add(proc)
-                    synchronized(this@ProcessSupervisor) {
-                        watcherStdinWriter = proc.outputStream.bufferedWriter()
+
+                    stderrJob = launch {
+                        try {
+                            BufferedReader(InputStreamReader(proc.errorStream)).use { errReader ->
+                                var errLine = errReader.readLine()
+                                while (errLine != null && isActive) {
+                                    Log.w("NativeProcess:TitleWatcher:stderr", errLine)
+                                    errLine = errReader.readLine()
+                                }
+                            }
+                        } catch (_: Exception) {
+                        }
                     }
 
-                    BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
-                        var line: String? = reader.readLine()
-                        while (line != null && isActive) {
-                            Log.d("NativeProcess:TitleWatcher", line)
-                            if (line.startsWith("TITLE:")) {
-                                val raw = line.removePrefix("TITLE:").trim()
-                                val clean = sanitizeWindowTitle(raw)
-                                if (clean.isNotBlank() && clean != "Xournal++") {
-                                    _documentTitle.value = clean
-                                    val currentWins = _openWindows.value
-                                    if (currentWins.size == 1) {
-                                        _openWindows.value = listOf(currentWins[0].copy(title = clean))
-                                    }
-                                }
-                            } else if (line.startsWith("DIALOGS:")) {
-                                val count = line.removePrefix("DIALOGS:").trim().toIntOrNull() ?: 0
-                                _isModalOrDialogOpen.value = count > 0
-                                if (count == 0) {
-                                    _activePromptTitle.value = null
-                                }
-                            } else if (line.startsWith("PROMPT:")) {
-                                val prompt = line.removePrefix("PROMPT:").trim()
-                                _activePromptTitle.value = prompt.ifBlank { null }
-                            } else if (line.startsWith("WINDOWS:")) {
-                                val payload = line.removePrefix("WINDOWS:").trim()
-                                val parts = payload.split("|")
-                                val reportedActiveId = parts.firstOrNull() ?: ""
-                                val currentActiveId = _openWindows.value.find { it.isActive }?.id
-                                val isPending = pendingActivationWindowId != null &&
-                                    (System.currentTimeMillis() - pendingActivationTime < 500L)
-                                val effectiveActiveId = if (reportedActiveId.isNotBlank() && reportedActiveId != "0" && reportedActiveId != "None") {
-                                    if (isPending) {
-                                        if (reportedActiveId == pendingActivationWindowId) {
-                                            pendingActivationWindowId = null
-                                            reportedActiveId
-                                        } else {
-                                            pendingActivationWindowId!!
-                                        }
-                                    } else {
-                                        pendingActivationWindowId = null
-                                        reportedActiveId
-                                    }
-                                } else {
-                                    pendingActivationWindowId ?: currentActiveId ?: ""
-                                }
-                                _activeWindowId.value = effectiveActiveId.takeIf { it.isNotBlank() && it != "0" && it != "None" }
-                                val windowList = mutableListOf<X11WindowInfo>()
-                                for (i in 1 until parts.size) {
-                                    val entry = parts[i]
-                                    val sep = entry.indexOf(':')
-                                    if (sep > 0) {
-                                        val wid = entry.substring(0, sep)
-                                        val rawTitle = entry.substring(sep + 1)
-                                        val clean = sanitizeWindowTitle(rawTitle).ifBlank {
-                                            rawTitle.replace(APP_SUFFIX_REGEX, "").replace(AUTOSAVED_REGEX, "").trim()
-                                        }.ifBlank { "Untitled Note" }
-                                        windowList.add(X11WindowInfo(id = wid, title = clean, isActive = (wid == effectiveActiveId)))
-                                    }
-                                }
-                                val activeWin = windowList.find { it.isActive }
-                                if (activeWin != null && activeWin.title.isNotBlank() && activeWin.title != "Xournal++") {
-                                    _documentTitle.value = activeWin.title
-                                } else if (windowList.isEmpty()) {
-                                    _documentTitle.value = null
-                                }
-                                _openWindows.value = windowList
+                    val bufferedIn = BufferedInputStream(proc.inputStream, 8192)
+                    var detectedLegacyFallback = false
+                    if (useBinaryV2) {
+                        bufferedIn.mark(4)
+                        val firstByte = bufferedIn.read()
+                        if (firstByte < 0) {
+                            // EOF before any byte -> retry cleanly
+                            detectedLegacyFallback = false
+                        } else if (firstByte == (BinaryWindowWatcherCodec.MAGIC.toInt() and 0xFF)) {
+                            bufferedIn.reset()
+                            synchronized(watcherIoLock) {
+                                watcherBinaryOut = BufferedOutputStream(proc.outputStream, 4096)
+                                watcherStdinWriter = null
+                                watcherProtocolV2Active = true
                             }
-                            line = reader.readLine()
+                            while (isActive) {
+                                val frame = BinaryWindowWatcherCodec.readFrame(bufferedIn) ?: break
+                                val event = BinaryWindowWatcherCodec.decodeEvent(frame)
+                                if (event != null) {
+                                    applyBinaryEvent(event)
+                                }
+                            }
+                        } else {
+                            // Older bootstrap binary ignored --protocol=v2 and emitted legacy text
+                            Log.i("ProcessSupervisor", "Watcher does not support binary v2; falling back to legacy text protocol")
+                            bufferedIn.reset()
+                            useBinaryV2 = false
+                            detectedLegacyFallback = true
+                            synchronized(watcherIoLock) {
+                                watcherStdinWriter = proc.outputStream.bufferedWriter()
+                                watcherBinaryOut = null
+                                watcherProtocolV2Active = false
+                            }
+                        }
+                    }
+
+                    if (!useBinaryV2 || detectedLegacyFallback) {
+                        synchronized(watcherIoLock) {
+                            if (watcherStdinWriter == null) {
+                                watcherStdinWriter = proc.outputStream.bufferedWriter()
+                                watcherBinaryOut = null
+                                watcherProtocolV2Active = false
+                            }
+                        }
+                        BufferedReader(InputStreamReader(bufferedIn)).use { reader ->
+                            var line: String? = reader.readLine()
+                            while (line != null && isActive) {
+                                applyLegacyLine(line)
+                                line = reader.readLine()
+                            }
                         }
                     }
                 } catch (e: Exception) {
                     Log.e("NativeProcess:TitleWatcher", "Error in title watcher loop", e)
                 } finally {
-                    synchronized(this@ProcessSupervisor) {
-                        try { watcherStdinWriter?.close() } catch (_: Exception) {}
-                        watcherStdinWriter = null
-                    }
+                    stderrJob?.cancel()
+                    clearWatcherStreams(process)
                     process?.let { activeProcesses.remove(it) }
+                    if (watcherProcessRef === process) {
+                        watcherProcessRef = null
+                    }
                 }
                 delay(1000.milliseconds)
             }
@@ -525,6 +826,8 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
         _documentTitle.value = title
         _activePromptTitle.value = null
         _activeWindowId.value = null
+        _lastActiveDocumentId.value = null
+        pendingActivation.set(null)
     }
 
     fun triggerXournalExit() {
@@ -534,7 +837,9 @@ class ProcessSupervisor(val env: LinuxEnvironment) {
     data class X11WindowInfo(
         val id: String,
         val title: String,
-        val isActive: Boolean
+        val isActive: Boolean,
+        val isMaximized: Boolean = false,
+        val isDecorated: Boolean = true
     )
 
     companion object {

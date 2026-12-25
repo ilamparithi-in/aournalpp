@@ -50,3 +50,7 @@ Accepted
 ### Amendment (December 2026 — Floating Toolbar Consolidation & Title Watcher Hardening)
 - **Unified Floating Toolbar**: The initial collapsible pill header evolved into the shared `FloatingToolbarBar` / `FloatingCanvasToolbar` component (`0cf2e26`, `031606c`), adding drag placement, hover-keep-open, disable toggle (`a2a4893`), Sync Now IPC trigger (`2b9ea0a`), Open New Window button (`ab7f96e`), and multi-window switcher (ADR 0016).
 - **Title Watcher Hardening (`xopp-title-watcher.c`)**: Now matches locale strings instead of hardcoded English dialog titles (`6f279da`), verifies `format == 8` on X11 string properties (`208eaf7`), avoids EOF spin (`74533ac`), and discards oversized IPC lines cleanly (`27563de`).
+
+### Amendment (December 2026 — Binary Watcher IPC v2 & Hardware Alt+Tab)
+- **Binary IPC v2 & `stderr` Separation**: Replaced delimiter-based `WINDOWS:` text streaming (vulnerable to `|` / `:` in filenames) with an 8-byte length-prefixed binary wire protocol (`--protocol=v2`) and separated `stderr` from `stdout` in `ProcessSupervisor`. The watcher now subscribes `PropertyChangeMask | StructureNotifyMask` on all managed document windows and tracks `last_active_document_window` separately from dialogs (see ADR 0016).
+- **Hardware `Alt+Tab` / `Alt+Shift+Tab`**: Intercepted inside `CanvasActivity.dispatchKeyEvent` strictly while `hasWindowFocus()` is `true` (releasing any in-flight `Alt` modifier in X11 so GTK mnemonics never stick), routing directly through `WorkspaceWindowCoordinator`.

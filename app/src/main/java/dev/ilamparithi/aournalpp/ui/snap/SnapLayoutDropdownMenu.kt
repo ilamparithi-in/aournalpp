@@ -53,6 +53,9 @@ fun SnapLayoutToolbarButton(
     activeMode: SnapLayoutMode,
     isMirrored: Boolean,
     openWindowCount: Int,
+    activeConfig: SnapLayoutConfig? = null,
+    isLandscape: Boolean = true,
+    dividerRatios: Map<String, Float> = emptyMap(),
     isMenuOpen: Boolean = false,
     onMenuOpenChange: (Boolean) -> Unit = {},
     onSelectMode: (SnapLayoutMode, Boolean) -> Unit,
@@ -87,33 +90,20 @@ fun SnapLayoutToolbarButton(
                 modifier = Modifier.size(32.dp),
                 contentAlignment = Alignment.Center
             ) {
-                when (activeMode) {
-                    SnapLayoutMode.SPLIT_TWO -> TwoSplitIcon(
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    SnapLayoutMode.SPLIT_THREE -> ThreeSplitIcon(
-                        isMirrored = isMirrored,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    SnapLayoutMode.GRID_FOUR -> GridFourIcon(
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    SnapLayoutMode.UNLOCKED -> Icon(
-                        imageVector = Icons.Default.LockOpen,
-                        contentDescription = "Snap Layouts",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    else -> Icon(
-                        imageVector = Icons.Default.GridView,
-                        contentDescription = "Snap Layouts",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                val iconTint = if (activeMode != SnapLayoutMode.SINGLE && activeMode != SnapLayoutMode.UNLOCKED) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
                 }
+                SnapLayoutPreviewIcon(
+                    mode = activeMode,
+                    config = activeConfig,
+                    isMirrored = isMirrored,
+                    isLandscape = isLandscape,
+                    dividerRatios = dividerRatios,
+                    color = iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
 
@@ -122,6 +112,7 @@ fun SnapLayoutToolbarButton(
             openWindowCount = openWindowCount,
             currentMode = activeMode,
             isMirrored = isMirrored,
+            isLandscape = isLandscape,
             onDismissRequest = { updateExpanded(false) },
             onSelectMode = { mode, mirrored ->
                 updateExpanded(false)
@@ -138,6 +129,7 @@ fun SnapLayoutDropdownMenu(
     openWindowCount: Int,
     currentMode: SnapLayoutMode,
     isMirrored: Boolean,
+    isLandscape: Boolean = true,
     onDismissRequest: () -> Unit,
     onSelectMode: (SnapLayoutMode, Boolean) -> Unit,
     onToggleMirror: () -> Unit
@@ -167,9 +159,12 @@ fun SnapLayoutDropdownMenu(
                     subtitle = "Side-by-side or stacked",
                     isSelected = currentMode == SnapLayoutMode.SPLIT_TWO,
                     icon = {
-                        TwoSplitIcon(
+                        SnapLayoutPreviewIcon(
+                            mode = SnapLayoutMode.SPLIT_TWO,
+                            isLandscape = isLandscape,
                             color = if (currentMode == SnapLayoutMode.SPLIT_TWO)
-                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     },
                     onClick = {
@@ -199,10 +194,13 @@ fun SnapLayoutDropdownMenu(
                         }
                     },
                     icon = {
-                        ThreeSplitIcon(
+                        SnapLayoutPreviewIcon(
+                            mode = SnapLayoutMode.SPLIT_THREE,
                             isMirrored = isMirrored,
+                            isLandscape = isLandscape,
                             color = if (currentMode == SnapLayoutMode.SPLIT_THREE)
-                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     },
                     onClick = {
@@ -219,9 +217,12 @@ fun SnapLayoutDropdownMenu(
                     subtitle = "2x2 grid",
                     isSelected = currentMode == SnapLayoutMode.GRID_FOUR,
                     icon = {
-                        GridFourIcon(
+                        SnapLayoutPreviewIcon(
+                            mode = SnapLayoutMode.GRID_FOUR,
+                            isLandscape = isLandscape,
                             color = if (currentMode == SnapLayoutMode.GRID_FOUR)
-                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     },
                     onClick = {

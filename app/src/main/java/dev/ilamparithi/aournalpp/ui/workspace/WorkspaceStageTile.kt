@@ -69,9 +69,15 @@ import dev.ilamparithi.aournalpp.data.DocumentRepository
 import dev.ilamparithi.aournalpp.runtime.ActiveWindowEntry
 import dev.ilamparithi.aournalpp.runtime.ActiveWorkspaceState
 import dev.ilamparithi.aournalpp.runtime.LinuxEnvironment
+import dev.ilamparithi.aournalpp.ui.snap.ForegroundPresentation
+import dev.ilamparithi.aournalpp.ui.snap.SnapGeometryEngine
+import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutConfigFile
 import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutMode
 import dev.ilamparithi.aournalpp.utils.ThumbnailManager
 import dev.ilamparithi.aournalpp.utils.WindowPreviewManager
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import java.io.File
 
 /**
@@ -89,21 +95,18 @@ fun WorkspaceStageTile(
     onCloseClick: (ActiveWindowEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val mode = remember(workspaceState.snapMode) {
         SnapLayoutMode.fromId(workspaceState.snapMode)
     }
-    val slotAssignments = workspaceState.slotAssignments
-    val windows = workspaceState.windows
-
-    fun findWindowForSlot(slotIndex: Int): ActiveWindowEntry? {
-        val wid = slotAssignments[slotIndex]
-        return if (wid != null) {
-            windows.firstOrNull { it.id == wid }
-        } else {
-            // Fallback: slot index matches index in windows list
-            windows.getOrNull(slotIndex)
-        }
+    val presentation = remember(workspaceState.foregroundPresentation, workspaceState.overlayWindowId) {
+        ForegroundPresentation.fromPersisted(workspaceState.foregroundPresentation, workspaceState.overlayWindowId)
     }
+    val configs = remember(context) { SnapLayoutConfigFile.loadConfigurations(context) }
+    val activeConfig = remember(configs, workspaceState.activeLayoutId, mode) {
+        configs.find { it.id == workspaceState.activeLayoutId } ?: configs.find { it.id == mode.id }
+    }
+    val windows = workspaceState.windows
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -121,234 +124,73 @@ fun WorkspaceStageTile(
                 .fillMaxSize()
                 .padding(8.dp)
         ) {
-            val isLandscape = maxWidth > maxHeight
+            val stageWidthPx = constraints.maxWidth
+            val stageHeightPx = constraints.maxHeight
+            val isOverlayForeground = presentation is ForegroundPresentation.FullscreenOverlay
 
-            when (mode) {
-                SnapLayoutMode.SPLIT_TWO -> {
-                    val primaryKey = if (isLandscape) "v1" else "h1"
-                    val ratio = (workspaceState.dividerRatios[primaryKey]
-                        ?: workspaceState.dividerRatios["v1"]
-                        ?: workspaceState.dividerRatios["h1"]
-                        ?: 0.5f).coerceIn(0.2f, 0.8f)
-                    val win0 = findWindowForSlot(0) ?: windows.firstOrNull()
-                    val win1 = findWindowForSlot(1) ?: windows.getOrNull(1)
-
-                    if (isLandscape) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            StagePane(
-                                window = win0,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier
-                                    .weight(ratio)
-                                    .fillMaxHeight()
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            StagePane(
-                                window = win1,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier
-                                    .weight(1f - ratio)
-                                    .fillMaxHeight()
-                            )
-                        }
-                    } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            StagePane(
-                                window = win0,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier
-                                    .weight(ratio)
-                                    .fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            StagePane(
-                                window = win1,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier
-                                    .weight(1f - ratio)
-                                    .fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-
-                SnapLayoutMode.GRID_FOUR -> {
-                    val ratios = workspaceState.dividerRatios
-                    val topSplit = (ratios["v_top"] ?: ratios["v1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
-                    val bottomSplit = (ratios["v_bottom"] ?: ratios["v1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
-                    val leftSplit = (ratios["h_left"] ?: ratios["h1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
-                    val rightSplit = (ratios["h_right"] ?: ratios["h1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
-                    val rowTopWeight = ((leftSplit + rightSplit) / 2f).coerceIn(0.2f, 0.8f)
-                    val win0 = findWindowForSlot(0) ?: windows.getOrNull(0)
-                    val win1 = findWindowForSlot(1) ?: windows.getOrNull(1)
-                    val win2 = findWindowForSlot(2) ?: windows.getOrNull(2)
-                    val win3 = findWindowForSlot(3) ?: windows.getOrNull(3)
-
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Row(
+            if (isOverlayForeground) {
+                val overlayWin = windows.firstOrNull { it.id == presentation.windowId }
+                    ?: windows.firstOrNull { it.isActive }
+                    ?: windows.firstOrNull()
+                StagePane(
+                    window = overlayWin,
+                    tmpDir = tmpDir,
+                    timestamp = workspaceState.previewTimestamp,
+                    onWindowClick = onWindowClick,
+                    onShareClick = onShareClick,
+                    onCloseClick = onCloseClick,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else if (mode != SnapLayoutMode.SINGLE && mode != SnapLayoutMode.UNLOCKED && activeConfig != null && stageWidthPx > 0 && stageHeightPx > 0) {
+                val variant = SnapGeometryEngine.getActiveVariant(
+                    config = activeConfig,
+                    isMirrored = workspaceState.isMirrored,
+                    viewportWidth = stageWidthPx,
+                    viewportHeight = stageHeightPx
+                )
+                val geometries = SnapGeometryEngine.calculateGeometries(
+                    variant = variant,
+                    dividerRatios = workspaceState.dividerRatios,
+                    viewportWidth = stageWidthPx,
+                    viewportHeight = stageHeightPx,
+                    gapPx = 8
+                )
+                val effectiveSlots = SnapGeometryEngine.resolveEffectiveSlotMap(
+                    slotAssignments = workspaceState.slotAssignments,
+                    slotCount = variant.slots.size,
+                    windowIds = windows.map { it.id }
+                )
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                Box(modifier = Modifier.fillMaxSize()) {
+                    for (geo in geometries) {
+                        val winId = effectiveSlots[geo.slotIndex]
+                        val win = windows.firstOrNull { it.id == winId }
+                        val wDp = with(density) { geo.width.toDp() }
+                        val hDp = with(density) { geo.height.toDp() }
+                        StagePane(
+                            window = win,
+                            tmpDir = tmpDir,
+                            timestamp = workspaceState.previewTimestamp,
+                            onWindowClick = onWindowClick,
+                            onShareClick = onShareClick,
+                            onCloseClick = onCloseClick,
                             modifier = Modifier
-                                .weight(rowTopWeight)
-                                .fillMaxWidth()
-                        ) {
-                            StagePane(
-                                window = win0,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(topSplit).fillMaxHeight()
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            StagePane(
-                                window = win1,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(1f - topSplit).fillMaxHeight()
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .weight(1f - rowTopWeight)
-                                .fillMaxWidth()
-                        ) {
-                            StagePane(
-                                window = win2,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(bottomSplit).fillMaxHeight()
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            StagePane(
-                                window = win3,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(1f - bottomSplit).fillMaxHeight()
-                            )
-                        }
+                                .offset { IntOffset(geo.x, geo.y) }
+                                .size(wDp, hDp)
+                        )
                     }
                 }
-
-                SnapLayoutMode.SPLIT_THREE -> {
-                    val ratios = workspaceState.dividerRatios
-                    val primaryKey = if (isLandscape) "v1" else "h1"
-                    val secondaryKey = if (isLandscape) "h1" else "v1"
-                    val ratio = (ratios[primaryKey] ?: ratios["v1"] ?: ratios["h1"] ?: 0.5f).coerceIn(0.2f, 0.8f)
-                    val secondaryRatio = (ratios[secondaryKey] ?: ratios["h_right"] ?: ratios["h_left"] ?: ratios["v_bottom"] ?: ratios["v_top"] ?: 0.5f).coerceIn(0.2f, 0.8f)
-                    val win0 = findWindowForSlot(0) ?: windows.getOrNull(0)
-                    val win1 = findWindowForSlot(1) ?: windows.getOrNull(1)
-                    val win2 = findWindowForSlot(2) ?: windows.getOrNull(2)
-
-                    if (isLandscape) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            StagePane(
-                                window = win0,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(ratio).fillMaxHeight()
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f - ratio).fillMaxHeight()) {
-                                StagePane(
-                                    window = win1,
-                                    tmpDir = tmpDir,
-                                    timestamp = workspaceState.previewTimestamp,
-                                    onWindowClick = onWindowClick,
-                                    onShareClick = onShareClick,
-                                    onCloseClick = onCloseClick,
-                                    modifier = Modifier.weight(secondaryRatio).fillMaxWidth()
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                StagePane(
-                                    window = win2,
-                                    tmpDir = tmpDir,
-                                    timestamp = workspaceState.previewTimestamp,
-                                    onWindowClick = onWindowClick,
-                                    onShareClick = onShareClick,
-                                    onCloseClick = onCloseClick,
-                                    modifier = Modifier.weight(1f - secondaryRatio).fillMaxWidth()
-                                )
-                            }
-                        }
-                    } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            StagePane(
-                                window = win0,
-                                tmpDir = tmpDir,
-                                timestamp = workspaceState.previewTimestamp,
-                                onWindowClick = onWindowClick,
-                                onShareClick = onShareClick,
-                                onCloseClick = onCloseClick,
-                                modifier = Modifier.weight(ratio).fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(modifier = Modifier.weight(1f - ratio).fillMaxWidth()) {
-                                StagePane(
-                                    window = win1,
-                                    tmpDir = tmpDir,
-                                    timestamp = workspaceState.previewTimestamp,
-                                    onWindowClick = onWindowClick,
-                                    onShareClick = onShareClick,
-                                    onCloseClick = onCloseClick,
-                                    modifier = Modifier.weight(secondaryRatio).fillMaxHeight()
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                StagePane(
-                                    window = win2,
-                                    tmpDir = tmpDir,
-                                    timestamp = workspaceState.previewTimestamp,
-                                    onWindowClick = onWindowClick,
-                                    onShareClick = onShareClick,
-                                    onCloseClick = onCloseClick,
-                                    modifier = Modifier.weight(1f - secondaryRatio).fillMaxHeight()
-                                )
-                            }
-                        }
-                    }
-                }
-
-                else -> {
-                    // SINGLE or UNLOCKED mode
-                    val activeOrFirst = windows.firstOrNull { it.isActive } ?: windows.firstOrNull()
-                    StagePane(
-                        window = activeOrFirst,
-                        tmpDir = tmpDir,
-                        timestamp = workspaceState.previewTimestamp,
-                        onWindowClick = onWindowClick,
-                        onShareClick = onShareClick,
-                        onCloseClick = onCloseClick,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+            } else {
+                val activeOrFirst = windows.firstOrNull { it.isActive } ?: windows.firstOrNull()
+                StagePane(
+                    window = activeOrFirst,
+                    tmpDir = tmpDir,
+                    timestamp = workspaceState.previewTimestamp,
+                    onWindowClick = onWindowClick,
+                    onShareClick = onShareClick,
+                    onCloseClick = onCloseClick,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }

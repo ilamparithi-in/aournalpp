@@ -2,8 +2,11 @@ package dev.ilamparithi.aournalpp.ui.snap
 
 import android.content.Context
 import dev.ilamparithi.aournalpp.runtime.ProcessSupervisor
-import kotlin.math.roundToInt
 
+/**
+ * Compatibility stateful wrapper delegating all parsing, expression evaluation, geometry
+ * scaling, and hit-testing directly to [SnapGeometryEngine].
+ */
 class SnapLayoutManager(context: Context? = null) {
 
     private var configs: List<SnapLayoutConfig> = context?.let {
@@ -18,6 +21,8 @@ class SnapLayoutManager(context: Context? = null) {
 
     val dividerRatios = mutableMapOf<String, Float>()
     val slotAssignments = mutableMapOf<Int, String>()
+
+    fun getConfigs(): List<SnapLayoutConfig> = configs
 
     fun setConfigs(newConfigs: List<SnapLayoutConfig>) {
         configs = newConfigs
@@ -49,16 +54,12 @@ class SnapLayoutManager(context: Context? = null) {
 
     fun updateDividerRatio(dividerId: String, ratio: Float) {
         val config = configs.find { it.id == activeMode.id } ?: return
-        val allDividers = buildList {
-            addAll(config.landscape.dividers)
-            addAll(config.portrait.dividers)
-            config.mirroredLandscape?.dividers?.let { addAll(it) }
-            config.mirroredPortrait?.dividers?.let { addAll(it) }
-        }
-        val def = allDividers.find { it.id == dividerId }
-        val minR = def?.minRatio ?: 0.15f
-        val maxR = def?.maxRatio ?: 0.85f
-        dividerRatios[dividerId] = ratio.coerceIn(minR, maxR)
+        dividerRatios[dividerId] = SnapGeometryEngine.clampDividerRatio(config, dividerId, ratio)
+    }
+
+    fun resetDividerRatio(dividerId: String) {
+        val config = configs.find { it.id == activeMode.id } ?: return
+        dividerRatios[dividerId] = SnapGeometryEngine.defaultDividerRatio(config, dividerId)
     }
 
     fun resetDividerRatios() {
@@ -69,24 +70,15 @@ class SnapLayoutManager(context: Context? = null) {
         slotAssignments[slotIndex] = windowId
     }
 
-    /**
-     * Assigns [windowId] to [slotIndex].
-     * If total open windows equals [totalSlots], automatically assigns the nth (last remaining)
-     * slot with the single remaining unassigned window when exactly 1 slot remains unassigned.
-     *
-     * Returns true if all slots (0 until [totalSlots]) are now assigned, false otherwise.
-     */
     fun assignSlotAndAutoFillNthIfExact(
         slotIndex: Int,
         windowId: String,
         totalSlots: Int,
         allOpenWindows: List<ProcessSupervisor.X11WindowInfo>
     ): Boolean {
-        // Remove windowId from any other slot to avoid duplicates
         slotAssignments.entries.removeAll { it.value == windowId && it.key != slotIndex }
         slotAssignments[slotIndex] = windowId
 
-        // If open windows == total slots, auto-fill the nth slot if exactly 1 slot remains unassigned
         if (allOpenWindows.size == totalSlots) {
             val unassignedSlots = (0 until totalSlots).filter { slotAssignments[it].isNullOrBlank() }
             if (unassignedSlots.size == 1) {
@@ -108,66 +100,11 @@ class SnapLayoutManager(context: Context? = null) {
 
     fun getActiveVariant(viewportWidth: Int, viewportHeight: Int): LayoutVariant? {
         val config = configs.find { it.id == activeMode.id } ?: return null
-        val isLandscape = viewportWidth >= viewportHeight
-        return if (isLandscape) {
-            if (isMirrored && config.mirroredLandscape != null) {
-                config.mirroredLandscape
-            } else {
-                config.landscape
-            }
-        } else {
-            if (isMirrored && config.mirroredPortrait != null) {
-                config.mirroredPortrait
-            } else {
-                config.portrait
-            }
-        }
+        return SnapGeometryEngine.getActiveVariant(config, isMirrored, viewportWidth, viewportHeight)
     }
 
     fun resolveAnchor(anchor: String, resolvedRatios: Map<String, Float>, defaultVal: Float): Float {
-        val trimmed = anchor.trim()
-        when (trimmed) {
-            "0.0", "0" -> return 0.0f
-            "1.0", "1" -> return 1.0f
-        }
-        resolvedRatios[trimmed]?.let { return it }
-        trimmed.toFloatOrNull()?.let { return it }
-
-        if (trimmed.startsWith("min(") && trimmed.endsWith(")")) {
-            val inside = trimmed.substring(4, trimmed.length - 1)
-            val parts = inside.split(",", limit = 2).map { it.trim() }
-            if (parts.size == 2) {
-                val left = resolveAnchor(parts[0], resolvedRatios, 0f)
-                val right = resolveAnchor(parts[1], resolvedRatios, 0f)
-                return minOf(left, right)
-            }
-        } else if (trimmed.startsWith("max(") && trimmed.endsWith(")")) {
-            val inside = trimmed.substring(4, trimmed.length - 1)
-            val parts = inside.split(",", limit = 2).map { it.trim() }
-            if (parts.size == 2) {
-                val left = resolveAnchor(parts[0], resolvedRatios, 0f)
-                val right = resolveAnchor(parts[1], resolvedRatios, 0f)
-                return maxOf(left, right)
-            }
-        }
-
-        // Support basic expressions like "1.0 - v1", "1 - v1", "v1 + 0.1"
-        if (trimmed.contains("-")) {
-            val parts = trimmed.split("-", limit = 2).map { it.trim() }
-            if (parts.size == 2) {
-                val left = resolveAnchor(parts[0], resolvedRatios, 0f)
-                val right = resolveAnchor(parts[1], resolvedRatios, 0f)
-                return (left - right).coerceIn(0f, 1f)
-            }
-        } else if (trimmed.contains("+")) {
-            val parts = trimmed.split("+", limit = 2).map { it.trim() }
-            if (parts.size == 2) {
-                val left = resolveAnchor(parts[0], resolvedRatios, 0f)
-                val right = resolveAnchor(parts[1], resolvedRatios, 0f)
-                return (left + right).coerceIn(0f, 1f)
-            }
-        }
-        return defaultVal
+        return SnapGeometryEngine.resolveAnchor(anchor, resolvedRatios, defaultVal)
     }
 
     fun calculateGeometries(viewportWidth: Int, viewportHeight: Int): List<WindowSlotGeometry> {
@@ -182,86 +119,16 @@ class SnapLayoutManager(context: Context? = null) {
                 )
             )
         }
-
         val variant = getActiveVariant(viewportWidth, viewportHeight) ?: return emptyList()
-
-        val resolvedRatios = mutableMapOf<String, Float>()
-        for ((id, _, defaultRatio, minRatio, maxRatio) in variant.dividers) {
-            val r = (dividerRatios[id] ?: defaultRatio).coerceIn(minRatio, maxRatio)
-            resolvedRatios[id] = r
-        }
-
-        return variant.slots.map { slot ->
-            val left = resolveAnchor(slot.left, resolvedRatios, 0.0f)
-            val right = resolveAnchor(slot.right, resolvedRatios, 1.0f)
-            val top = resolveAnchor(slot.top, resolvedRatios, 0.0f)
-            val bottom = resolveAnchor(slot.bottom, resolvedRatios, 1.0f)
-
-            val x = (left * viewportWidth).roundToInt()
-            val y = (top * viewportHeight).roundToInt()
-            val rightPx = (right * viewportWidth).roundToInt()
-            val bottomPx = (bottom * viewportHeight).roundToInt()
-
-            val w = (rightPx - x).coerceAtLeast(1)
-            val h = (bottomPx - y).coerceAtLeast(1)
-
-            WindowSlotGeometry(
-                slotIndex = slot.slotIndex,
-                x = x,
-                y = y,
-                width = w,
-                height = h
-            )
-        }
+        return SnapGeometryEngine.calculateGeometries(variant, dividerRatios, viewportWidth, viewportHeight)
     }
 
     fun calculateDividerGeometries(viewportWidth: Int, viewportHeight: Int): List<DividerGeometry> {
         if (activeMode == SnapLayoutMode.SINGLE || activeMode == SnapLayoutMode.UNLOCKED) {
             return emptyList()
         }
-
         val variant = getActiveVariant(viewportWidth, viewportHeight) ?: return emptyList()
-
-        val resolvedRatios = mutableMapOf<String, Float>()
-        for ((id, _, defaultRatio, minRatio, maxRatio) in variant.dividers) {
-            val r = (dividerRatios[id] ?: defaultRatio).coerceIn(minRatio, maxRatio)
-            resolvedRatios[id] = r
-        }
-
-        return variant.dividers.map { div ->
-            val ratio = resolvedRatios[div.id] ?: div.defaultRatio
-            if (div.orientation == DividerOrientation.VERTICAL) {
-                val x = (ratio * viewportWidth).roundToInt()
-                val startY = (resolveAnchor(div.start, resolvedRatios, 0.0f) * viewportHeight).roundToInt()
-                val endY = (resolveAnchor(div.end, resolvedRatios, 1.0f) * viewportHeight).roundToInt()
-                DividerGeometry(
-                    id = div.id,
-                    orientation = DividerOrientation.VERTICAL,
-                    x = x,
-                    y = startY,
-                    length = (endY - startY).coerceAtLeast(1),
-                    currentRatio = ratio,
-                    minRatio = div.minRatio,
-                    maxRatio = div.maxRatio,
-                    defaultRatio = div.defaultRatio
-                )
-            } else {
-                val y = (ratio * viewportHeight).roundToInt()
-                val startX = (resolveAnchor(div.start, resolvedRatios, 0.0f) * viewportWidth).roundToInt()
-                val endX = (resolveAnchor(div.end, resolvedRatios, 1.0f) * viewportWidth).roundToInt()
-                DividerGeometry(
-                    id = div.id,
-                    orientation = DividerOrientation.HORIZONTAL,
-                    x = startX,
-                    y = y,
-                    length = (endX - startX).coerceAtLeast(1),
-                    currentRatio = ratio,
-                    minRatio = div.minRatio,
-                    maxRatio = div.maxRatio,
-                    defaultRatio = div.defaultRatio
-                )
-            }
-        }
+        return SnapGeometryEngine.calculateDividerGeometries(variant, dividerRatios, viewportWidth, viewportHeight)
     }
 
     fun buildSnapAssignments(
@@ -269,72 +136,22 @@ class SnapLayoutManager(context: Context? = null) {
         viewportHeight: Int,
         openWindows: List<ProcessSupervisor.X11WindowInfo>
     ): List<ProcessSupervisor.WindowSnapAssignment> {
-        if (openWindows.isEmpty()) return emptyList()
-
-        if (activeMode == SnapLayoutMode.SINGLE) {
-            val activeWin = openWindows.find { it.isActive } ?: openWindows.first()
-            return listOf(
-                ProcessSupervisor.WindowSnapAssignment(
-                    windowId = activeWin.id,
-                    x = 0,
-                    y = 0,
-                    width = viewportWidth,
-                    height = viewportHeight
-                )
-            )
+        val config = configs.find { it.id == activeMode.id }
+        val result = SnapGeometryEngine.computeAssignmentsPure(
+            mode = activeMode,
+            config = config,
+            isMirrored = isMirrored,
+            dividerRatios = dividerRatios,
+            existingAssignments = slotAssignments,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            openWindows = openWindows
+        )
+        if (activeMode != SnapLayoutMode.SINGLE && activeMode != SnapLayoutMode.UNLOCKED) {
+            slotAssignments.clear()
+            slotAssignments.putAll(result.slotAssignments)
         }
-
-        val geometries = calculateGeometries(viewportWidth, viewportHeight)
-        val result = mutableListOf<ProcessSupervisor.WindowSnapAssignment>()
-
-        val openWindowMap = openWindows.associateBy { it.id }
-        // Clean up any stale slot indices beyond current geometry count or closed windows
-        slotAssignments.keys.filter { it >= geometries.size }.toList().forEach { slotAssignments.remove(it) }
-        slotAssignments.entries.removeAll { it.value !in openWindowMap }
-        val remainingWindows = openWindows.toMutableList()
-        val assignedWindowIds = mutableSetOf<String>()
-
-        // Pass 1: Retain existing valid slot assignments
-        for ((slotIndex) in geometries) {
-            val assignedWinId = slotAssignments[slotIndex]
-            if (assignedWinId != null && openWindowMap.containsKey(assignedWinId)) {
-                assignedWindowIds.add(assignedWinId)
-                remainingWindows.removeAll { it.id == assignedWinId }
-            }
-        }
-
-        // Pass 2: For slots without a valid assigned window, fill from remaining unassigned windows
-        val activeWin = openWindows.find { it.isActive }
-        for ((slotIndex, x, y, width, height) in geometries) {
-            var winId = slotAssignments[slotIndex]
-            if (winId == null || !openWindowMap.containsKey(winId)) {
-                val candidate = if (slotIndex == 0 && activeWin != null && remainingWindows.contains(activeWin)) {
-                    activeWin
-                } else {
-                    remainingWindows.firstOrNull()
-                }
-                if (candidate != null) {
-                    winId = candidate.id
-                    slotAssignments[slotIndex] = winId
-                    remainingWindows.remove(candidate)
-                    assignedWindowIds.add(winId)
-                }
-            }
-
-            if (winId != null && openWindowMap.containsKey(winId)) {
-                result.add(
-                    ProcessSupervisor.WindowSnapAssignment(
-                        windowId = winId,
-                        x = x,
-                        y = y,
-                        width = width,
-                        height = height
-                    )
-                )
-            }
-        }
-
-        return result
+        return result.snapAssignments
     }
 
     data class WindowCloseResolution(
@@ -366,7 +183,6 @@ class SnapLayoutManager(context: Context? = null) {
         val closedSlots = slotAssignments.filter { it.value !in currentOpenWindowIds }
         val survivingSlots = slotAssignments.filter { it.value in currentOpenWindowIds }
 
-        // Case 1: When window count drops below n -> drop to n-1 snap layout
         if (currentCount < n) {
             val newMode = when {
                 currentCount >= 4 -> SnapLayoutMode.GRID_FOUR
@@ -384,7 +200,6 @@ class SnapLayoutManager(context: Context? = null) {
                 }
             } else {
                 val targetSlotCount = newMode.minWindows
-                // Preserve surviving windows in their relative order
                 val orderedWindows = survivingSlots.entries.sortedBy { it.key }.map { it.value }.toMutableList()
                 for ((id) in currentOpenWindows) {
                     if (id !in orderedWindows) {
@@ -405,8 +220,6 @@ class SnapLayoutManager(context: Context? = null) {
             )
         }
 
-        // Case 2: Window count is >= n (till window count is n)
-        // If an assigned slot had its window closed, replace it with the window in the immediate background
         var replacedSlot: Int? = null
         var replacementId: String? = null
 
@@ -435,12 +248,10 @@ class SnapLayoutManager(context: Context? = null) {
             }
         }
 
-        // Ensure surviving slots are intact
         for ((slotIdx, winId) in survivingSlots) {
             slotAssignments[slotIdx] = winId
         }
 
-        // Clean up any stale slot assignments outside activeMode's slot bounds or closed windows
         val maxSlots = activeMode.minWindows
         slotAssignments.keys.filter { it >= maxSlots }.toList().forEach { slotAssignments.remove(it) }
         slotAssignments.entries.removeAll { it.value !in currentOpenWindowIds }
@@ -454,17 +265,33 @@ class SnapLayoutManager(context: Context? = null) {
         )
     }
 
+    /**
+     * Pure hit-test returning the inactive slotted window ID under `(touchX, touchY)`.
+     * Never intercepts when the active window is not part of the split stage (e.g. a
+     * fullscreen unassigned window opened over split mode).
+     */
     fun findSwitchTarget(
         assignments: List<ProcessSupervisor.WindowSnapAssignment>,
         windows: List<ProcessSupervisor.X11WindowInfo>,
         touchX: Float,
-        touchY: Float
+        touchY: Float,
+        presentation: ForegroundPresentation? = null
     ): String? {
-        val hit = assignments.find { a ->
-            touchX >= a.x.toFloat() && touchX < (a.x + a.width).toFloat() &&
-                touchY >= a.y.toFloat() && touchY < (a.y + a.height).toFloat()
-        }
         val currentActiveId = windows.find { it.isActive }?.id
-        return if (hit != null && hit.windowId != currentActiveId) hit.windowId else null
+        val effectivePresentation = presentation ?: when {
+            activeMode == SnapLayoutMode.SINGLE -> ForegroundPresentation.Single
+            activeMode == SnapLayoutMode.UNLOCKED -> ForegroundPresentation.UnlockedDesktop
+            currentActiveId != null && assignments.any { it.windowId == currentActiveId } ->
+                ForegroundPresentation.SplitStage
+            currentActiveId != null -> ForegroundPresentation.FullscreenOverlay(currentActiveId)
+            else -> ForegroundPresentation.Single
+        }
+        return SnapGeometryEngine.findSwitchTarget(
+            presentation = effectivePresentation,
+            assignments = assignments,
+            activeWindowId = currentActiveId,
+            touchX = touchX,
+            touchY = touchY
+        )
     }
 }

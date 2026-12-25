@@ -64,6 +64,9 @@ import dev.ilamparithi.aournalpp.R
 import androidx.compose.animation.core.CubicBezierEasing
 import dev.ilamparithi.aournalpp.ui.animation.AppAnimationSpecs
 import dev.ilamparithi.aournalpp.ui.animation.appAnimateDpAsState
+import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutMode
+import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutPreviewIcon
+import dev.ilamparithi.aournalpp.ui.snap.WindowSwitcherIcon
 
 /**
  * Canonical Floating Toolbar Component.
@@ -296,7 +299,7 @@ fun FloatingToolbarContent(
                                     indication = null,
                                     onClick = {
                                         onInteraction?.invoke()
-                                        onHapticLongPress?.invoke()
+                                        onHapticTick?.invoke()
                                         onQuickSwitchWindow()
                                     },
                                     onLongClick = {
@@ -344,11 +347,9 @@ fun FloatingToolbarContent(
                                 }
                             }
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Layers,
-                                contentDescription = stringResource(R.string.toolbar_cd_switcher),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            WindowSwitcherIcon(
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -366,17 +367,16 @@ fun FloatingToolbarContent(
                             .padding(horizontal = 2.dp)
                             .clip(RoundedCornerShape(10.dp))
                     ) {
-                        Box(
-                            modifier = Modifier.size(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.GridView,
-                                contentDescription = stringResource(R.string.toolbar_cd_snap),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
+                    Box(
+                        modifier = Modifier.size(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SnapLayoutPreviewIcon(
+                            mode = SnapLayoutMode.SPLIT_TWO,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     }
                 }
             }

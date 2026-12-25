@@ -2,20 +2,39 @@ package dev.ilamparithi.aournalpp.ui.snap
 
 import android.content.Context
 import android.util.Log
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 
+/**
+ * Loads, validates, migrates, and atomically persists normalized snap layout definitions
+ * (`snap_layouts.json` v3) inside app-private storage.
+ */
 object SnapLayoutConfigFile {
     private const val TAG = "SnapLayoutConfigFile"
     const val CONFIG_FILENAME = "snap_layouts.json"
 
-    fun getConfigFile(context: Context): File {
+    fun getConfigDir(context: Context): File {
         val configDir = File(context.filesDir, "config")
         if (!configDir.exists()) {
             configDir.mkdirs()
         }
-        return File(configDir, CONFIG_FILENAME)
+        return configDir
+    }
+
+    fun getConfigFile(context: Context): File {
+        val configDir = getConfigDir(context)
+        return resolveSafeChild(configDir, CONFIG_FILENAME)
+    }
+
+    /**
+     * Canonical bounds check per ADR 0019 (SEC-03) so custom layout paths cannot escape [baseDir].
+     */
+    internal fun resolveSafeChild(baseDir: File, relativeName: String): File {
+        val canonicalBase = baseDir.canonicalFile
+        val candidate = File(canonicalBase, relativeName).canonicalFile
+        if (candidate.parentFile != canonicalBase && !candidate.path.startsWith(canonicalBase.path + File.separator)) {
+            throw SecurityException("Path traversal detected for snap layout file: '$relativeName'")
+        }
+        return candidate
     }
 
     fun loadConfigurations(context: Context): List<SnapLayoutConfig> {
@@ -26,23 +45,33 @@ object SnapLayoutConfigFile {
             return defaults
         }
 
+        if (file.length() > SnapLayoutValidator.MAX_CONFIG_FILE_BYTES) {
+            Log.w(TAG, "$CONFIG_FILENAME exceeds max size (${file.length()} bytes); falling back to defaults")
+            return createDefaultConfigurations()
+        }
+
         return try {
-            val content = file.readText()
-            val root = JSONObject(content)
-            val version = root.optInt("version", 1)
-            val layoutsArr = root.optJSONArray("layouts") ?: JSONArray()
-            val result = mutableListOf<SnapLayoutConfig>()
-            for (i in 0 until layoutsArr.length()) {
-                val item = layoutsArr.getJSONObject(i)
-                result.add(SnapLayoutConfig.fromJson(item))
+            val content = file.readText(Charsets.UTF_8)
+            val result = SnapLayoutValidator.parseSnapLayoutsJson(content)
+            if (result.errors.isNotEmpty()) {
+                Log.w(TAG, "Validation issues in $CONFIG_FILENAME: ${result.errors.joinToString("; ")}")
             }
-            val gridConfig = result.find { it.id == SnapLayoutMode.GRID_FOUR.id }
-            if (result.isEmpty() || version < 2 || (gridConfig != null && gridConfig.landscape.dividers.size < 4)) {
+            if (result.configs.isEmpty()) {
                 val defaults = createDefaultConfigurations()
                 saveConfigurations(context, defaults)
                 defaults
             } else {
-                result
+                val gridConfig = result.configs.find { it.id == SnapLayoutMode.GRID_FOUR.id }
+                if (result.migratedFromLegacy && (gridConfig == null || gridConfig.landscape.dividers.size < 4)) {
+                    val defaults = createDefaultConfigurations()
+                    saveConfigurations(context, defaults)
+                    defaults
+                } else {
+                    if (result.migratedFromLegacy) {
+                        saveConfigurations(context, result.configs)
+                    }
+                    result.configs
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse $CONFIG_FILENAME, falling back to defaults", e)
@@ -50,15 +79,31 @@ object SnapLayoutConfigFile {
         }
     }
 
+    /**
+     * Imports a user-supplied JSON layout string, validating strictly before merging into
+     * app-private `snap_layouts.json`. Returns validation errors on failure without modifying disk.
+     */
+    fun importCustomLayout(context: Context, jsonContent: String): Result<SnapLayoutConfig> {
+        val parsed = SnapLayoutValidator.parseSnapLayoutsJson(jsonContent)
+        if (parsed.errors.isNotEmpty() || parsed.configs.isEmpty()) {
+            val msg = parsed.errors.ifEmpty { listOf("No valid layout found") }.joinToString("; ")
+            return Result.failure(IllegalArgumentException(msg))
+        }
+        val imported = parsed.configs.first().copy(builtIn = false)
+        val existing = loadConfigurations(context).filterNot { it.id == imported.id }
+        saveConfigurations(context, existing + imported)
+        return Result.success(imported)
+    }
+
     fun saveConfigurations(context: Context, configs: List<SnapLayoutConfig>) {
         try {
             val file = getConfigFile(context)
-            val root = JSONObject()
-            root.put("version", 2)
-            val layoutsArr = JSONArray()
-            configs.forEach { layoutsArr.put(it.toJson()) }
-            root.put("layouts", layoutsArr)
-            file.writeText(root.toString(2))
+            val tmpFile = resolveSafeChild(file.parentFile ?: getConfigDir(context), "$CONFIG_FILENAME.tmp")
+            tmpFile.writeText(SnapLayoutValidator.serializeConfigs(configs), Charsets.UTF_8)
+            if (!tmpFile.renameTo(file)) {
+                file.writeText(tmpFile.readText(Charsets.UTF_8), Charsets.UTF_8)
+                tmpFile.delete()
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save $CONFIG_FILENAME", e)
         }
@@ -73,82 +118,78 @@ object SnapLayoutConfigFile {
     }
 
     private fun createSplitTwoConfig(): SnapLayoutConfig {
-        // Landscape: Left | Right (vertical divider)
         val landDividers = listOf(
             DividerDef(id = "v1", orientation = DividerOrientation.VERTICAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f)
         )
         val landSlots = listOf(
-            SlotDef(slotIndex = 0, left = "0.0", top = "0.0", right = "v1", bottom = "1.0"),
-            SlotDef(slotIndex = 1, left = "v1", top = "0.0", right = "1.0", bottom = "1.0")
+            SlotDef(slotIndex = 0, left = "0.0", top = "0.0", right = "v1", bottom = "1.0", role = "primary"),
+            SlotDef(slotIndex = 1, left = "v1", top = "0.0", right = "1.0", bottom = "1.0", role = "secondary")
         )
 
-        // Portrait: Top / Bottom (horizontal divider)
         val portDividers = listOf(
             DividerDef(id = "h1", orientation = DividerOrientation.HORIZONTAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f)
         )
         val portSlots = listOf(
-            SlotDef(slotIndex = 0, left = "0.0", top = "0.0", right = "1.0", bottom = "h1"),
-            SlotDef(slotIndex = 1, left = "0.0", top = "h1", right = "1.0", bottom = "1.0")
+            SlotDef(slotIndex = 0, left = "0.0", top = "0.0", right = "1.0", bottom = "h1", role = "primary"),
+            SlotDef(slotIndex = 1, left = "0.0", top = "h1", right = "1.0", bottom = "1.0", role = "secondary")
         )
 
         return SnapLayoutConfig(
             id = SnapLayoutMode.SPLIT_TWO.id,
             name = SnapLayoutMode.SPLIT_TWO.title,
             minWindows = 2,
+            builtIn = true,
             landscape = LayoutVariant(dividers = landDividers, slots = landSlots),
             portrait = LayoutVariant(dividers = portDividers, slots = portSlots)
         )
     }
 
     private fun createSplitThreeConfig(): SnapLayoutConfig {
-        // Landscape Standard: Left (slot 0) | Right Top (slot 1) / Right Bottom (slot 2)
         val landDividers = listOf(
             DividerDef(id = "v1", orientation = DividerOrientation.VERTICAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f),
             DividerDef(id = "h1", orientation = DividerOrientation.HORIZONTAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f, start = "v1", end = "1.0")
         )
         val landSlots = listOf(
-            SlotDef(slotIndex = 0, left = "0.0", top = "0.0", right = "v1", bottom = "1.0"),
-            SlotDef(slotIndex = 1, left = "v1", top = "0.0", right = "1.0", bottom = "h1"),
-            SlotDef(slotIndex = 2, left = "v1", top = "h1", right = "1.0", bottom = "1.0")
+            SlotDef(slotIndex = 0, left = "0.0", top = "0.0", right = "v1", bottom = "1.0", role = "primary"),
+            SlotDef(slotIndex = 1, left = "v1", top = "0.0", right = "1.0", bottom = "h1", role = "secondary"),
+            SlotDef(slotIndex = 2, left = "v1", top = "h1", right = "1.0", bottom = "1.0", role = "secondary")
         )
 
-        // Landscape Mirrored: Left Top (slot 1) / Left Bottom (slot 2) | Right (slot 0)
         val landMirroredDividers = listOf(
             DividerDef(id = "v1", orientation = DividerOrientation.VERTICAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f),
             DividerDef(id = "h1", orientation = DividerOrientation.HORIZONTAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f, start = "0.0", end = "v1")
         )
         val landMirroredSlots = listOf(
-            SlotDef(slotIndex = 1, left = "0.0", top = "0.0", right = "v1", bottom = "h1"),
-            SlotDef(slotIndex = 2, left = "0.0", top = "h1", right = "v1", bottom = "1.0"),
-            SlotDef(slotIndex = 0, left = "v1", top = "0.0", right = "1.0", bottom = "1.0")
+            SlotDef(slotIndex = 1, left = "0.0", top = "0.0", right = "v1", bottom = "h1", role = "secondary"),
+            SlotDef(slotIndex = 2, left = "0.0", top = "h1", right = "v1", bottom = "1.0", role = "secondary"),
+            SlotDef(slotIndex = 0, left = "v1", top = "0.0", right = "1.0", bottom = "1.0", role = "primary")
         )
 
-        // Portrait Standard: Top (slot 0) / Bottom Left (slot 1) | Bottom Right (slot 2)
         val portDividers = listOf(
             DividerDef(id = "h1", orientation = DividerOrientation.HORIZONTAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f),
             DividerDef(id = "v1", orientation = DividerOrientation.VERTICAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f, start = "h1", end = "1.0")
         )
         val portSlots = listOf(
-            SlotDef(slotIndex = 0, left = "0.0", top = "0.0", right = "1.0", bottom = "h1"),
-            SlotDef(slotIndex = 1, left = "0.0", top = "h1", right = "v1", bottom = "1.0"),
-            SlotDef(slotIndex = 2, left = "v1", top = "h1", right = "1.0", bottom = "1.0")
+            SlotDef(slotIndex = 0, left = "0.0", top = "0.0", right = "1.0", bottom = "h1", role = "primary"),
+            SlotDef(slotIndex = 1, left = "0.0", top = "h1", right = "v1", bottom = "1.0", role = "secondary"),
+            SlotDef(slotIndex = 2, left = "v1", top = "h1", right = "1.0", bottom = "1.0", role = "secondary")
         )
 
-        // Portrait Mirrored: Top Left (slot 1) | Top Right (slot 2) / Bottom (slot 0)
         val portMirroredDividers = listOf(
             DividerDef(id = "h1", orientation = DividerOrientation.HORIZONTAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f),
             DividerDef(id = "v1", orientation = DividerOrientation.VERTICAL, defaultRatio = 0.5f, minRatio = 0.15f, maxRatio = 0.85f, start = "0.0", end = "h1")
         )
         val portMirroredSlots = listOf(
-            SlotDef(slotIndex = 1, left = "0.0", top = "0.0", right = "v1", bottom = "h1"),
-            SlotDef(slotIndex = 2, left = "v1", top = "0.0", right = "1.0", bottom = "h1"),
-            SlotDef(slotIndex = 0, left = "0.0", top = "h1", right = "1.0", bottom = "1.0")
+            SlotDef(slotIndex = 1, left = "0.0", top = "0.0", right = "v1", bottom = "h1", role = "secondary"),
+            SlotDef(slotIndex = 2, left = "v1", top = "0.0", right = "1.0", bottom = "h1", role = "secondary"),
+            SlotDef(slotIndex = 0, left = "0.0", top = "h1", right = "1.0", bottom = "1.0", role = "primary")
         )
 
         return SnapLayoutConfig(
             id = SnapLayoutMode.SPLIT_THREE.id,
             name = SnapLayoutMode.SPLIT_THREE.title,
             minWindows = 3,
+            builtIn = true,
             landscape = LayoutVariant(dividers = landDividers, slots = landSlots),
             portrait = LayoutVariant(dividers = portDividers, slots = portSlots),
             mirroredLandscape = LayoutVariant(dividers = landMirroredDividers, slots = landMirroredSlots),
@@ -157,7 +198,6 @@ object SnapLayoutConfigFile {
     }
 
     private fun createGridFourConfig(): SnapLayoutConfig {
-        // 4 separate handlebars: 2 vertical, 2 horizontal for full independent window control
         val dividers = listOf(
             DividerDef(
                 id = "v_top",
@@ -207,6 +247,7 @@ object SnapLayoutConfigFile {
             id = SnapLayoutMode.GRID_FOUR.id,
             name = SnapLayoutMode.GRID_FOUR.title,
             minWindows = 4,
+            builtIn = true,
             landscape = LayoutVariant(dividers = dividers, slots = slots),
             portrait = LayoutVariant(dividers = dividers, slots = slots)
         )

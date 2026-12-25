@@ -435,17 +435,21 @@ $fullscreenPreferencesRules
             openboxConfigDir.mkdirs()
         }
         val rcFile = File(openboxConfigDir, "rc.xml")
-        rcFile.writeText(
-            generateOpenboxConfig(
-                snapLayoutActive = snapLayoutActive,
-                toolbarEnabled = toolbarEnabled,
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                uiScale = uiScale,
-                localeDir = localeDir,
-                activeLocale = activeLocale
-            )
+        val tmpFile = File(openboxConfigDir, "rc.xml.tmp")
+        val xml = generateOpenboxConfig(
+            snapLayoutActive = snapLayoutActive,
+            toolbarEnabled = toolbarEnabled,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            uiScale = uiScale,
+            localeDir = localeDir,
+            activeLocale = activeLocale
         )
+        tmpFile.writeText(xml, Charsets.UTF_8)
+        if (!tmpFile.renameTo(rcFile)) {
+            rcFile.writeText(xml, Charsets.UTF_8)
+            tmpFile.delete()
+        }
     }
 
     fun generateGtkSettings(isDark: Boolean): String = buildString {

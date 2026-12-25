@@ -3,6 +3,7 @@ package dev.ilamparithi.aournalpp.ui.canvas
 import androidx.compose.ui.input.pointer.PointerType
 import dev.ilamparithi.aournalpp.data.X11Preferences
 import dev.ilamparithi.aournalpp.runtime.ProcessSupervisor
+import dev.ilamparithi.aournalpp.ui.snap.ForegroundPresentation
 import java.io.File
 
 /**
@@ -130,7 +131,9 @@ object FloatingToolbarUtils {
     }
 
     /**
-     * Returns true when any modal dialog, prompt, gallery, or transition overlay blocks canvas snap borders.
+     * Returns true when any modal dialog, prompt, gallery, transition overlay, or non-split
+     * foreground presentation (e.g. a fullscreen unassigned note over split mode) blocks
+     * canvas snap borders (fixes B4).
      */
     fun isSnapOverlayBlocked(
         isModalOrDialogOpen: Boolean,
@@ -140,9 +143,11 @@ object FloatingToolbarUtils {
         showNewNoteDialogInCanvas: Boolean,
         showWindowSwitcherGallery: Boolean,
         showSnapAssistHost: Boolean,
-        isSwitchTransitionActive: Boolean
+        isSwitchTransitionActive: Boolean,
+        presentation: ForegroundPresentation = ForegroundPresentation.SplitStage
     ): Boolean {
-        return isModalOrDialogOpen ||
+        return (presentation != ForegroundPresentation.SplitStage) ||
+            isModalOrDialogOpen ||
             (activePromptTitle != null) ||
             showEmergencyForceCloseDialog ||
             showImageSourceDialog ||

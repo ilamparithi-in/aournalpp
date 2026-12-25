@@ -170,18 +170,36 @@ fun CanvasScreen(
                 val liveTitle by activity.sessionManager.documentTitle.collectAsState()
                 val activePromptTitle by activity.sessionManager.activePromptTitle.collectAsState()
                 val activeWindowId by activity.sessionManager.activeWindowId.collectAsState()
+                val lastActiveDocumentId by activity.sessionManager.lastActiveDocumentId.collectAsState()
                 val folderMetaVersion by activity.folderMetaVersionState
                 val trackedWindowPaths = remember { mutableStateMapOf<String, String>() }
                 var activeWindowFolderColorHex by remember { mutableStateOf<String?>(null) }
                 val isModalOrDialogOpen by activity.sessionManager.isModalOrDialogOpenFlow.collectAsState()
                 val openWindows by activity.sessionManager.openWindows.collectAsState(initial = emptyList())
-                val windowPreviewCache = viewModel.windowPreviewCache
-                var transitionOutgoingBitmap by viewModel.transitionOutgoingBitmap
-                var transitionIncomingBitmap by viewModel.transitionIncomingBitmap
-                var transitionTargetWindow by viewModel.transitionTargetWindow
-                var isTransitionForward by viewModel.isTransitionForward
-                var isSwitchTransitionActive by viewModel.isSwitchTransitionActive
-                var transitionSequence by viewModel.transitionSequence
+                val previewStore = viewModel.previewStore
+                val windowPreviewCache = previewStore.bitmaps
+
+                val initialSnapConfigs = remember(activity) { SnapLayoutConfigFile.loadConfigurations(activity) }
+                val coordinator = remember(viewModel) {
+                    viewModel.getOrCreateCoordinator(
+                        initialConfigs = initialSnapConfigs,
+                        initialToolbarEnabled = toolbarEnabled
+                    )
+                }
+                val uiState by coordinator.state.collectAsState()
+                val activeSnapMode = uiState.activeMode
+                val isSnapMirrored = uiState.isMirrored
+                val showSnapAssistHost = uiState.showSnapAssistHost
+                val activeConfiguringSlot = uiState.activeConfiguringSlot
+                val snapSlotAssignments = uiState.slotAssignments
+                val snapDividers = uiState.snapDividers
+                val snapGeometries = uiState.snapGeometries
+                val showWindowSwitcherGallery = uiState.showWindowSwitcherGallery
+                val transitionState = uiState.transition
+                val isSwitchTransitionActive = transitionState.isActive
+                val transitionTargetWindow = remember(transitionState.incomingWindowId, openWindows) {
+                    transitionState.incomingWindowId?.let { id -> openWindows.find { it.id == id } }
+                }
 
                 val entrySnapshotPath by activity.entrySnapshotPathState
                 var entrySnapshotBitmap by remember(entrySnapshotPath) {
@@ -205,22 +223,14 @@ fun CanvasScreen(
                     activity.entrySnapshotPathState.value = null
                 }
 
-                DisposableEffect(Unit) {
-                    onDispose {
-                        for (bmp in windowPreviewCache.values) {
-                            if (!bmp.isRecycled) {
-                                bmp.recycle()
-                            }
-                        }
-                        windowPreviewCache.clear()
-                        transitionOutgoingBitmap = null
-                        transitionIncomingBitmap = null
+                // Preview bitmaps are owned by CanvasViewModel.windowPreviewStore; do NOT recycle on
+                // composable teardown/rotation (fixes B23/B24).
+
+                val activeWindow by remember(openWindows, uiState.activeWindowId) {
+                    derivedStateOf {
+                        uiState.activeWindowId?.let { id -> openWindows.find { it.id == id } }
+                            ?: openWindows.find { it.isActive }
                     }
-                }
-
-
-                val activeWindow by remember {
-                    derivedStateOf { openWindows.find { it.isActive } }
                 }
                 val currentDisplayWindow by remember {
                     derivedStateOf {
@@ -402,14 +412,6 @@ fun CanvasScreen(
                 var targetFolderForNewNoteInCanvas by remember { mutableStateOf<File?>(null) }
                 var allFoldersForNewNoteInCanvas by remember { mutableStateOf<List<FolderItem>>(emptyList()) }
                 var isSpawningNewWindow by remember { mutableStateOf(false) }
-                val snapLayoutManager = remember { SnapLayoutManager(activity) }
-                var activeSnapMode by viewModel.activeSnapMode
-                var isSnapMirrored by viewModel.isSnapMirrored
-                var showSnapAssistHost by viewModel.showSnapAssistHost
-                var activeConfiguringSlot by viewModel.activeConfiguringSlot
-                var snapSlotAssignments by viewModel.snapSlotAssignments
-                var snapDividers by viewModel.snapDividers
-                var snapGeometries by viewModel.snapGeometries
                 var showKeyboard by remember {
                     mutableStateOf(x11Prefs.getBoolean(X11Preferences.KEY_TOOLBAR_SHOW_KEYBOARD, true))
                 }
@@ -432,26 +434,17 @@ fun CanvasScreen(
                     mutableStateOf(x11Prefs.getBoolean(X11Preferences.KEY_TOOLBAR_SHOW_SYNC, true))
                 }
                 var showImageSourceDialog by viewModel.showImageSourceDialog
-                var showWindowSwitcherGallery by viewModel.showWindowSwitcherGallery
                 var stylusHoverExpands by remember {
                     mutableStateOf(x11Prefs.getBoolean(X11Preferences.KEY_TOOLBAR_STYLUS_HOVER_EXPANDS, true))
                 }
 
-                DisposableEffect(x11Prefs) {
+                DisposableEffect(x11Prefs, coordinator) {
                     val listener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
                         when (key) {
                             X11Preferences.KEY_TOOLBAR_ENABLED -> {
                                 val enabled = prefs.getBoolean(key, true)
                                 toolbarEnabled = enabled
-                                if (activeSnapMode == SnapLayoutMode.SINGLE && activity.isSupervisorInitialized()) {
-                                    activity.lifecycleScope.launch(Dispatchers.IO) {
-                                        activity.supervisor.updateOpenboxSnapMode(snapLayoutActive = false, toolbarEnabled = enabled)
-                                    }
-                                    val wins = openWindows.ifEmpty { activity.supervisor.queryOpenWindows() }
-                                    wins.forEach { win ->
-                                        activity.supervisor.setWindowDecorations(win.id, decorated = !enabled)
-                                    }
-                                }
+                                coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.ToolbarEnabledChanged(enabled))
                             }
                             X11Preferences.KEY_TOOLBAR_PIN_BUTTON_MODE ->
                                 pinButtonMode = prefs.getBoolean(key, true)
@@ -514,15 +507,7 @@ fun CanvasScreen(
                         val newToolbarEnabled = x11Prefs.getBoolean(X11Preferences.KEY_TOOLBAR_ENABLED, true)
                         if (toolbarEnabled != newToolbarEnabled) {
                             toolbarEnabled = newToolbarEnabled
-                            if (activeSnapMode == SnapLayoutMode.SINGLE && activity.isSupervisorInitialized()) {
-                                activity.lifecycleScope.launch(Dispatchers.IO) {
-                                    activity.supervisor.updateOpenboxSnapMode(snapLayoutActive = false, toolbarEnabled = newToolbarEnabled)
-                                }
-                                val wins = openWindows.ifEmpty { activity.supervisor.queryOpenWindows() }
-                                wins.forEach { win ->
-                                    activity.supervisor.setWindowDecorations(win.id, decorated = !newToolbarEnabled)
-                                }
-                            }
+                            coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.ToolbarEnabledChanged(newToolbarEnabled))
                         }
                         pinButtonMode = x11Prefs.getBoolean(X11Preferences.KEY_TOOLBAR_PIN_BUTTON_MODE, true)
                         autoCollapseTimeoutMs = x11Prefs.getInt(X11Preferences.KEY_TOOLBAR_AUTO_COLLAPSE_TIMEOUT_MS, 5000)
@@ -567,6 +552,9 @@ fun CanvasScreen(
                         PixelCopy.request(surfaceView, bitmap, { result ->
                             if (result == PixelCopy.SUCCESS) {
                                 onCaptured?.invoke(bitmap)
+                            } else if (!bitmap.isRecycled) {
+                                // Recycle failed capture buffer immediately so it never leaks (B26)
+                                bitmap.recycle()
                             }
                         }, Handler(Looper.getMainLooper()))
                     } catch (e: Exception) {
@@ -576,7 +564,8 @@ fun CanvasScreen(
 
                 fun syncWorkspaceState(previewTimestamp: Long = System.currentTimeMillis()) {
                     val session = ActiveSessionTracker.getActiveSession(activity.env.tmpDir) ?: return
-                    val wins = openWindows.ifEmpty { activity.sessionManager.queryOpenWindows() }
+                    val cur = coordinator.state.value
+                    val wins = cur.openWindows.ifEmpty { activity.sessionManager.queryOpenWindows() }
                     val isAudioRecording = if (activity.isSupervisorInitialized()) activity.supervisor.isAudioRecordingActive() else false
 
                     val winEntries = wins.map { win ->
@@ -598,10 +587,10 @@ fun CanvasScreen(
                             title = rawTitle,
                             cleanTitle = cleanNoAsterisk.ifBlank { "New Note" },
                             filePath = matchedPath,
-                            isActive = win.isActive,
+                            isActive = (win.id == cur.activeWindowId) || (cur.activeWindowId == null && win.isActive),
                             isDirty = isDirty,
                             hasConflict = false,
-                            isAudioRecording = isAudioRecording && win.isActive
+                            isAudioRecording = isAudioRecording && (win.id == cur.activeWindowId || win.isActive)
                         )
                     }
 
@@ -616,241 +605,175 @@ fun CanvasScreen(
                         }
                     }
 
+                    val overlayWid = (cur.presentation as? ForegroundPresentation.FullscreenOverlay)?.windowId
                     val state = ActiveWorkspaceState(
                         sessionInfo = session,
                         windows = finalEntries,
-                        snapMode = activeSnapMode.id,
-                        slotAssignments = snapLayoutManager.slotAssignments.toMap(),
-                        dividerRatios = snapLayoutManager.dividerRatios.toMap(),
+                        snapMode = cur.activeMode.id,
+                        activeLayoutId = cur.activeLayoutId,
+                        isMirrored = cur.isMirrored,
+                        foregroundPresentation = cur.presentation.id,
+                        overlayWindowId = overlayWid,
+                        slotAssignments = cur.slotAssignments.toMap(),
+                        dividerRatios = cur.dividerRatios.toMap(),
                         previewTimestamp = previewTimestamp
                     )
 
                     ActiveWorkspaceTracker.setWorkspaceState(activity.env.tmpDir, state)
                 }
 
-                fun updateSlotPreviewsFromScreen(bmp: Bitmap) {
+                fun updateSlotPreviewsFromScreen(bmp: Bitmap, forcedWindowId: String? = null) {
                     val tmpDir = activity.env.tmpDir
-                    if (activeSnapMode == SnapLayoutMode.SINGLE || activeSnapMode == SnapLayoutMode.UNLOCKED || snapGeometries.isEmpty()) {
-                        val activeWin = openWindows.find { it.isActive }
-                        if (activeWin != null) {
-                            windowPreviewCache[activeWin.id] = bmp
+                    val cur = coordinator.state.value
+                    val isBlocked = isModalOrDialogOpen ||
+                        (activePromptTitle != null) ||
+                        showEmergencyForceCloseDialog ||
+                        showImageSourceDialog ||
+                        showNewNoteDialogInCanvas ||
+                        cur.showWindowSwitcherGallery ||
+                        cur.showSnapAssistHost ||
+                        cur.transition.isActive
+
+                    val plan = if (forcedWindowId != null && cur.presentation != ForegroundPresentation.SplitStage) {
+                        WindowPreviewStore.CapturePlan.SingleFullViewport(forcedWindowId)
+                    } else {
+                        WindowPreviewStore.resolveCapturePlan(
+                            presentation = cur.presentation,
+                            activeWindowId = cur.activeWindowId ?: cur.openWindows.find { it.isActive }?.id,
+                            isOverlayOrDialogVisible = isBlocked
+                        )
+                    }
+
+                    when (plan) {
+                        WindowPreviewStore.CapturePlan.Skip -> return
+                        is WindowPreviewStore.CapturePlan.SingleFullViewport -> {
+                            previewStore.put(plan.windowId, bmp, isFullViewport = true, mruOrder = cur.mruOrder)
                             activity.lifecycleScope.launch(Dispatchers.IO) {
-                                WindowPreviewManager.savePreview(tmpDir, activeWin.id, bmp)
+                                WindowPreviewManager.savePreview(tmpDir, plan.windowId, bmp)
                                 WindowPreviewManager.saveStageComposite(tmpDir, bmp)
                                 syncWorkspaceState()
                             }
                         }
-                    } else {
-                        activity.lifecycleScope.launch(Dispatchers.IO) {
-                            WindowPreviewManager.saveStageComposite(tmpDir, bmp)
-                        }
-                        for ((slotIndex, x, y, width, height) in snapGeometries) {
-                            val winId = snapLayoutManager.slotAssignments[slotIndex]
-                            if (winId != null) {
-                                val cropX = x.coerceIn(0, bmp.width - 1)
-                                val cropY = y.coerceIn(0, bmp.height - 1)
-                                val cropW = width.coerceAtMost(bmp.width - cropX)
-                                val cropH = height.coerceAtMost(bmp.height - cropY)
-                                if (cropW > 20 && cropH > 20) {
-                                    try {
-                                        val cropped = Bitmap.createBitmap(bmp, cropX, cropY, cropW, cropH)
-                                        windowPreviewCache[winId] = cropped
-                                        activity.lifecycleScope.launch(Dispatchers.IO) {
-                                            WindowPreviewManager.savePreview(tmpDir, winId, cropped)
-                                        }
-                                    } catch (e: Exception) {
-                                        Log.w("CanvasActivity", "Failed to crop slot thumbnail", e)
-                                    }
-                                }
+                        WindowPreviewStore.CapturePlan.CompositeOnly -> {
+                            val activeId = cur.activeWindowId ?: cur.openWindows.find { it.isActive }?.id
+                            if (activeId != null) {
+                                previewStore.put(activeId, bmp, isFullViewport = true, mruOrder = cur.mruOrder)
                             }
-                        }
-                        activity.lifecycleScope.launch(Dispatchers.IO) {
-                            syncWorkspaceState()
-                        }
-                    }
-                }
-
-                fun applySnapLayout(
-                    mode: SnapLayoutMode,
-                    mirrored: Boolean = snapLayoutManager.isMirrored,
-                    configureSlotsIfMultiWindow: Boolean = false
-                ) {
-                    val currentSupervisor = if (activity.isSupervisorInitialized()) activity.supervisor else return
-                    val lorie = activity.activeLorieView
-                    val vpW = lorie?.width?.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
-                    val vpH = lorie?.height?.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
-
-                    activeSnapMode = mode
-                    isSnapMirrored = mirrored
-                    snapLayoutManager.setMode(mode, mirrored)
-                    x11Prefs.edit {putString(X11Preferences.KEY_ACTIVE_SNAP_LAYOUT, mode.id)}
-
-                    val isSnapActive = (mode != SnapLayoutMode.SINGLE)
-                    activity.lifecycleScope.launch(Dispatchers.IO) {
-                        currentSupervisor.updateOpenboxSnapMode(
-                            snapLayoutActive = isSnapActive,
-                            toolbarEnabled = toolbarEnabled,
-                            viewportWidth = vpW,
-                            viewportHeight = vpH
-                        )
-                    }
-
-                    when (mode) {
-                        SnapLayoutMode.UNLOCKED -> {
-                            showSnapAssistHost = false
-                            snapSlotAssignments = emptyMap()
-                            snapLayoutManager.clearAssignments()
-                            snapDividers = emptyList()
-                            snapGeometries = emptyList()
-                            openWindows.forEach {
-                                currentSupervisor.setWindowMaximized(it.id, false)
-                                currentSupervisor.setWindowDecorations(it.id, decorated = true)
-                            }
-                        }
-                        SnapLayoutMode.SINGLE -> {
-                            showSnapAssistHost = false
-                            snapSlotAssignments = emptyMap()
-                            snapLayoutManager.clearAssignments()
-                            snapDividers = emptyList()
-                            snapGeometries = emptyList()
-                            val wins = openWindows.ifEmpty { currentSupervisor.queryOpenWindows() }
-                            wins.forEach { win ->
-                                currentSupervisor.setWindowDecorations(win.id, decorated = !toolbarEnabled)
-                                currentSupervisor.setWindowMaximized(win.id, true)
-                            }
-                            val activeWin = wins.find { it.isActive } ?: wins.firstOrNull()
-                            if (activeWin != null) {
-                                currentSupervisor.activateWindow(activeWin.id)
-                            }
-                        }
-                        SnapLayoutMode.SPLIT_TWO, SnapLayoutMode.SPLIT_THREE, SnapLayoutMode.GRID_FOUR -> {
-                            openWindows.forEach { currentSupervisor.setWindowDecorations(it.id, decorated = false) }
-                            if (vpW > 0 && vpH > 0) {
-                                val geometries = snapLayoutManager.calculateGeometries(vpW, vpH)
-                                val dividers = snapLayoutManager.calculateDividerGeometries(vpW, vpH)
-                                snapGeometries = geometries
-                                snapDividers = dividers
-                            }
-
-                            if (configureSlotsIfMultiWindow && openWindows.size >= mode.minWindows) {
-                                snapLayoutManager.clearAssignments()
-                                snapSlotAssignments = emptyMap()
-                                showSnapAssistHost = true
-                                activeConfiguringSlot = null
-                            } else {
-                                if (vpW > 0 && vpH > 0) {
-                                    val assignments = snapLayoutManager.buildSnapAssignments(vpW, vpH, openWindows)
-                                    snapSlotAssignments = snapLayoutManager.slotAssignments.toMap()
-                                    if (assignments.isNotEmpty()) {
-                                        currentSupervisor.snapWindowsBatch(assignments)
-                                        val activeId = openWindows.find { it.isActive }?.id
-                                        val targetToActivate = if (activeId != null && assignments.any { it.windowId == activeId }) {
-                                            activeId
-                                        } else {
-                                            assignments.firstOrNull()?.windowId
-                                        }
-                                        if (targetToActivate != null) {
-                                            currentSupervisor.activateWindow(targetToActivate)
-                                        }
-                                    }
-                                }
-                                showSnapAssistHost = false
-                            }
-                        }
-                    }
-                }
-
-                fun performWindowSwitch(targetWindow: dev.ilamparithi.aournalpp.runtime.ProcessSupervisor.X11WindowInfo, isForward: Boolean) {
-                    val activeWin = openWindows.find { it.isActive }
-                    val view = activity.activeLorieView
-                    val currentW = view?.width ?: 0
-                    val currentH = view?.height ?: 0
-
-                    if (activeSnapMode != SnapLayoutMode.SINGLE && activeSnapMode != SnapLayoutMode.UNLOCKED) {
-                        val isSlotWindow = snapLayoutManager.slotAssignments.values.contains(targetWindow.id)
-                        val lorie = activity.activeLorieView
-                        val vpW = lorie?.width?.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
-                        val vpH = lorie?.height?.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
-                        if (!isSlotWindow && vpW > 0 && vpH > 0 && activity.isSupervisorInitialized()) {
-                            activity.supervisor.setWindowDecorations(targetWindow.id, false)
-                            activity.supervisor.snapWindowsBatch(listOf(
-                                dev.ilamparithi.aournalpp.runtime.ProcessSupervisor.WindowSnapAssignment(
-                                    windowId = targetWindow.id,
-                                    x = 0,
-                                    y = 0,
-                                    width = vpW,
-                                    height = vpH
-                                )
-                            ))
-                            activity.supervisor.setWindowMaximized(targetWindow.id, true)
-                        } else if (isSlotWindow && vpW > 0 && vpH > 0 && activity.isSupervisorInitialized()) {
-                            val assignments = snapLayoutManager.buildSnapAssignments(vpW, vpH, openWindows)
-                            if (assignments.isNotEmpty()) {
-                                activity.supervisor.snapWindowsBatch(assignments)
-                            }
-                        }
-                        activity.lifecycleScope.launch(Dispatchers.IO) {
-                            activity.sessionManager.switchToWindow(targetWindow.id)
-                        }
-                        return
-                    }
-
-                    if (isSwitchTransitionActive) {
-                        // Rapid switching / spamming: advance immediately to the next target
-                        transitionOutgoingBitmap = transitionIncomingBitmap
-                            ?: transitionTargetWindow?.let { windowPreviewCache[it.id] }
-                            ?: activeWin?.let { windowPreviewCache[it.id] }
-                        transitionIncomingBitmap = windowPreviewCache[targetWindow.id]
-                        transitionTargetWindow = targetWindow
-                        isTransitionForward = isForward
-                        transitionSequence++
-                        activity.lifecycleScope.launch(Dispatchers.IO) {
-                            activity.sessionManager.switchToWindow(targetWindow.id)
-                        }
-                        return
-                    }
-
-                    val cachedCurrent = activeWin?.let { windowPreviewCache[it.id] }
-
-                    fun startSwitchWithBitmap(currentBmp: Bitmap?) {
-                        if (activeWin != null && currentBmp != null) {
-                            windowPreviewCache[activeWin.id] = currentBmp
                             activity.lifecycleScope.launch(Dispatchers.IO) {
-                                WindowPreviewManager.savePreview(activity.env.tmpDir, activeWin.id, currentBmp)
+                                WindowPreviewManager.saveStageComposite(tmpDir, bmp)
+                                syncWorkspaceState()
                             }
                         }
-                        transitionOutgoingBitmap = currentBmp ?: activeWin?.let { windowPreviewCache[it.id] }
-                        transitionIncomingBitmap = windowPreviewCache[targetWindow.id]
-                        transitionTargetWindow = targetWindow
-                        isTransitionForward = isForward
-                        transitionSequence++
-                        isSwitchTransitionActive = true
-                    }
-
-                    if (WindowPreviewUtils.isFreezeFrameDimensionMatching(cachedCurrent, currentW, currentH)) {
-                        startSwitchWithBitmap(cachedCurrent)
-                        captureCurrentWindowPreview { freshBmp ->
-                            if (activeWin != null) {
-                                windowPreviewCache[activeWin.id] = freshBmp
-                                activity.lifecycleScope.launch(Dispatchers.IO) {
-                                    WindowPreviewManager.savePreview(activity.env.tmpDir, activeWin.id, freshBmp)
+                        WindowPreviewStore.CapturePlan.SplitCompositeAndCrop -> {
+                            val geos = cur.snapGeometries.toList()
+                            val slots = cur.slotAssignments.toMap()
+                            val mru = cur.mruOrder.toList()
+                            // Crop split-slot thumbnails off the Main thread (B26)
+                            activity.lifecycleScope.launch(Dispatchers.Default) {
+                                WindowPreviewManager.saveStageComposite(tmpDir, bmp)
+                                for ((slotIndex, x, y, width, height) in geos) {
+                                    val winId = slots[slotIndex] ?: continue
+                                    val cropX = x.coerceIn(0, bmp.width - 1)
+                                    val cropY = y.coerceIn(0, bmp.height - 1)
+                                    val cropW = width.coerceAtMost(bmp.width - cropX)
+                                    val cropH = height.coerceAtMost(bmp.height - cropY)
+                                    if (cropW > 20 && cropH > 20) {
+                                        try {
+                                            val cropped = Bitmap.createBitmap(bmp, cropX, cropY, cropW, cropH)
+                                            WindowPreviewManager.savePreview(tmpDir, winId, cropped)
+                                            withContext(Dispatchers.Main) {
+                                                previewStore.put(winId, cropped, isFullViewport = false, mruOrder = mru)
+                                            }
+                                        } catch (e: Exception) {
+                                            Log.w("CanvasActivity", "Failed to crop slot thumbnail", e)
+                                        }
+                                    }
+                                }
+                                withContext(Dispatchers.IO) {
+                                    syncWorkspaceState()
                                 }
                             }
-                        }
-                    } else {
-                        // Dimension mismatch (e.g. window was resized) or cache miss:
-                        // capture fresh freeze frame at current size so the transition never stretches
-                        captureCurrentWindowPreview { currentBmp ->
-                            startSwitchWithBitmap(currentBmp)
                         }
                     }
                 }
 
-                fun performQuickSwitch() {
-                    val wins = openWindows.ifEmpty { activity.sessionManager.queryOpenWindows() }
-                    val transitionId = if (isSwitchTransitionActive) transitionTargetWindow?.id else null
-                    val target = FloatingToolbarUtils.calculateNextWindow(wins, transitionId) ?: return
-                    performWindowSwitch(target, isForward = true)
+                // Single-lane IO executor for ALL X11/Openbox side effects (zero Main-thread IPC — B28)
+                val commandExecutor = remember(activity, coordinator) {
+                    X11CommandExecutor(
+                        gateway = activity.supervisor,
+                        scope = activity.lifecycleScope,
+                        ioDispatcher = Dispatchers.IO,
+                        onCapturePreview = { winId, _ ->
+                            activity.lifecycleScope.launch(Dispatchers.Main) {
+                                delay(120.milliseconds)
+                                captureCurrentWindowPreview { freshBmp ->
+                                    updateSlotPreviewsFromScreen(freshBmp, forcedWindowId = winId)
+                                }
+                            }
+                        },
+                        onPersistWorkspaceState = {
+                            activity.lifecycleScope.launch(Dispatchers.IO) {
+                                syncWorkspaceState()
+                            }
+                        }
+                    )
+                }
+
+                DisposableEffect(commandExecutor) {
+                    commandExecutor.start()
+                    onDispose { commandExecutor.stop() }
+                }
+
+                LaunchedEffect(coordinator, commandExecutor) {
+                    coordinator.effects.collect { effect ->
+                        commandExecutor.submit(effect)
+                    }
+                }
+
+                DisposableEffect(activity, coordinator) {
+                    activity.hardwareAltTabHandler = { forward, hasFocus ->
+                        coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.HardwareAltTab(forward, hasFocus))
+                    }
+                    activity.targetWindowRequestHandler = { wid ->
+                        coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.SelectWindow(wid, allowTransition = false))
+                    }
+                    activity.canCaptureSingleFullViewportPreview = {
+                        val cur = coordinator.state.value
+                        val plan = WindowPreviewStore.resolveCapturePlan(
+                            presentation = cur.presentation,
+                            activeWindowId = cur.activeWindowId ?: cur.openWindows.find { it.isActive }?.id,
+                            isOverlayOrDialogVisible = cur.isModalOrDialogOpen || cur.showWindowSwitcherGallery || cur.showSnapAssistHost
+                        )
+                        (plan as? WindowPreviewStore.CapturePlan.SingleFullViewport)?.windowId
+                    }
+                    onDispose {
+                        activity.hardwareAltTabHandler = null
+                        activity.targetWindowRequestHandler = null
+                        activity.canCaptureSingleFullViewportPreview = null
+                    }
+                }
+
+                // Feed watcher snapshots into coordinator (no layout side effects on pure focus changes — B16!)
+                LaunchedEffect(openWindows, activeWindowId, lastActiveDocumentId, isModalOrDialogOpen, activePromptTitle) {
+                    val prevIds = coordinator.state.value.knownWindowIds
+                    val newIds = openWindows.map { it.id }.toSet()
+                    val closedIds = prevIds - newIds
+                    if (closedIds.isNotEmpty()) {
+                        previewStore.removeClosed(closedIds)
+                    }
+                    coordinator.dispatch(
+                        WorkspaceWindowCoordinator.WorkspaceIntent.WindowsSnapshotChanged(
+                            windows = openWindows,
+                            activeWindowId = activeWindowId,
+                            lastActiveDocumentId = lastActiveDocumentId,
+                            isModalOrDialogOpen = isModalOrDialogOpen,
+                            activePromptTitle = activePromptTitle
+                        )
+                    )
+                }
+
+                fun performQuickSwitch(forward: Boolean = true) {
+                    coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.QuickSwitch(forward = forward))
                 }
 
                 fun performOpenNewWindowInstant() {
@@ -923,161 +846,11 @@ fun CanvasScreen(
                     if (showNewNoteDialogInCanvas) {
                         showNewNoteDialogInCanvas = false
                     } else if (showSnapAssistHost) {
-                        showSnapAssistHost = false
+                        coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.DismissSnapAssist)
                     } else if (showWindowSwitcherGallery) {
-                        showWindowSwitcherGallery = false
+                        coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.DismissWindowGallery)
                     } else {
                         activity.handleSmartBackPress()
-                    }
-                }
-
-                // Track previous window IDs and MRU order for immediate background replacement
-                var previousWindowIds by remember { mutableStateOf(openWindows.map { it.id }.toSet()) }
-                val windowMruList = remember { mutableStateListOf<String>() }
-
-                LaunchedEffect(activeWindow?.id) {
-                    val id = activeWindow?.id ?: return@LaunchedEffect
-                    windowMruList.remove(id)
-                    windowMruList.add(0, id)
-
-                    if (activeSnapMode != SnapLayoutMode.SINGLE && activeSnapMode != SnapLayoutMode.UNLOCKED && activity.isSupervisorInitialized()) {
-                        val isSlotWindow = snapLayoutManager.slotAssignments.values.contains(id)
-                        val lorie = activity.activeLorieView
-                        val vpW = lorie?.width?.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
-                        val vpH = lorie?.height?.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
-                        if (!isSlotWindow && vpW > 0 && vpH > 0) {
-                            activity.supervisor.setWindowDecorations(id, false)
-                            activity.supervisor.snapWindowsBatch(listOf(
-                                dev.ilamparithi.aournalpp.runtime.ProcessSupervisor.WindowSnapAssignment(
-                                    windowId = id,
-                                    x = 0,
-                                    y = 0,
-                                    width = vpW,
-                                    height = vpH
-                                )
-                            ))
-                            activity.supervisor.setWindowMaximized(id, true)
-                        } else if (isSlotWindow && vpW > 0 && vpH > 0) {
-                            val assignments = snapLayoutManager.buildSnapAssignments(vpW, vpH, openWindows)
-                            if (assignments.isNotEmpty()) {
-                                activity.supervisor.snapWindowsBatch(assignments)
-                            }
-                        }
-                    }
-                }
-
-                // Dynamic window replacement & step-down degradation when a window is closed in snap layouts
-                LaunchedEffect(openWindows) {
-                    val currentIds = openWindows.map { it.id }.toSet()
-                    val closedIds = previousWindowIds.minus(currentIds)
-                    val newIds = currentIds.minus(previousWindowIds)
-                    val wasNonEmpty = previousWindowIds.isNotEmpty()
-                    previousWindowIds = currentIds
-                    windowMruList.removeAll { it !in currentIds }
-                    for ((id) in openWindows) {
-                        if (id !in windowMruList) {
-                            windowMruList.add(id)
-                        }
-                    }
-
-                    // Ensure newly opened windows are borderless (or decorated if toolbar is disabled) and opened in fullscreen if in single mode or background/unassigned in split mode
-                    if (newIds.isNotEmpty() && activity.isSupervisorInitialized()) {
-                        val lorie = activity.activeLorieView
-                        val vpW = lorie?.width?.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
-                        val vpH = lorie?.height?.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
-                        for (newId in newIds) {
-                            val decorated = !toolbarEnabled && (activeSnapMode == SnapLayoutMode.SINGLE)
-                            activity.supervisor.setWindowDecorations(newId, decorated)
-                            if (activeSnapMode == SnapLayoutMode.SINGLE ||
-                                (activeSnapMode != SnapLayoutMode.UNLOCKED && newId !in snapLayoutManager.slotAssignments.values)
-                            ) {
-                                if (vpW > 0 && vpH > 0) {
-                                    activity.supervisor.snapWindowsBatch(listOf(
-                                        dev.ilamparithi.aournalpp.runtime.ProcessSupervisor.WindowSnapAssignment(
-                                            windowId = newId,
-                                            x = 0,
-                                            y = 0,
-                                            width = vpW,
-                                            height = vpH
-                                        )
-                                    ))
-                                }
-                                activity.supervisor.setWindowMaximized(newId, true)
-                            }
-                        }
-                        val latestNewId = newIds.lastOrNull()
-                        if (latestNewId != null) {
-                            activity.supervisor.activateWindow(latestNewId)
-                        }
-                    }
-
-                    // Evict and recycle previews for closed windows
-                    for (closedId in closedIds) {
-                        val bmp = windowPreviewCache.remove(closedId)
-                        if (bmp != null && !bmp.isRecycled) {
-                            bmp.recycle()
-                        }
-                    }
-
-                    // Cap preview cache to 8 entries
-                    while (windowPreviewCache.size > 8) {
-                        val oldest = windowMruList.lastOrNull { it in windowPreviewCache.keys }
-                            ?: windowPreviewCache.keys.firstOrNull()
-                        if (oldest != null) {
-                            val bmp = windowPreviewCache.remove(oldest)
-                            if (bmp != null && !bmp.isRecycled) {
-                                bmp.recycle()
-                            }
-                        } else {
-                            break
-                        }
-                    }
-
-                    val needsDegradation = openWindows.isNotEmpty() &&
-                        activeSnapMode != SnapLayoutMode.SINGLE &&
-                        activeSnapMode != SnapLayoutMode.UNLOCKED &&
-                        openWindows.size < activeSnapMode.minWindows
-
-                    if ((closedIds.isNotEmpty() || needsDegradation) && activeSnapMode != SnapLayoutMode.UNLOCKED) {
-                        val resolution = snapLayoutManager.handleWindowClosed(
-                            currentOpenWindows = openWindows,
-                            mruOrder = windowMruList.toList()
-                        )
-
-                        if (resolution.modeChanged) {
-                            // Window count dropped below n: drop to n-1 snap layout
-                            applySnapLayout(
-                                mode = resolution.newMode,
-                                mirrored = snapLayoutManager.isMirrored,
-                                configureSlotsIfMultiWindow = false
-                            )
-                        } else if (resolution.replacedSlotIndex != null) {
-                            // Window count >= n: replace closed window with immediate background window
-                            snapSlotAssignments = snapLayoutManager.slotAssignments.toMap()
-                            val lorie = activity.activeLorieView
-                            val vpW = lorie?.width?.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
-                            val vpH = lorie?.height?.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
-                            if (vpW > 0 && vpH > 0 && activity.isSupervisorInitialized()) {
-                                val assignments = snapLayoutManager.buildSnapAssignments(vpW, vpH, openWindows)
-                                if (assignments.isNotEmpty()) {
-                                    activity.supervisor.snapWindowsBatch(assignments)
-                                    val activeId = openWindows.find { it.isActive }?.id
-                                    val targetToActivate = if (activeId != null && assignments.any { it.windowId == activeId }) {
-                                        activeId
-                                    } else {
-                                        assignments.firstOrNull()?.windowId
-                                    }
-                                    if (targetToActivate != null) {
-                                        activity.supervisor.activateWindow(targetToActivate)
-                                    }
-                                }
-                            }
-                        } else {
-                            snapSlotAssignments = snapLayoutManager.slotAssignments.toMap()
-                        }
-                    }
-                    activity.lifecycleScope.launch(Dispatchers.IO) {
-                        syncWorkspaceState()
                     }
                 }
 
@@ -1095,32 +868,12 @@ fun CanvasScreen(
                         val canvasWidthPx = constraints.maxWidth.toFloat()
                         val canvasHeightPx = constraints.maxHeight.toFloat()
 
-                        // Automatically re-adapt active snap layout on orientation/viewport dimension changes
-                        LaunchedEffect(canvasWidthPx, canvasHeightPx, activeSnapMode, isSnapMirrored, showSnapAssistHost) {
-                            if (activeSnapMode != SnapLayoutMode.SINGLE && activeSnapMode != SnapLayoutMode.UNLOCKED) {
-                                val vpW = canvasWidthPx.toInt()
-                                val vpH = canvasHeightPx.toInt()
-                                if (vpW > 0 && vpH > 0) {
-                                    snapGeometries = snapLayoutManager.calculateGeometries(vpW, vpH)
-                                    snapDividers = snapLayoutManager.calculateDividerGeometries(vpW, vpH)
-                                    // Never pre-assign windows or snap batch while user is configuring slots in SnapAssistHost!
-                                    if (!showSnapAssistHost && snapLayoutManager.slotAssignments.isNotEmpty()) {
-                                        val assignments = snapLayoutManager.buildSnapAssignments(vpW, vpH, openWindows)
-                                        snapSlotAssignments = snapLayoutManager.slotAssignments.toMap()
-                                        if (assignments.isNotEmpty() && activity.isSupervisorInitialized()) {
-                                            activity.supervisor.snapWindowsBatch(assignments)
-                                            val activeId = openWindows.find { it.isActive }?.id
-                                            val targetToActivate = if (activeId != null && assignments.any { it.windowId == activeId }) {
-                                                activeId
-                                            } else {
-                                                assignments.firstOrNull()?.windowId
-                                            }
-                                            if (targetToActivate != null) {
-                                                activity.supervisor.activateWindow(targetToActivate)
-                                            }
-                                        }
-                                    }
-                                }
+                        // Automatically re-adapt active snap layout & Openbox rules on viewport changes
+                        LaunchedEffect(canvasWidthPx, canvasHeightPx) {
+                            val vpW = canvasWidthPx.toInt()
+                            val vpH = canvasHeightPx.toInt()
+                            if (vpW > 0 && vpH > 0) {
+                                coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.ViewportChanged(vpW, vpH))
                             }
                         }
 
@@ -1133,57 +886,38 @@ fun CanvasScreen(
                             Configuration.ORIENTATION_PORTRAIT
                         }
 
-                        // 1. Re-generate rc.xml and reconfigure Openbox only when viewport/mode/toolbar changes
-                        LaunchedEffect(canvasWidthPx, canvasHeightPx, activeSnapMode, toolbarEnabled) {
-                            val vpW = canvasWidthPx.toInt()
-                            val vpH = canvasHeightPx.toInt()
-                            if (vpW > 0 && vpH > 0 && activity.isSupervisorInitialized()) {
-                                val currentSupervisor = activity.supervisor
-                                val isSnapActive = (activeSnapMode != SnapLayoutMode.SINGLE)
-                                withContext(Dispatchers.IO) {
-                                    currentSupervisor.updateOpenboxSnapMode(
-                                        snapLayoutActive = isSnapActive,
-                                        toolbarEnabled = toolbarEnabled,
-                                        viewportWidth = vpW,
-                                        viewportHeight = vpH
-                                    )
-                                }
-                            }
-                        }
-
-                        // 2. Dynamically flip open dialogs (e.g. Preferences) between windowed and fullscreen
-                        LaunchedEffect(canvasWidthPx, canvasHeightPx, uiScaleFloat, activeSnapMode, openWindows, activePromptTitle, activeWindowId) {
+                        // Dynamically flip open dialogs (e.g. Preferences) between windowed and fullscreen
+                        // Respects toolbarEnabled for main document windows (B17) and passes localeDir (B17).
+                        LaunchedEffect(canvasWidthPx, canvasHeightPx, uiScaleFloat, activeSnapMode, openWindows, activePromptTitle, activeWindowId, toolbarEnabled) {
                             val vpW = canvasWidthPx.toInt()
                             val vpH = canvasHeightPx.toInt()
                             if (vpW > 0 && vpH > 0 && activity.isSupervisorInitialized() && activeSnapMode == SnapLayoutMode.SINGLE) {
                                 val currentSupervisor = activity.supervisor
+                                val localeDir = File(activity.env.shareDir, "locale")
+                                val activeLocale = dev.ilamparithi.aournalpp.runtime.LinuxLocaleManager.getSavedLocale(activity)
                                 withContext(Dispatchers.IO) {
-                                    // In single-window mode, all main document windows MUST ALWAYS be borderless fullscreen
-                                    openWindows.forEach { doc ->
-                                        currentSupervisor.setWindowMaximized(doc.id, true)
-                                        currentSupervisor.setWindowDecorations(doc.id, false)
-                                    }
-
-                                    val customizeTitles = DesktopConfigGenerator.resolveCustomizeToolbarTitles()
+                                    val customizeTitles = DesktopConfigGenerator.resolveCustomizeToolbarTitles(
+                                        localeDir = localeDir,
+                                        activeLocale = activeLocale
+                                    )
 
                                     fun adaptDialog(title: String, wid: String) {
                                         val req = WindowOrientationAdvisor.getWindowMinimumRequisition(title) ?: return
                                         val (reqW, reqH) = req
                                         val fits = WindowOrientationAdvisor.canFitFullscreen(vpW, vpH, reqW, reqH, uiScaleFloat)
                                         val isCustomizeToolbar = customizeTitles.any { title.contains(it, ignoreCase = true) }
-                                        // Customize Toolbar must ALWAYS remain windowed.
                                         if (!isCustomizeToolbar) {
-                                            if (!fits) {
-                                                currentSupervisor.setWindowMaximized(wid, false)
-                                                currentSupervisor.setWindowDecorations(wid, true)
-                                            } else {
-                                                currentSupervisor.setWindowMaximized(wid, true)
-                                                currentSupervisor.setWindowDecorations(wid, false)
-                                            }
+                                            commandExecutor.submit(
+                                                WorkspaceWindowCoordinator.WorkspaceEffect.ApplyWindowState(
+                                                    windowId = wid,
+                                                    decorated = !fits,
+                                                    maximized = fits
+                                                )
+                                            )
                                         }
                                     }
 
-                                    // Check activePromptTitle ONLY if activeWindowId is NOT one of the main document windows
+                                    // Adapt dialog ONLY if activeWindowId is NOT one of the main document windows
                                     val prompt = activePromptTitle?.trim()
                                     val promptWid = activeWindowId
                                     val isMainDoc = openWindows.any { it.id == promptWid }
@@ -1227,20 +961,25 @@ fun CanvasScreen(
                             }
                         }
 
-                        // Periodic live window snapshot synchronization to guarantee fresh portal previews on disk
+                        // Periodic live window snapshot synchronization (paused whenever any overlay/dialog covers canvas — B25)
                         LaunchedEffect(Unit) {
                             while (isActive) {
                                 delay(5000.milliseconds)
                                 if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                                     continue
                                 }
+                                val cur = coordinator.state.value
+                                val isBlocked = isModalOrDialogOpen ||
+                                    (activePromptTitle != null) ||
+                                    showEmergencyForceCloseDialog ||
+                                    showImageSourceDialog ||
+                                    showNewNoteDialogInCanvas ||
+                                    cur.showWindowSwitcherGallery ||
+                                    cur.showSnapAssistHost ||
+                                    cur.transition.isActive
                                 val view = activity.activeLorieView
-                                if (view != null && view.width > 0 && view.height > 0 && !isSwitchTransitionActive && !showSnapAssistHost) {
+                                if (!isBlocked && view != null && view.width > 0 && view.height > 0) {
                                     captureCurrentWindowPreview { freshBmp ->
-                                        val activeId = activeWindow?.id ?: openWindows.firstOrNull()?.id
-                                        if (activeId != null) {
-                                            windowPreviewCache[activeId] = freshBmp
-                                        }
                                         updateSlotPreviewsFromScreen(freshBmp)
                                     }
                                 }
@@ -1314,43 +1053,32 @@ fun CanvasScreen(
                                 activity.activeLorieView = lorieView
                                 activity.setupDragAndDropListener(lorieView)
                                 (lorieView.parent as? FrameLayout)?.let { frameLayout ->
+                                    var consumingFocusGesture = false
                                     frameLayout.setOnTouchListener { _, event ->
-                                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                                        val action = event.actionMasked
+                                        if (action == MotionEvent.ACTION_DOWN) {
                                             frameLayout.requestUnbufferedDispatch(event)
-                                            val currentMode = snapLayoutManager.activeMode.takeIf { it != SnapLayoutMode.SINGLE }
-                                                ?: viewModel.activeSnapMode.value
-                                            val currentWindows = activity.sessionManager.openWindows.value
-                                            val isTransition = viewModel.isSwitchTransitionActive.value
-                                            val isSnapAssist = viewModel.showSnapAssistHost.value
-                                            val isSwitcher = viewModel.showWindowSwitcherGallery.value
-                                            val isDialog = activity.sessionManager.isModalOrDialogOpenFlow.value
-                                            val isPrompt = activity.sessionManager.activePromptTitle.value != null
-                                            if (currentMode != SnapLayoutMode.SINGLE &&
-                                                currentMode != SnapLayoutMode.UNLOCKED &&
-                                                currentWindows.size > 1 &&
-                                                !isTransition &&
-                                                !isSnapAssist &&
-                                                !isSwitcher &&
-                                                !isDialog &&
-                                                !isPrompt &&
-                                                activity.isSupervisorInitialized()
-                                            ) {
-                                                val vpW = lorieView.width.takeIf { it > 0 } ?: frameLayout.width
-                                                val vpH = lorieView.height.takeIf { it > 0 } ?: frameLayout.height
-                                                if (vpW > 0 && vpH > 0) {
-                                                    val assignments = snapLayoutManager.buildSnapAssignments(vpW, vpH, currentWindows)
-                                                    val hit = assignments.find { a ->
-                                                        event.x >= a.x.toFloat() && event.x < (a.x + a.width).toFloat() &&
-                                                        event.y >= a.y.toFloat() && event.y < (a.y + a.height).toFloat()
-                                                    }
-                                                    val currentActiveId = currentWindows.find { it.isActive }?.id
-                                                    if (hit != null && hit.windowId != currentActiveId) {
-                                                        activity.lifecycleScope.launch(Dispatchers.IO) {
-                                                            activity.sessionManager.switchToWindow(hit.windowId)
-                                                        }
-                                                    }
+                                            val toolType = event.getToolType(0)
+                                            val isStylusOrEraser =
+                                                toolType == MotionEvent.TOOL_TYPE_STYLUS ||
+                                                toolType == MotionEvent.TOOL_TYPE_ERASER
+                                            when (coordinator.onTouchDownInViewport(event.x, event.y, isStylusOrEraser)) {
+                                                is WorkspaceWindowCoordinator.TouchAction.SwitchAndConsume -> {
+                                                    consumingFocusGesture = true
+                                                    return@setOnTouchListener true
+                                                }
+                                                is WorkspaceWindowCoordinator.TouchAction.SwitchAndForward -> {
+                                                    consumingFocusGesture = false
+                                                }
+                                                WorkspaceWindowCoordinator.TouchAction.ForwardToX11 -> {
+                                                    consumingFocusGesture = false
                                                 }
                                             }
+                                        } else if (consumingFocusGesture) {
+                                            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                                                consumingFocusGesture = false
+                                            }
+                                            return@setOnTouchListener true
                                         }
                                         activity.inputHandler?.handleTouchEvent(frameLayout, lorieView, event) ?: false
                                     }
@@ -1398,55 +1126,36 @@ fun CanvasScreen(
                             }
                         }
 
-                        // Experimental Spring Slide Window Switch Transition Overlay (directly over viewport)
+                        // M3 Forward/Backward Window Switch Transition Overlay (directly over viewport)
                         if (isSwitchTransitionActive && transitionTargetWindow != null) {
                             val targetWin = transitionTargetWindow!!
                             val targetTitle = targetWin.title.ifBlank { "Note" }
                             val targetIcon = remember(targetTitle) { WindowTitleHelper.resolveWindowIcon(targetTitle) }
-                            val isTargetActive = remember(targetWin.id, openWindows) {
-                                openWindows.any { it.id == targetWin.id && it.isActive }
-                            }
+                            val outgoingEntry = transitionState.outgoingWindowId?.let { previewStore.getEntry(it) }
+                            val incomingEntry = transitionState.incomingWindowId?.let { previewStore.getEntry(it) }
 
                             Box(
                                 modifier = viewportModifier
                                     .zIndex(10f)
                             ) {
-                                androidx.compose.runtime.key(transitionSequence) {
-                                    WindowSwitchTransitionOverlay(
-                                        outgoingBitmap = transitionOutgoingBitmap,
-                                        incomingBitmap = transitionIncomingBitmap,
-                                        targetTitle = targetTitle,
-                                        targetIcon = targetIcon,
-                                        wallpaperBitmap = wallpaperBitmap,
-                                        isForward = isTransitionForward,
-                                        onStarted = {
-                                            activity.lifecycleScope.launch(Dispatchers.IO) {
-                                                activity.sessionManager.switchToWindow(targetWin.id)
-                                            }
-                                        },
-                                        onTransitionFinished = {
-                                            isSwitchTransitionActive = false
-                                            transitionTargetWindow = null
-                                            transitionOutgoingBitmap = null
-                                            transitionIncomingBitmap = null
-                                            activity.lifecycleScope.launch {
-                                                delay(150.milliseconds)
-                                                captureCurrentWindowPreview { bmp ->
-                                                    windowPreviewCache[targetWin.id] = bmp
-                                                    activity.lifecycleScope.launch(Dispatchers.IO) {
-                                                        WindowPreviewManager.savePreview(activity.env.tmpDir, targetWin.id, bmp)
-                                                        WindowPreviewManager.saveStageComposite(activity.env.tmpDir, bmp)
-                                                        syncWorkspaceState()
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    )
-                                }
+                                WindowSwitchTransitionOverlay(
+                                    sequence = transitionState.sequence,
+                                    outgoingBitmap = outgoingEntry?.bitmap,
+                                    outgoingIsFullViewport = outgoingEntry?.isFullViewport ?: true,
+                                    incomingBitmap = incomingEntry?.bitmap,
+                                    incomingIsFullViewport = incomingEntry?.isFullViewport ?: true,
+                                    targetTitle = targetTitle,
+                                    targetIcon = targetIcon,
+                                    wallpaperBitmap = wallpaperBitmap,
+                                    isForward = transitionState.isForward,
+                                    onTransitionFinished = { seq ->
+                                        coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.TransitionCompleted(seq))
+                                    }
+                                )
                             }
                         }
 
-                        // Snap Divider Overlay (Real-time draggable resize handlebars along snap borders)
+                        // Snap Divider Overlay (strictly active ONLY in SplitStage — hidden over FullscreenOverlay/Single/Unlocked — B4)
                         val isOverlayOrDialogBlocking = FloatingToolbarUtils.isSnapOverlayBlocked(
                             isModalOrDialogOpen = isModalOrDialogOpen,
                             activePromptTitle = activePromptTitle,
@@ -1455,10 +1164,11 @@ fun CanvasScreen(
                             showNewNoteDialogInCanvas = showNewNoteDialogInCanvas,
                             showWindowSwitcherGallery = showWindowSwitcherGallery,
                             showSnapAssistHost = showSnapAssistHost,
-                            isSwitchTransitionActive = isSwitchTransitionActive
+                            isSwitchTransitionActive = isSwitchTransitionActive,
+                            presentation = uiState.presentation
                         )
 
-                        if (activeSnapMode != SnapLayoutMode.SINGLE && activeSnapMode != SnapLayoutMode.UNLOCKED && !isOverlayOrDialogBlocking) {
+                        if (!isOverlayOrDialogBlocking) {
                             val vpW = activity.activeLorieView?.width?.takeIf { it > 0 } ?: canvasWidthPx.toInt()
                             val vpH = activity.activeLorieView?.height?.takeIf { it > 0 } ?: canvasHeightPx.toInt()
                             Box(
@@ -1470,34 +1180,13 @@ fun CanvasScreen(
                                     viewportHeight = vpH,
                                     dividers = snapDividers,
                                     onUpdateRatio = { id, ratio ->
-                                        snapLayoutManager.updateDividerRatio(id, ratio)
-                                        val w = activity.activeLorieView?.width?.takeIf { it > 0 } ?: canvasWidthPx.toInt()
-                                        val h = activity.activeLorieView?.height?.takeIf { it > 0 } ?: canvasHeightPx.toInt()
-                                        snapDividers = snapLayoutManager.calculateDividerGeometries(w, h)
-                                        snapGeometries = snapLayoutManager.calculateGeometries(w, h)
-                                        val assignments = snapLayoutManager.buildSnapAssignments(w, h, openWindows)
-                                        if (assignments.isNotEmpty() && activity.isSupervisorInitialized()) {
-                                            activity.supervisor.snapWindowsBatch(assignments)
-                                        }
+                                        coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.DividerDragged(id, ratio))
                                     },
-                                    onResetRatio = { id ->
-                                        snapLayoutManager.resetDividerRatios()
-                                        val w = activity.activeLorieView?.width?.takeIf { it > 0 } ?: canvasWidthPx.toInt()
-                                        val h = activity.activeLorieView?.height?.takeIf { it > 0 } ?: canvasHeightPx.toInt()
-                                        snapDividers = snapLayoutManager.calculateDividerGeometries(w, h)
-                                        snapGeometries = snapLayoutManager.calculateGeometries(w, h)
-                                        val assignments = snapLayoutManager.buildSnapAssignments(w, h, openWindows)
-                                        if (assignments.isNotEmpty() && activity.isSupervisorInitialized()) {
-                                            activity.supervisor.snapWindowsBatch(assignments)
-                                        }
+                                    onResetDivider = { id ->
+                                        coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.ResetDivider(id))
                                     },
                                     onDragEnd = {
-                                        activity.lifecycleScope.launch {
-                                            delay(150.milliseconds)
-                                            captureCurrentWindowPreview { freshBmp ->
-                                                updateSlotPreviewsFromScreen(freshBmp)
-                                            }
-                                        }
+                                        coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.DividerDragEnded)
                                     }
                                 )
                             }
@@ -1517,51 +1206,17 @@ fun CanvasScreen(
                                 assignedSlotMap = snapSlotAssignments,
                                 activeConfiguringSlot = activeConfiguringSlot,
                                 onSelectWindowForSlot = { slotIdx, selectedWin ->
-                                    val totalSlots = snapGeometries.size
-                                    val allSlotsAssigned = snapLayoutManager.assignSlotAndAutoFillNthIfExact(
-                                        slotIndex = slotIdx,
-                                        windowId = selectedWin.id,
-                                        totalSlots = totalSlots,
-                                        allOpenWindows = openWindows
+                                    coordinator.dispatch(
+                                        WorkspaceWindowCoordinator.WorkspaceIntent.SelectSlotWindow(slotIdx, selectedWin.id)
                                     )
-                                    snapSlotAssignments = snapLayoutManager.slotAssignments.toMap()
-
-                                    val vpW = activity.activeLorieView?.width?.takeIf { it > 0 } ?: canvasWidthPx.toInt()
-                                    val vpH = activity.activeLorieView?.height?.takeIf { it > 0 } ?: canvasHeightPx.toInt()
-
-                                    if (allSlotsAssigned) {
-                                        val assignments = snapLayoutManager.buildSnapAssignments(vpW, vpH, openWindows)
-                                        if (assignments.isNotEmpty() && activity.isSupervisorInitialized()) {
-                                            activity.supervisor.snapWindowsBatch(assignments)
-                                            val activeId = openWindows.find { it.isActive }?.id
-                                            val targetToActivate = if (activeId != null && assignments.any { it.windowId == activeId }) {
-                                                activeId
-                                            } else {
-                                                assignments.firstOrNull()?.windowId
-                                            }
-                                            if (targetToActivate != null) {
-                                                activity.supervisor.activateWindow(targetToActivate)
-                                            }
-                                        }
-                                        showSnapAssistHost = false
-                                        activeConfiguringSlot = null
-                                        activity.lifecycleScope.launch {
-                                            delay(250.milliseconds)
-                                            captureCurrentWindowPreview { freshBmp ->
-                                                updateSlotPreviewsFromScreen(freshBmp)
-                                            }
-                                        }
-                                    }
                                 },
                                 onSlotClicked = { slotIdx ->
-                                    activeConfiguringSlot = slotIdx
+                                    coordinator.dispatch(
+                                        WorkspaceWindowCoordinator.WorkspaceIntent.SetConfiguringSlot(slotIdx)
+                                    )
                                 },
                                 onDismiss = {
-                                    showSnapAssistHost = false
-                                    activeConfiguringSlot = null
-                                    snapLayoutManager.clearAssignments()
-                                    snapSlotAssignments = emptyMap()
-                                    applySnapLayout(SnapLayoutMode.SINGLE, configureSlotsIfMultiWindow = false)
+                                    coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.DismissSnapAssist)
                                 }
                             )
                         }
@@ -1606,30 +1261,38 @@ fun CanvasScreen(
                                 showTitle = showTitle,
                                 showBack = showBack,
                                 showClose = showClose,
-                                showWindowSwitcher = showWindowSwitcher && (openWindows.size > 1),
+                                showWindowSwitcher = FloatingToolbarUtils.isWindowSwitcherVisibleInToolbar(showWindowSwitcher, openWindows.size),
                                 showSnapLayouts = showSnapLayouts && (openWindows.size > 1),
                                 showNewWindow = FloatingToolbarUtils.isNewWindowButtonVisible(showNewWindow),
                                 onOpenNewWindow = { performOpenNewWindowInstant() },
                                 onOpenNewWindowDialog = { performOpenNewWindowDialog() },
                                 activeSnapMode = activeSnapMode,
+                                activeSnapConfig = uiState.snapState.activeConfig(),
                                 isSnapMirrored = isSnapMirrored,
+                                isLandscape = canvasWidthPx >= canvasHeightPx,
+                                dividerRatios = uiState.dividerRatios,
+                                isForwardSwitch = uiState.lastSwitchDirectionForward,
+                                isRapidTitleSwitchHint = uiState.isRapidTitleSwitch,
                                 onSelectSnapMode = { mode, mirrored ->
-                                    applySnapLayout(mode, mirrored, configureSlotsIfMultiWindow = true)
+                                    coordinator.dispatch(
+                                        WorkspaceWindowCoordinator.WorkspaceIntent.SelectSnapMode(
+                                            mode = mode,
+                                            mirrored = mirrored,
+                                            layoutId = mode.id,
+                                            configureIfMultiWindow = true
+                                        )
+                                    )
                                 },
                                 onToggleSnapMirror = {
-                                    snapLayoutManager.toggleMirrored()
-                                    applySnapLayout(activeSnapMode, snapLayoutManager.isMirrored, configureSlotsIfMultiWindow = false)
+                                    coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.ToggleMirror)
                                 },
                                 openWindowCount = openWindows.size.coerceAtLeast(1),
-                                onQuickSwitchWindow = { performQuickSwitch() },
+                                onQuickSwitchWindow = { performQuickSwitch(forward = true) },
                                 onOpenWindowGallery = {
-                                    val currentActiveId = openWindows.find { it.isActive }?.id
                                     captureCurrentWindowPreview { bmp ->
-                                        if (currentActiveId != null) {
-                                            windowPreviewCache[currentActiveId] = bmp
-                                        }
-                                        showWindowSwitcherGallery = true
+                                        updateSlotPreviewsFromScreen(bmp)
                                     }
+                                    coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.OpenWindowGallery)
                                 },
                                 showKeyboard = showKeyboard,
                                 showDragHandle = showDragHandle,
@@ -1714,23 +1377,25 @@ fun CanvasScreen(
                                 windows = displayWindows,
                                 previewCache = windowPreviewCache,
                                 onSelectWindow = { selectedWin ->
-                                    showWindowSwitcherGallery = false
-                                    val currentWin = openWindows.find { it.isActive }
-                                    if (!FloatingToolbarUtils.shouldPlaySlideAnimation(selectedWin.id, currentWin?.id) || selectedWin.isActive) {
-                                        // Already focused window, do not play slide animation
+                                    coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.DismissWindowGallery)
+                                    val currentActiveId = uiState.activeWindowId ?: displayWindows.find { it.isActive }?.id
+                                    if (!FloatingToolbarUtils.shouldPlaySlideAnimation(selectedWin.id, currentActiveId)) {
                                         return@WindowSwitcherGallery
                                     }
-                                    val currentIdx = openWindows.indexOfFirst { it.isActive }
-                                    val targetIdx = openWindows.indexOfFirst { it.id == selectedWin.id }
-                                    performWindowSwitch(selectedWin, isForward = targetIdx >= currentIdx)
+                                    coordinator.dispatch(
+                                        WorkspaceWindowCoordinator.WorkspaceIntent.SelectWindow(
+                                            windowId = selectedWin.id,
+                                            allowTransition = true
+                                        )
+                                    )
                                 },
                                 onCloseWindow = { winToClose ->
-                                    activity.lifecycleScope.launch(Dispatchers.IO) {
-                                        activity.sessionManager.closeSpecificWindow(winToClose.id)
-                                    }
+                                    coordinator.dispatch(
+                                        WorkspaceWindowCoordinator.WorkspaceIntent.CloseWindow(winToClose.id)
+                                    )
                                 },
                                 onDismiss = {
-                                    showWindowSwitcherGallery = false
+                                    coordinator.dispatch(WorkspaceWindowCoordinator.WorkspaceIntent.DismissWindowGallery)
                                 }
                             )
                         }

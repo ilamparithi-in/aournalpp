@@ -1,77 +1,55 @@
-# ADR 0017: Seamless X11-Compose Viewport Transitions, Desktop Wallpaper Backdrops, and Asynchronous Window Activation
+# ADR 0017: Seamless X11-Compose Viewport Transitions, Desktop Wallpaper Backdrops, and Preview Lifecycle
 
 ## Status
-Accepted
+Accepted (Rewritten December 2026 — aligns fully with Material 3 forward/backward transition spec)
 
 ## Context
-1. **Hybrid Composition Model**: Aournal++ renders X11 window graphics via a native Android `SurfaceView` (`LorieView`) within Termux-X11, alongside Android Jetpack Compose UI overlays (`FloatingToolbarOverlay`, modal galleries, and transition overlays).
-2. **Openbox Window Activation Flashing**: In X11, Openbox activates and stacks windows immediately upon receiving `_NET_ACTIVE_WINDOW` commands. When the Compose UI attempts to animate a window switch with opacity or slide transforms, the underlying Openbox switch is exposed through transparent regions or renders ahead of the Android frame lifecycle, causing a jarring split-second flash of the new window.
-3. **UI-Thread Freezing by Synchronous Process Execution**: Running `ProcessSupervisor.activateWindow` (which runs `xdotool windowactivate --sync`) synchronously on the Android main thread causes `ProcessBuilder.waitFor()` to block UI message dispatching for 80–150ms, causing dropped VSYNC frames, input jank, and race conditions where native rendering precedes Compose layout.
-4. **Brittle Frame Freezing Hacks**: Prior attempts to freeze the previous window frame using `PixelCopy` state machines resulted in synchronization races, black frames, ANR risks, or visual glitches where windows flickered multiple times during transitions.
-5. **Aesthetic Consistency**: Transitions between documents must feel premium, natural, and physics-driven, matching the spring parameters and rebound motion of `MainActivity`.
+1. **Hybrid Composition Model**: Aournal++ renders X11 window graphics via Termux-X11's `SurfaceView` (`LorieView`) underneath Jetpack Compose overlays (`FloatingToolbarOverlay`, galleries, and window transition overlays).
+2. **Openbox Activation Exposure**: Raw X11 window switches can flash the incoming surface mid-frame while Compose animates.
+3. **Prior Spring-Slide & Transition Bugs**: Earlier revisions referenced bouncy `SpringSlideTransition` / `lateralFullWidth` full-width sliding and suffered from:
+   - Rapid Alt+Tab tearing down `WindowSwitchTransitionOverlay` via `key(sequence)` and calling `ACTIVATE` twice.
+   - Cache-miss async `PixelCopy` races causing double-taps to target the same window twice.
+   - Premature `Bitmap.recycle()` in `CanvasScreen`'s `DisposableEffect(Unit)` and eviction loops destroying bitmaps retained by `CanvasViewModel`.
+   - Periodic `PixelCopy` cropping fullscreen unassigned notes into split-slot thumbnails and running while dialogs/galleries covered the viewport.
+   - Non-idempotent 900ms fallback timeout double-firing `onTransitionFinished`.
 
 ---
 
 ## Decision
 
-### 1. Standardized Transition Specifications (`M3Transitions.kt`)
-> **Amended (Option A — Pure M3 Easing & Duration):** Replaced `SpringSlideTransition` spring physics across both app navigation and `:canvas` window switching with pure Material 3 easing & duration specifications centralized in `M3Transitions.kt` (zero spring bounce, clean sequential fades where outgoing exits before incoming enters).
-- **Top-level destinations** (`NavigationBar`/`NavigationRail`, Trash toggle): quick sequential fade (`90ms` exit accelerate → `210ms` enter decelerate delayed `90ms`), no slide.
-- **Forward & backward** (folders, Settings categories and compact/full-page subpages, Cloud subpages): short `30dp` shared-axis X slide (`300ms` Standard easing) + clean sequential fade.
-- **Lateral** (`WindowSwitchTransitionOverlay`, toolbar title switches): pure M3 easing & duration horizontal peer slide + clean sequential fade.
-- **Future portability:** All screen transition specs route through `M3Transitions` so internals can be swapped cleanly once M3 completes its transition migration to motion physics.
-- **Natural Settling**: Transition completion continues to rely on Compose `updateTransition` awaiting `transition.currentState == 1 && transition.targetState == 1`.
+### 1. Material 3 Forward/Backward Screen Transition (`M3Transitions.forwardBackward`)
+Per Material 3 transition pattern guidelines (`m3.material.io/styles/motion/transitions/transition-patterns`), Android's **Forward and backward** screen transition uses a **short horizontal slide paired with a clean fade** (zero bouncy spring overshoot on productivity surfaces):
+- Centralized in `M3Transitions.kt` (`M3Transitions.forwardBackward`):
+  - **Slide**: `30.dp` horizontal offset (`+30dp → 0` / `0 → -30dp` forward; inverted backward), `300ms` (`MEDIUM_2_MS`), `StandardEasing` (`0.2, 0.0, 0.0, 1.0`).
+  - **Sequential fade** (no muddy cross-opacity overlap): outgoing fades out `90ms` (`StandardAccelerateEasing`), incoming fades in `210ms` delayed `90ms` (`StandardDecelerateEasing`).
+  - **Reduced motion**: non-spatial fade only (`90ms` exit / `120ms` enter).
+- Both `WindowSwitchTransitionOverlay` and `FloatingToolbarOverlay` title animations consume `M3Transitions.forwardBackward` with the **same** explicit `isForward` direction (including wrap-around Alt+Tab and `Alt+Shift+Tab`).
+- `M3Transitions` remains the single swap seam if/when Material 3 Compose ships physics-backed screen transition tokens (`MotionScheme.standard()`).
 
----
+### 2. Wallpaper-Backed Visual-Only Overlay
+- `WindowSwitchTransitionOverlay` renders the configured desktop wallpaper underneath the sliding preview cards to conceal live X11 switching cleanly.
+- Window activation (`ACTIVATE`) is dispatched **immediately** by `WorkspaceWindowCoordinator` → `X11CommandExecutor` on `Dispatchers.IO`; the overlay is purely visual and never invokes `ACTIVATE`.
+- An idempotent `AtomicBoolean` per `sequence` plus reducer-side `completedSequence` guard ensures `TransitionCompleted` fires at most once per switch.
 
-### 2. Desktop Wallpaper Backdrop Layer
-Replaced frame-freezing state hacks with the configured desktop wallpaper background:
-- Inside `WindowSwitchTransitionOverlay`, `Image(bitmap = wallpaperBitmap, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())` is rendered as an opaque bottom layer directly above `LorieView`.
-- The wallpaper bitmap is resolved from user preferences via `WallpaperHelper.resolveWallpaperBitmap(context)`.
-- As the outgoing window slides out and the incoming window slides in, the desktop background is visible between the sliding cards (matching native desktop window managers), while completely concealing the live Openbox window activation occurring underneath on the X11 surface.
+### 3. Safe `WindowPreviewStore` Lifecycle & Presentation-Gated Capture
+- `CanvasViewModel` owns `WindowPreviewStore`, storing typed `PreviewEntry(bitmap, isFullViewport, width, height)`.
+- Premature `Bitmap.recycle()` calls in Compose `onDispose` and LRU eviction are removed (eliminating recycled-bitmap crashes across rotations, transitions, and galleries). Failed `PixelCopy` buffers are recycled strictly inside the failure callback.
+- `WindowPreviewStore.resolveCapturePlan(...)` gates all captures:
+  - Skips capture whenever any dialog, prompt, gallery, picker, bottom sheet, or transition covers the viewport.
+  - In `Single` / `FullscreenOverlay(winId)`, captures **only** `winId` (`isFullViewport = true`) — never crops split slots.
+  - In `SplitStage`, saves composite and crops split-slot bitmaps off the Main thread (`Dispatchers.Default`) with `isFullViewport = false`.
+- `WindowSwitchTransitionOverlay` uses `ContentScale.Crop` for full-viewport captures and `ContentScale.Fit` on the themed backdrop for split-slot crops so half-screen thumbnails never stretch.
 
----
-
-### 3. Decoupling Window Activation from the Android UI Thread
-- **Strict Rule**: `sessionManager.switchToWindow(windowId)` / `ProcessSupervisor.activateWindow(windowId)` must **never** be executed synchronously on the Android Main UI Thread.
-- Window activation is dispatched on background coroutine dispatchers:
-  ```kotlin
-  lifecycleScope.launch(Dispatchers.IO) {
-      sessionManager.switchToWindow(targetWin.id)
-  }
-  ```
-- Frees the Android UI thread to render Compose animations at a steady 120 FPS without VSYNC misses or input dispatching delays.
-
----
-
-### 4. Two-Phase Frame Synchronization
-To eliminate all possible race conditions where the new window could be seen before the transition overlay:
-1. **Phase 1 (Overlay Presentation)**: `performWindowSwitch` immediately activates `isSwitchTransitionActive = true`. The overlay renders its wallpaper backdrop and outgoing snapshot on screen, fully obscuring `LorieView`.
-2. **Phase 2 (Asynchronous Activation)**: After a brief 32ms frame delay inside `LaunchedEffect(Unit)`, `onStarted()` fires to dispatch `switchToWindow` on `Dispatchers.IO` while initiating `animationState = 1`.
-3. **Phase 3 (Silent Background Switch)**: Openbox switches the window on X11 while `LorieView` remains hidden behind the opaque wallpaper overlay.
-4. **Phase 4 (Seamless Reveal)**: When the spring rebound naturally settles, `onTransitionFinished()` dismisses the overlay to reveal `LorieView` already displaying the target window in its final state.
-
----
-
-### 5. Warm Preview Caching and Graceful Fallback
-- **Proactive Snapshotting**: Added a `LaunchedEffect(activeWindow?.id, isSwitchTransitionActive)` that captures and stores the active window's `PixelCopy` into `windowPreviewCache` after 250ms of idle viewing.
-- **Instant Outgoing Snapshot**: If the current window is already present in `windowPreviewCache`, `performWindowSwitch` initiates the transition instantly (0ms latency) while refreshing the cache in the background.
-- **Graceful Fallback Card**: If the incoming window has not yet been cached, `WindowSwitchTransitionOverlay` renders a styled Material 3 surface card with the note's icon and title, preventing empty transparent holes from exposing the wallpaper backdrop.
-
----
-
-### 6. Strict Layering & Z-Index Hierarchy
-To ensure interactive controls and gallery modals are never obscured by viewport animations:
-- **`LorieView` / X11 Viewport**: Default layer (`zIndex = 0f`).
-- **`WindowSwitchTransitionOverlay`**: Viewport animation layer (`zIndex = 10f`).
-- **`FloatingToolbarOverlay`**: Interactive canvas toolbar (`zIndex = 100f`).
-- **`WindowSwitcherGallery`**: Fullscreen modal gallery (`zIndex = 200f`).
+### 4. Z-Index Hierarchy
+- `LorieView` / X11 Viewport: `0f`
+- `WindowSwitchTransitionOverlay`: `10f`
+- `SnapDividerOverlay` (active only in `SplitStage`): `15f`
+- `SnapLayoutSegmentHost`: `20f`
+- `FloatingToolbarOverlay`: `100f`
+- `WindowSwitcherGallery`: `200f`
 
 ---
 
 ## Consequences
-
-- **Zero Visual Glitches**: Completely eliminates the visual artifact of seeing Openbox switch windows or flash before the animation.
-- **Flawless 120 FPS Animation**: Eliminates all UI-thread stalls caused by synchronous process execution in `xdotool`.
-- **Natural, Unified Physics**: Guarantees identical spring rebound feel across both `MainActivity` and `CanvasActivity`.
-- **Architectural Simplicity**: Replaces complex freeze/damage event listeners with a clean, declarative Compose overlay with wallpaper backdrop.
+- Cohesive, low-motion Material 3 forward/backward transitions across viewport and toolbar titles (zero spring bounce, zero full-width flash).
+- Zero double-`ACTIVATE` races, zero recycled-bitmap crashes across rotations, and accurate preview isolation between fullscreen and split-stage windows.

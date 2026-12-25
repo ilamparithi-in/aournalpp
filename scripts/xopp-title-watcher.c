@@ -5,10 +5,12 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 #include <unistd.h>
 
 static int ignore_x_errors(Display *dpy, XErrorEvent *err) {
@@ -39,6 +41,7 @@ static Atom net_wm_window_type_dock = None;
 static Atom net_wm_window_type_desktop = None;
 static Atom net_active = None;
 static Atom net_client_list = None;
+static Atom net_client_list_stacking = None;
 static Atom net_wm_state = None;
 static Atom net_wm_state_modal = None;
 static Atom net_wm_state_maximized_vert = None;
@@ -78,6 +81,8 @@ static void init_atoms(Display *dpy) {
       XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DESKTOP", False);
   net_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
   net_client_list = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
+  net_client_list_stacking =
+      XInternAtom(dpy, "_NET_CLIENT_LIST_STACKING", False);
   net_wm_state = XInternAtom(dpy, "_NET_WM_STATE", False);
   net_wm_state_modal = XInternAtom(dpy, "_NET_WM_STATE_MODAL", False);
   net_wm_state_maximized_vert =
@@ -597,9 +602,34 @@ static int last_emitted_dialog_count = -1;
 static char last_emitted_prompt[1024] = "";
 static char last_emitted_windows_buffer[4096] = "";
 static Window last_selected_active_window = None;
+static Window last_active_document_window = None;
 
-static void evaluate_and_emit_status(Display *dpy, Window root) {
-  // Determine currently active window first
+static Window subscribed_windows[128];
+static int subscribed_window_count = 0;
+
+static void ensure_window_subscribed(Display *dpy, Window w) {
+  if (!dpy || w == None)
+    return;
+  for (int i = 0; i < subscribed_window_count; i++) {
+    if (subscribed_windows[i] == w)
+      return;
+  }
+  XSelectInput(dpy, w, PropertyChangeMask | StructureNotifyMask);
+  if (subscribed_window_count < 128) {
+    subscribed_windows[subscribed_window_count++] = w;
+  }
+}
+
+static void prune_subscribed_window(Window w) {
+  for (int i = 0; i < subscribed_window_count; i++) {
+    if (subscribed_windows[i] == w) {
+      subscribed_windows[i] = subscribed_windows[--subscribed_window_count];
+      return;
+    }
+  }
+}
+
+static Window get_active_window_prop(Display *dpy, Window root) {
   Window active_win = None;
   if (net_active != None) {
     Atom actual_type;
@@ -616,12 +646,74 @@ static void evaluate_and_emit_status(Display *dpy, Window root) {
       XFree(prop);
     }
   }
+  return active_win;
+}
+
+static int query_stacking_list(Display *dpy, Window root, Window *out_stack,
+                               int max_count) {
+  Atom list_atom = (net_client_list_stacking != None) ? net_client_list_stacking
+                                                      : net_client_list;
+  if (list_atom == None)
+    return 0;
+  Atom type;
+  int format;
+  unsigned long nitems = 0, bytes_after = 0;
+  unsigned char *prop = NULL;
+  int count = 0;
+  if (XGetWindowProperty(dpy, root, list_atom, 0, 1024, False, XA_WINDOW, &type,
+                         &format, &nitems, &bytes_after, &prop) == Success &&
+      prop) {
+    if (type == XA_WINDOW && format == 32 && nitems > 0) {
+      Window *clients = (Window *)prop;
+      for (unsigned long i = 0; i < nitems && count < max_count; i++) {
+        if (is_viewable_managed_xournal_window(dpy, clients[i])) {
+          out_stack[count++] = clients[i];
+        }
+      }
+    }
+    XFree(prop);
+  }
+  return count;
+}
+
+static void evaluate_and_emit_status(Display *dpy, Window root) {
+  // Determine currently active window first
+  Window active_win = get_active_window_prop(dpy, root);
 
   Window main_wins[64];
   Window dialog_wins[64];
   int main_count = 0, dialog_count = 0;
   query_managed_xournal_windows(dpy, root, main_wins, &main_count, dialog_wins,
                                 &dialog_count, 64);
+
+  // Subscribe to property & structure events on ALL managed document windows
+  for (int i = 0; i < main_count; i++) {
+    ensure_window_subscribed(dpy, main_wins[i]);
+  }
+
+  // Track last active document window independently of dialogs
+  if (active_win != None) {
+    int is_main = 0;
+    for (int i = 0; i < main_count; i++) {
+      if (main_wins[i] == active_win) {
+        is_main = 1;
+        last_active_document_window = active_win;
+        break;
+      }
+    }
+    if (!is_main) {
+      Window transient_parent = None;
+      if (XGetTransientForHint(dpy, active_win, &transient_parent) != 0 &&
+          transient_parent != None && transient_parent != root) {
+        for (int i = 0; i < main_count; i++) {
+          if (main_wins[i] == transient_parent) {
+            last_active_document_window = transient_parent;
+            break;
+          }
+        }
+      }
+    }
+  }
 
   // If active_win is temporarily None mid-transition in Openbox, retain last
   // known active window
@@ -637,7 +729,7 @@ static void evaluate_and_emit_status(Display *dpy, Window root) {
 
   if (active_win != None && active_win != last_selected_active_window) {
     last_selected_active_window = active_win;
-    XSelectInput(dpy, active_win, PropertyChangeMask | StructureNotifyMask);
+    ensure_window_subscribed(dpy, active_win);
   }
 
   char windows_buf[4096];
@@ -780,17 +872,119 @@ static void set_window_maximized_state(Display *dpy, Window root, Window target,
   }
 }
 
-static void snap_window_geometry(Display *dpy, Window root, Window target,
-                                 int x, int y, int w, int h) {
+static int is_decorated_state(Display *dpy, Window w) {
+  if (net_wm_state != None && ob_wm_state_undecorated != None) {
+    Atom type;
+    int format;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    int undecorated = 0;
+    if (XGetWindowProperty(dpy, w, net_wm_state, 0, 32, False, XA_ATOM, &type,
+                           &format, &nitems, &bytes_after, &prop) == Success &&
+        prop) {
+      if (type == XA_ATOM && format == 32) {
+        Atom *atoms = (Atom *)prop;
+        for (unsigned long i = 0; i < nitems; i++) {
+          if (atoms[i] == ob_wm_state_undecorated) {
+            undecorated = 1;
+            break;
+          }
+        }
+      }
+      XFree(prop);
+    }
+    if (undecorated)
+      return 0;
+  }
+
+  if (motif_wm_hints != None) {
+    Atom type;
+    int format;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    int has_decor = 1;
+    if (XGetWindowProperty(dpy, w, motif_wm_hints, 0, 5, False, AnyPropertyType,
+                           &type, &format, &nitems, &bytes_after,
+                           &prop) == Success &&
+        prop) {
+      if (format == 32 && nitems >= 3) {
+        unsigned long *vals = (unsigned long *)prop;
+        if ((vals[0] & 2UL) != 0 && vals[2] == 0) {
+          has_decor = 0;
+        }
+      }
+      XFree(prop);
+    }
+    return has_decor;
+  }
+  return 1;
+}
+
+static long long monotonic_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long long)ts.tv_sec * 1000LL + (long long)(ts.tv_nsec / 1000000L);
+}
+
+static void wait_unmaximize_settled(Display *dpy, Window *wins, int count,
+                                    int timeout_ms) {
+  if (!dpy || !wins || count <= 0)
+    return;
+  long long deadline = monotonic_ms() + timeout_ms;
+  XFlush(dpy);
+  while (monotonic_ms() < deadline) {
+    int any_max = 0;
+    for (int i = 0; i < count; i++) {
+      if (is_maximized_state(dpy, wins[i])) {
+        any_max = 1;
+        break;
+      }
+    }
+    if (!any_max)
+      return;
+    usleep(5000); // 5ms bounded poll
+  }
+}
+
+static Window find_transient_modal_dialog(Display *dpy, Window root,
+                                          Window parent) {
+  if (!dpy || parent == None)
+    return None;
+  Window main_wins[64];
+  Window dialog_wins[64];
+  int main_count = 0, dialog_count = 0;
+  query_managed_xournal_windows(dpy, root, main_wins, &main_count, dialog_wins,
+                                &dialog_count, 64);
+  for (int i = dialog_count - 1; i >= 0; i--) {
+    Window dw = dialog_wins[i];
+    Window transient = None;
+    if (XGetTransientForHint(dpy, dw, &transient) != 0 && transient == parent) {
+      return dw;
+    }
+  }
+  return None;
+}
+
+static void snap_window_geometry_opts(Display *dpy, Window root, Window target,
+                                      int x, int y, int w, int h,
+                                      int do_unmaximize, int do_raise) {
   if (!dpy || target == None)
     return;
-  if (is_maximized_state(dpy, target)) {
+  if (do_unmaximize && is_maximized_state(dpy, target)) {
     set_window_maximized_state(dpy, root, target, 0);
+    wait_unmaximize_settled(dpy, &target, 1, 80);
   }
   int real_w = (w > 0) ? w : 1;
   int real_h = (h > 0) ? h : 1;
   XMoveResizeWindow(dpy, target, x, y, real_w, real_h);
-  XRaiseWindow(dpy, target);
+  if (do_raise) {
+    XRaiseWindow(dpy, target);
+  }
+}
+
+static void snap_window_geometry(Display *dpy, Window root, Window target,
+                                 int x, int y, int w, int h) {
+  snap_window_geometry_opts(dpy, root, target, x, y, w, h, 1, 0);
 }
 
 static void set_window_decorations(Display *dpy, Window root, Window target,
@@ -825,24 +1019,36 @@ static void set_window_decorations(Display *dpy, Window root, Window target,
   }
 }
 
-static void activate_window(Display *dpy, Window root, Window target) {
+static void activate_window_wm(Display *dpy, Window root, Window target,
+                               int respect_dialogs) {
   if (!dpy || target == None)
     return;
+  Window effective = target;
+  if (respect_dialogs) {
+    Window modal = find_transient_modal_dialog(dpy, root, target);
+    if (modal != None) {
+      effective = modal;
+    }
+  }
   if (net_active != None) {
     XEvent ev;
     memset(&ev, 0, sizeof(ev));
     ev.xclient.type = ClientMessage;
-    ev.xclient.window = target;
+    ev.xclient.window = effective;
     ev.xclient.message_type = net_active;
     ev.xclient.format = 32;
-    ev.xclient.data.l[0] = 2; // Source = Pager (window switcher/taskbar) to
-                              // bypass focus-stealing suppression
+    ev.xclient.data.l[0] = 2; // Source = Pager to bypass focus-stealing suppression
     ev.xclient.data.l[1] = CurrentTime;
     XSendEvent(dpy, root, False,
                SubstructureRedirectMask | SubstructureNotifyMask, &ev);
   }
-  XSetInputFocus(dpy, target, RevertToPointerRoot, CurrentTime);
-  XRaiseWindow(dpy, target);
+  // Let Openbox handle stacking and input focus atomically without racing raw
+  // XSetInputFocus / XRaiseWindow calls.
+  XFlush(dpy);
+}
+
+static void activate_window(Display *dpy, Window root, Window target) {
+  activate_window_wm(dpy, root, target, 1);
 }
 
 static void close_window_graceful(Display *dpy, Window target) {
@@ -892,28 +1098,9 @@ static void process_snap_batch(Display *dpy, Window root,
   }
   free(copy);
 
-  // Raise all batch windows in reverse order so slot 0 ends up on top
-  for (int i = batch_count - 1; i >= 0; i--) {
-    XRaiseWindow(dpy, batch_windows[i]);
-  }
-
-  // Determine currently active window
-  Window current_active = None;
-  if (net_active != None) {
-    Atom actual_type;
-    int actual_format;
-    unsigned long nitems = 0, bytes_after = 0;
-    unsigned char *prop = NULL;
-    if (XGetWindowProperty(dpy, root, net_active, 0, 1, False, XA_WINDOW,
-                           &actual_type, &actual_format, &nitems, &bytes_after,
-                           &prop) == Success &&
-        prop) {
-      if (actual_type == XA_WINDOW && actual_format == 32 && nitems > 0) {
-        current_active = *((Window *)prop);
-      }
-      XFree(prop);
-    }
-  }
+  // Legacy v1 SNAP_BATCH: never steal focus away from a window outside the batch
+  // (e.g. a fullscreen unassigned 3rd note or an open modal dialog).
+  Window current_active = get_active_window_prop(dpy, root);
 
   int active_in_batch = 0;
   if (current_active != None) {
@@ -925,15 +1112,463 @@ static void process_snap_batch(Display *dpy, Window root,
     }
   }
 
-  // Focus and raise the active window, or the primary window (slot 0) if none
-  // was active
   if (active_in_batch && current_active != None) {
-    activate_window(dpy, root, current_active);
-  } else if (batch_count > 0) {
-    activate_window(dpy, root, batch_windows[0]);
+    for (int i = batch_count - 1; i >= 0; i--) {
+      XRaiseWindow(dpy, batch_windows[i]);
+    }
+    activate_window_wm(dpy, root, current_active, 1);
   }
 
   XSync(dpy, False);
+}
+
+// ============================================================================
+// Binary Wire Protocol v2 (8-byte BE header + u16 length-prefixed UTF-8)
+// ============================================================================
+
+#define V2_MAGIC 0xA0
+#define V2_VERSION 0x02
+#define V2_HEADER_SIZE 8
+#define V2_MAX_PAYLOAD 8192
+
+#define V2_MSG_HELLO 0x01
+#define V2_MSG_WINDOWS_SNAPSHOT 0x02
+#define V2_MSG_DIALOG_STATE 0x03
+
+#define V2_CMD_SNAP_BATCH 0x10
+#define V2_CMD_APPLY_WINDOW_STATE 0x11
+#define V2_CMD_ACTIVATE 0x12
+#define V2_CMD_CLOSE 0x13
+
+#define V2_CAP_NON_STEALING_BATCH 0x01
+#define V2_CAP_UNMAXIMIZE_WAIT 0x02
+#define V2_CAP_LAST_DOC_ID 0x04
+#define V2_CAP_STACKING_LIST 0x08
+
+#define V2_WIN_FLAG_MAXIMIZED 0x01
+#define V2_WIN_FLAG_DECORATED 0x02
+#define V2_WIN_FLAG_IS_ACTIVE 0x04
+
+#define V2_BATCH_FLAG_RAISE 0x01
+#define V2_BATCH_FLAG_UNMAXIMIZE 0x02
+
+#define V2_ACTIVATE_FLAG_RESPECT_DIALOGS 0x01
+
+#define V2_STATE_MODE_FREE 0x00
+#define V2_STATE_MODE_MAXIMIZED 0x01
+#define V2_STATE_MODE_RECT 0x02
+
+static void put_u16_be(uint8_t *buf, uint16_t v) {
+  buf[0] = (uint8_t)((v >> 8) & 0xFF);
+  buf[1] = (uint8_t)(v & 0xFF);
+}
+
+static void put_u32_be(uint8_t *buf, uint32_t v) {
+  buf[0] = (uint8_t)((v >> 24) & 0xFF);
+  buf[1] = (uint8_t)((v >> 16) & 0xFF);
+  buf[2] = (uint8_t)((v >> 8) & 0xFF);
+  buf[3] = (uint8_t)(v & 0xFF);
+}
+
+static void put_u64_be(uint8_t *buf, uint64_t v) {
+  for (int i = 0; i < 8; i++) {
+    buf[i] = (uint8_t)((v >> (56 - i * 8)) & 0xFF);
+  }
+}
+
+static uint16_t get_u16_be(const uint8_t *buf) {
+  return (uint16_t)(((uint16_t)buf[0] << 8) | (uint16_t)buf[1]);
+}
+
+static uint32_t get_u32_be(const uint8_t *buf) {
+  return ((uint32_t)buf[0] << 24) | ((uint32_t)buf[1] << 16) |
+         ((uint32_t)buf[2] << 8) | (uint32_t)buf[3];
+}
+
+static int32_t get_i32_be(const uint8_t *buf) {
+  return (int32_t)get_u32_be(buf);
+}
+
+static uint64_t get_u64_be(const uint8_t *buf) {
+  uint64_t v = 0;
+  for (int i = 0; i < 8; i++) {
+    v = (v << 8) | (uint64_t)buf[i];
+  }
+  return v;
+}
+
+static int write_all_stdout(const uint8_t *data, size_t len) {
+  size_t off = 0;
+  while (off < len) {
+    ssize_t n = write(STDOUT_FILENO, data + off, len - off);
+    if (n > 0) {
+      off += (size_t)n;
+    } else if (n < 0 && errno == EINTR) {
+      continue;
+    } else {
+      return -1;
+    }
+  }
+  return 0;
+}
+
+static void emit_v2_frame(uint8_t msg_type, uint8_t flags,
+                          const uint8_t *payload, uint32_t payload_len) {
+  if (payload_len > V2_MAX_PAYLOAD)
+    return;
+  uint8_t header[V2_HEADER_SIZE];
+  header[0] = V2_MAGIC;
+  header[1] = V2_VERSION;
+  header[2] = msg_type;
+  header[3] = flags;
+  put_u32_be(header + 4, payload_len);
+  if (write_all_stdout(header, V2_HEADER_SIZE) == 0 && payload_len > 0) {
+    write_all_stdout(payload, payload_len);
+  }
+}
+
+static void emit_v2_hello(void) {
+  uint8_t payload[6];
+  put_u16_be(payload, 2);
+  put_u32_be(payload + 2, V2_CAP_NON_STEALING_BATCH | V2_CAP_UNMAXIMIZE_WAIT |
+                              V2_CAP_LAST_DOC_ID | V2_CAP_STACKING_LIST);
+  emit_v2_frame(V2_MSG_HELLO, 0, payload, sizeof(payload));
+}
+
+static uint8_t last_v2_windows_payload[V2_MAX_PAYLOAD];
+static uint32_t last_v2_windows_len = 0;
+static int has_last_v2_windows = 0;
+
+static uint8_t last_v2_dialog_payload[V2_MAX_PAYLOAD];
+static uint32_t last_v2_dialog_len = 0;
+static int has_last_v2_dialog = 0;
+
+static void evaluate_and_emit_status_v2(Display *dpy, Window root) {
+  Window active_win = get_active_window_prop(dpy, root);
+
+  Window main_wins[64];
+  Window dialog_wins[64];
+  int main_count = 0, dialog_count = 0;
+  query_managed_xournal_windows(dpy, root, main_wins, &main_count, dialog_wins,
+                                &dialog_count, 64);
+
+  for (int i = 0; i < main_count; i++) {
+    ensure_window_subscribed(dpy, main_wins[i]);
+  }
+
+  if (active_win != None) {
+    int is_main = 0;
+    for (int i = 0; i < main_count; i++) {
+      if (main_wins[i] == active_win) {
+        is_main = 1;
+        last_active_document_window = active_win;
+        break;
+      }
+    }
+    if (!is_main) {
+      Window transient_parent = None;
+      if (XGetTransientForHint(dpy, active_win, &transient_parent) != 0 &&
+          transient_parent != None && transient_parent != root) {
+        for (int i = 0; i < main_count; i++) {
+          if (main_wins[i] == transient_parent) {
+            last_active_document_window = transient_parent;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // Retain last active document window only when Openbox temporarily reports None
+  if (active_win == None && last_active_document_window != None) {
+    for (int i = 0; i < main_count; i++) {
+      if (main_wins[i] == last_active_document_window) {
+        active_win = last_active_document_window;
+        break;
+      }
+    }
+  }
+
+  // Prune last_active_document_window if closed
+  int last_doc_alive = 0;
+  for (int i = 0; i < main_count; i++) {
+    if (main_wins[i] == last_active_document_window) {
+      last_doc_alive = 1;
+      break;
+    }
+  }
+  if (!last_doc_alive) {
+    last_active_document_window = (main_count > 0) ? main_wins[0] : None;
+  }
+
+  Window stack_wins[64];
+  int stack_count = query_stacking_list(dpy, root, stack_wins, 64);
+
+  uint8_t win_payload[V2_MAX_PAYLOAD];
+  size_t off = 0;
+  if (off + 18 + (size_t)stack_count * 8 + 2 <= V2_MAX_PAYLOAD) {
+    put_u64_be(win_payload + off, (uint64_t)active_win);
+    off += 8;
+    put_u64_be(win_payload + off, (uint64_t)last_active_document_window);
+    off += 8;
+    put_u16_be(win_payload + off, (uint16_t)stack_count);
+    off += 2;
+    for (int i = 0; i < stack_count; i++) {
+      put_u64_be(win_payload + off, (uint64_t)stack_wins[i]);
+      off += 8;
+    }
+    size_t win_count_off = off;
+    off += 2;
+    uint16_t emitted_wins = 0;
+    for (int i = 0; i < main_count; i++) {
+      char *title = get_window_title(dpy, main_wins[i]);
+      const char *clean_title = title ? title : "Untitled";
+      size_t tlen = strlen(clean_title);
+      if (tlen > 1024)
+        tlen = 1024;
+      if (off + 11 + tlen > V2_MAX_PAYLOAD) {
+        if (title)
+          free(title);
+        break;
+      }
+      uint8_t wflags = 0;
+      if (is_maximized_state(dpy, main_wins[i]))
+        wflags |= V2_WIN_FLAG_MAXIMIZED;
+      if (is_decorated_state(dpy, main_wins[i]))
+        wflags |= V2_WIN_FLAG_DECORATED;
+      if (main_wins[i] == active_win)
+        wflags |= V2_WIN_FLAG_IS_ACTIVE;
+
+      put_u64_be(win_payload + off, (uint64_t)main_wins[i]);
+      off += 8;
+      win_payload[off++] = wflags;
+      put_u16_be(win_payload + off, (uint16_t)tlen);
+      off += 2;
+      if (tlen > 0) {
+        memcpy(win_payload + off, clean_title, tlen);
+        off += tlen;
+      }
+      emitted_wins++;
+      if (title)
+        free(title);
+    }
+    put_u16_be(win_payload + win_count_off, emitted_wins);
+
+    if (!has_last_v2_windows || (uint32_t)off != last_v2_windows_len ||
+        memcmp(win_payload, last_v2_windows_payload, off) != 0) {
+      memcpy(last_v2_windows_payload, win_payload, off);
+      last_v2_windows_len = (uint32_t)off;
+      has_last_v2_windows = 1;
+      emit_v2_frame(V2_MSG_WINDOWS_SNAPSHOT, 0, win_payload, (uint32_t)off);
+    }
+  }
+
+  // Emit DIALOG_STATE
+  char prompt_buf[1024] = "";
+  Window top_transient = None;
+  if (dialog_count > 0) {
+    Window target_dialog = None;
+    for (int i = 0; i < dialog_count; i++) {
+      if (dialog_wins[i] == active_win) {
+        target_dialog = active_win;
+        break;
+      }
+    }
+    if (target_dialog == None) {
+      target_dialog = dialog_wins[dialog_count - 1];
+    }
+    XGetTransientForHint(dpy, target_dialog, &top_transient);
+    char *d_title = get_window_title(dpy, target_dialog);
+    if (d_title) {
+      char *nl = strchr(d_title, '\n');
+      if (nl)
+        *nl = '\0';
+      nl = strchr(d_title, '\r');
+      if (nl)
+        *nl = '\0';
+      char *start = d_title;
+      while (isspace((unsigned char)*start))
+        start++;
+      char *end = start + strlen(start);
+      while (end > start && isspace((unsigned char)*(end - 1)))
+        end--;
+      *end = '\0';
+      char *suffix = case_str_search(start, "- xournal++");
+      if (suffix) {
+        while (suffix > start && isspace((unsigned char)*(suffix - 1)))
+          suffix--;
+        *suffix = '\0';
+      }
+      snprintf(prompt_buf, sizeof(prompt_buf), "%s", start);
+      free(d_title);
+    }
+  }
+  size_t plen = strlen(prompt_buf);
+  uint8_t d_payload[V2_MAX_PAYLOAD];
+  if (12 + plen <= V2_MAX_PAYLOAD) {
+    put_u16_be(d_payload, (uint16_t)dialog_count);
+    put_u64_be(d_payload + 2, (uint64_t)top_transient);
+    put_u16_be(d_payload + 10, (uint16_t)plen);
+    if (plen > 0) {
+      memcpy(d_payload + 12, prompt_buf, plen);
+    }
+    uint32_t dlen = (uint32_t)(12 + plen);
+    if (!has_last_v2_dialog || dlen != last_v2_dialog_len ||
+        memcmp(d_payload, last_v2_dialog_payload, dlen) != 0) {
+      memcpy(last_v2_dialog_payload, d_payload, dlen);
+      last_v2_dialog_len = dlen;
+      has_last_v2_dialog = 1;
+      emit_v2_frame(V2_MSG_DIALOG_STATE, 0, d_payload, dlen);
+    }
+  }
+}
+
+static void handle_v2_command(Display *dpy, Window root, uint8_t msg_type,
+                              const uint8_t *payload, uint32_t payload_len) {
+  switch (msg_type) {
+  case V2_CMD_SNAP_BATCH: {
+    if (payload_len < 11)
+      return;
+    uint8_t flags = payload[0];
+    int do_raise = (flags & V2_BATCH_FLAG_RAISE) != 0;
+    int do_unmax = (flags & V2_BATCH_FLAG_UNMAXIMIZE) != 0;
+    Window focus_wid = (Window)get_u64_be(payload + 1);
+    uint16_t count = get_u16_be(payload + 9);
+    if (count > 32 || 11 + (uint32_t)count * 24 > payload_len)
+      return;
+
+    Window batch_wins[32];
+    int xs[32], ys[32], ws[32], hs[32];
+    int valid_count = 0;
+    size_t off = 11;
+    for (uint16_t i = 0; i < count; i++) {
+      Window wid = (Window)get_u64_be(payload + off);
+      off += 8;
+      int x = get_i32_be(payload + off);
+      off += 4;
+      int y = get_i32_be(payload + off);
+      off += 4;
+      int w = get_i32_be(payload + off);
+      off += 4;
+      int h = get_i32_be(payload + off);
+      off += 4;
+      if (wid != None) {
+        batch_wins[valid_count] = wid;
+        xs[valid_count] = x;
+        ys[valid_count] = y;
+        ws[valid_count] = (w > 0) ? w : 1;
+        hs[valid_count] = (h > 0) ? h : 1;
+        valid_count++;
+      }
+    }
+
+    if (do_unmax && valid_count > 0) {
+      Window max_wins[32];
+      int max_count = 0;
+      for (int i = 0; i < valid_count; i++) {
+        if (is_maximized_state(dpy, batch_wins[i])) {
+          set_window_maximized_state(dpy, root, batch_wins[i], 0);
+          max_wins[max_count++] = batch_wins[i];
+        }
+      }
+      if (max_count > 0) {
+        wait_unmaximize_settled(dpy, max_wins, max_count, 80);
+      }
+    }
+
+    for (int i = 0; i < valid_count; i++) {
+      XMoveResizeWindow(dpy, batch_wins[i], xs[i], ys[i], ws[i], hs[i]);
+    }
+    if (do_raise) {
+      for (int i = valid_count - 1; i >= 0; i--) {
+        XRaiseWindow(dpy, batch_wins[i]);
+      }
+    }
+    if (focus_wid != None) {
+      activate_window_wm(dpy, root, focus_wid, 1);
+    }
+    XSync(dpy, False);
+    break;
+  }
+  case V2_CMD_APPLY_WINDOW_STATE: {
+    if (payload_len < 10)
+      return;
+    Window wid = (Window)get_u64_be(payload);
+    uint8_t decor = payload[8];
+    uint8_t mode = payload[9];
+    if (wid == None)
+      return;
+    set_window_decorations(dpy, root, wid, decor != 0 ? 1 : 0);
+    if (mode == V2_STATE_MODE_MAXIMIZED) {
+      set_window_maximized_state(dpy, root, wid, 1);
+    } else if (mode == V2_STATE_MODE_FREE) {
+      if (is_maximized_state(dpy, wid)) {
+        set_window_maximized_state(dpy, root, wid, 0);
+        wait_unmaximize_settled(dpy, &wid, 1, 80);
+      }
+    } else if (mode == V2_STATE_MODE_RECT && payload_len >= 26) {
+      int x = get_i32_be(payload + 10);
+      int y = get_i32_be(payload + 14);
+      int w = get_i32_be(payload + 18);
+      int h = get_i32_be(payload + 22);
+      snap_window_geometry_opts(dpy, root, wid, x, y, w, h, 1, 0);
+    }
+    XSync(dpy, False);
+    break;
+  }
+  case V2_CMD_ACTIVATE: {
+    if (payload_len < 9)
+      return;
+    Window wid = (Window)get_u64_be(payload);
+    int respect_dialogs = (payload[8] & V2_ACTIVATE_FLAG_RESPECT_DIALOGS) != 0;
+    if (wid != None) {
+      activate_window_wm(dpy, root, wid, respect_dialogs);
+    }
+    break;
+  }
+  case V2_CMD_CLOSE: {
+    if (payload_len < 8)
+      return;
+    Window wid = (Window)get_u64_be(payload);
+    if (wid != None) {
+      close_window_graceful(dpy, wid);
+      XFlush(dpy);
+    }
+    break;
+  }
+  default:
+    break;
+  }
+}
+
+static uint8_t v2_rx_buf[V2_HEADER_SIZE + V2_MAX_PAYLOAD];
+static size_t v2_rx_len = 0;
+
+static void process_v2_stdin_buffer(Display *dpy, Window root) {
+  while (v2_rx_len >= V2_HEADER_SIZE) {
+    if (v2_rx_buf[0] != V2_MAGIC || v2_rx_buf[1] != V2_VERSION) {
+      // Resynchronize to next magic byte on stream corruption
+      memmove(v2_rx_buf, v2_rx_buf + 1, v2_rx_len - 1);
+      v2_rx_len--;
+      continue;
+    }
+    uint8_t msg_type = v2_rx_buf[2];
+    uint32_t payload_len = get_u32_be(v2_rx_buf + 4);
+    if (payload_len > V2_MAX_PAYLOAD) {
+      // Drop corrupt header
+      memmove(v2_rx_buf, v2_rx_buf + V2_HEADER_SIZE, v2_rx_len - V2_HEADER_SIZE);
+      v2_rx_len -= V2_HEADER_SIZE;
+      continue;
+    }
+    size_t frame_len = V2_HEADER_SIZE + (size_t)payload_len;
+    if (v2_rx_len < frame_len) {
+      break;
+    }
+    handle_v2_command(dpy, root, msg_type, v2_rx_buf + V2_HEADER_SIZE,
+                      payload_len);
+    memmove(v2_rx_buf, v2_rx_buf + frame_len, v2_rx_len - frame_len);
+    v2_rx_len -= frame_len;
+  }
 }
 
 static void handle_ipc_command(Display *dpy, Window root, const char *line);
@@ -1032,8 +1667,11 @@ int main(int argc, char **argv) {
   init_atoms(dpy);
   Window root = DefaultRootWindow(dpy);
 
+  int use_protocol_v2 = 0;
   if (argc > 1) {
-    if (strcmp(argv[1], "--close-window") == 0 && argc > 2) {
+    if (strcmp(argv[1], "--protocol=v2") == 0) {
+      use_protocol_v2 = 1;
+    } else if (strcmp(argv[1], "--close-window") == 0 && argc > 2) {
       Window target = (Window)strtoul(argv[2], NULL, 0);
       close_window_graceful(dpy, target);
       XFlush(dpy);
@@ -1117,7 +1755,12 @@ int main(int argc, char **argv) {
   }
 
   XSelectInput(dpy, root, PropertyChangeMask | SubstructureNotifyMask);
-  evaluate_and_emit_status(dpy, root);
+  if (use_protocol_v2) {
+    emit_v2_hello();
+    evaluate_and_emit_status_v2(dpy, root);
+  } else {
+    evaluate_and_emit_status(dpy, root);
+  }
 
   int stdin_flags = fcntl(STDIN_FILENO, F_GETFL, 0);
   if (stdin_flags >= 0) {
@@ -1137,19 +1780,27 @@ int main(int argc, char **argv) {
             ev.xproperty.atom == net_wm_visible_name ||
             ev.xproperty.atom == net_active ||
             ev.xproperty.atom == net_client_list ||
+            ev.xproperty.atom == net_client_list_stacking ||
             ev.xproperty.atom == net_wm_window_type ||
-            ev.xproperty.atom == net_wm_state) {
+            ev.xproperty.atom == net_wm_state ||
+            ev.xproperty.atom == motif_wm_hints) {
           need_update = 1;
         }
+      } else if (ev.type == DestroyNotify) {
+        prune_subscribed_window(ev.xdestroywindow.window);
+        need_update = 1;
       } else if (ev.type == CreateNotify || ev.type == MapNotify ||
-                 ev.type == ReparentNotify || ev.type == DestroyNotify ||
-                 ev.type == UnmapNotify) {
+                 ev.type == ReparentNotify || ev.type == UnmapNotify) {
         need_update = 1;
       }
     }
 
     if (need_update) {
-      evaluate_and_emit_status(dpy, root);
+      if (use_protocol_v2) {
+        evaluate_and_emit_status_v2(dpy, root);
+      } else {
+        evaluate_and_emit_status(dpy, root);
+      }
     }
 
     struct pollfd pfds[2];
@@ -1164,6 +1815,31 @@ int main(int argc, char **argv) {
     if (ret > 0) {
       int stdin_eof = 0;
       if (pfds[1].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
+        if (use_protocol_v2) {
+          while (1) {
+            if (v2_rx_len >= sizeof(v2_rx_buf)) {
+              process_v2_stdin_buffer(dpy, root);
+              if (v2_rx_len >= sizeof(v2_rx_buf)) {
+                v2_rx_len = 0;
+              }
+            }
+            ssize_t n = read(STDIN_FILENO, v2_rx_buf + v2_rx_len,
+                             sizeof(v2_rx_buf) - v2_rx_len);
+            if (n > 0) {
+              v2_rx_len += (size_t)n;
+              process_v2_stdin_buffer(dpy, root);
+            } else if (n < 0) {
+              if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                break;
+              }
+              stdin_eof = 1;
+              break;
+            } else {
+              stdin_eof = 1;
+              break;
+            }
+          }
+        } else {
         static int ipc_discarding_long_line = 0;
         while (1) {
           if (ipc_discarding_long_line) {
@@ -1218,14 +1894,20 @@ int main(int argc, char **argv) {
             break;
           }
         }
+        }
       }
-      if (stdin_eof || ((pfds[1].revents & POLLHUP) && ipc_accum_len == 0)) {
+      int pending_rx_empty = use_protocol_v2 ? (v2_rx_len == 0) : (ipc_accum_len == 0);
+      if (stdin_eof || ((pfds[1].revents & POLLHUP) && pending_rx_empty)) {
         break;
       }
     } else if (ret == 0) {
       // Periodic sync check to guarantee title and dialog state are always
       // current
-      evaluate_and_emit_status(dpy, root);
+      if (use_protocol_v2) {
+        evaluate_and_emit_status_v2(dpy, root);
+      } else {
+        evaluate_and_emit_status(dpy, root);
+      }
     }
   }
 

@@ -83,6 +83,9 @@ import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.runtime.ProcessSupervisor
 import dev.ilamparithi.aournalpp.ui.SingleShareExportDialog
 import dev.ilamparithi.aournalpp.ui.canvas.CanvasEmergencyForceCloseDialog
+import dev.ilamparithi.aournalpp.ui.snap.ForegroundPresentation
+import dev.ilamparithi.aournalpp.ui.snap.SnapGeometryEngine
+import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutConfigFile
 import dev.ilamparithi.aournalpp.ui.snap.SnapLayoutMode
 import dev.ilamparithi.aournalpp.utils.WindowPreviewManager
 import kotlinx.coroutines.delay
@@ -560,27 +563,29 @@ fun ActiveWorkspacePortalScreen(
                     }
                 }
             } else {
-                // Determine windows on stage vs stashed in the background
-                val stagedWindowIds = when (SnapLayoutMode.fromId(currentState.snapMode)) {
-                    SnapLayoutMode.SPLIT_TWO -> listOfNotNull(
-                        currentState.slotAssignments[0] ?: currentState.windows.getOrNull(0)?.id,
-                        currentState.slotAssignments[1] ?: currentState.windows.getOrNull(1)?.id
-                    )
-                    SnapLayoutMode.GRID_FOUR -> listOfNotNull(
-                        currentState.slotAssignments[0] ?: currentState.windows.getOrNull(0)?.id,
-                        currentState.slotAssignments[1] ?: currentState.windows.getOrNull(1)?.id,
-                        currentState.slotAssignments[2] ?: currentState.windows.getOrNull(2)?.id,
-                        currentState.slotAssignments[3] ?: currentState.windows.getOrNull(3)?.id
-                    )
-                    SnapLayoutMode.SPLIT_THREE -> listOfNotNull(
-                        currentState.slotAssignments[0] ?: currentState.windows.getOrNull(0)?.id,
-                        currentState.slotAssignments[1] ?: currentState.windows.getOrNull(1)?.id,
-                        currentState.slotAssignments[2] ?: currentState.windows.getOrNull(2)?.id
-                    )
+                // Determine windows on stage vs stashed in the background via shared SnapGeometryEngine
+                val snapMode = SnapLayoutMode.fromId(currentState.snapMode)
+                val presentation = ForegroundPresentation.fromPersisted(
+                    currentState.foregroundPresentation,
+                    currentState.overlayWindowId
+                )
+                val configs = remember(context) { SnapLayoutConfigFile.loadConfigurations(context) }
+                val activeConfig = remember(configs, currentState.activeLayoutId, snapMode) {
+                    configs.find { it.id == currentState.activeLayoutId } ?: configs.find { it.id == snapMode.id }
+                }
+                val stagedWindowIds = when {
+                    presentation is ForegroundPresentation.FullscreenOverlay -> setOf(presentation.windowId)
+                    snapMode != SnapLayoutMode.SINGLE && snapMode != SnapLayoutMode.UNLOCKED && activeConfig != null -> {
+                        SnapGeometryEngine.resolveEffectiveSlotMap(
+                            slotAssignments = currentState.slotAssignments,
+                            slotCount = activeConfig.minWindows,
+                            windowIds = currentState.windows.map { it.id }
+                        ).values.toSet()
+                    }
                     else -> listOfNotNull(
                         currentState.windows.firstOrNull { it.isActive }?.id ?: currentState.windows.firstOrNull()?.id
-                    )
-                }.toSet()
+                    ).toSet()
+                }
 
                 val stashedWindows = currentState.windows.filter { it.id !in stagedWindowIds }
 
