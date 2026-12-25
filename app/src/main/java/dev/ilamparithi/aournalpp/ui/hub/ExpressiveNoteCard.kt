@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -211,6 +212,7 @@ fun ExpressiveNoteCard(
                             imageVector = when (note.fileType) {
                                 NoteFileType.PDF -> Icons.Default.PictureAsPdf
                                 NoteFileType.XOJ -> Icons.Default.History
+                                NoteFileType.OGG -> Icons.Default.Headphones
                                 else -> Icons.Default.Edit
                             },
                             contentDescription = null,
@@ -398,6 +400,7 @@ fun ExpressiveNoteCard(
                             imageVector = when (note.fileType) {
                                 NoteFileType.PDF -> Icons.Default.PictureAsPdf
                                 NoteFileType.XOJ -> Icons.Default.History
+                                NoteFileType.OGG -> Icons.Default.Headphones
                                 else -> Icons.Default.Edit
                             },
                             contentDescription = null,

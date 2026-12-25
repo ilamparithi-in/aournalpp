@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
@@ -413,6 +414,7 @@ private fun StandardNoteCardInternal(
                     imageVector = when (note.fileType) {
                         NoteFileType.PDF -> Icons.Default.PictureAsPdf
                         NoteFileType.XOJ -> Icons.Default.History
+                        NoteFileType.OGG -> Icons.Default.Headphones
                         else -> Icons.Default.Description
                     },
                     contentDescription = null,

@@ -7,7 +7,8 @@ import java.io.File
 enum class NoteFileType(val extension: String, val displayName: String, val a11yLabel: String) {
     XOPP("xopp", "XOPP", "Xournal++ note"),
     XOJ("xoj", "XOJ", "Legacy XOJ note"),
-    PDF("pdf", "PDF", "PDF document")
+    PDF("pdf", "PDF", "PDF document"),
+    OGG("ogg", "AUDIO", "Audio recording")
 }
 
 /**
@@ -81,7 +82,7 @@ data class NoteDocument(
     val fileType: NoteFileType = resolveFileType(file)
 
     val hasAudio: Boolean
-        get() = fileType != NoteFileType.PDF && audioCount > 0
+        get() = fileType != NoteFileType.PDF && fileType != NoteFileType.OGG && audioCount > 0
 
     val lastModifiedFormatted: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
         explicitLastModifiedFormatted ?: if (lastModifiedMs > 0L) FormatUtils.formatDateTimeMedium(lastModifiedMs) else ""
@@ -127,6 +128,7 @@ data class NoteDocument(
             return when {
                 name.endsWith(".xoj", ignoreCase = true) -> NoteFileType.XOJ
                 name.endsWith(".pdf", ignoreCase = true) -> NoteFileType.PDF
+                name.endsWith(".ogg", ignoreCase = true) -> NoteFileType.OGG
                 else -> NoteFileType.XOPP
             }
         }

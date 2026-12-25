@@ -61,7 +61,11 @@ class BackupEngine(
     private val env: LinuxEnvironment? = null,
     private val vault: CredentialsVault = CredentialsVault.getInstance(context),
     private val syncDb: SyncDatabase = SyncDatabase.getInstance(context),
-    private val conflictManager: ConflictPersistenceManager = ConflictPersistenceManager.getInstance(context)
+    private val conflictManager: ConflictPersistenceManager = ConflictPersistenceManager.getInstance(context),
+    private val onNotesChanged: (suspend () -> Unit)? = {
+        dev.ilamparithi.aournalpp.data.DocumentRepository.invalidateAllCaches()
+        dev.ilamparithi.aournalpp.data.DocumentRepository.getInstance(context).syncAudioFolderIndex()
+    }
 ) {
     companion object {
         private const val TAG = "BackupEngine"
@@ -905,6 +909,18 @@ class BackupEngine(
             // Step 10: Record Conflicts
             conflictManager.updateConflictsForService(serviceConfig.id, conflicts)
 
+            // Refresh document caches and audio index when sync changed local files so
+            // missing-audio badges and the Audio folder reflect restored/deleted clips immediately.
+            if (filesDownloaded.get() > 0 || filesDeletedLocally > 0) {
+                try {
+                    onNotesChanged?.invoke()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to refresh caches/audio index after sync", e)
+                }
+            }
+
             // Update service status in vault using latest persisted snapshot so mid-sync
             // OAuth token refreshes and TOFU host key updates are never overwritten.
             val latestService = vault.getService(serviceConfig.id) ?: serviceConfig
@@ -1033,6 +1049,15 @@ class BackupEngine(
                 ?.onMassDeletionResolved(hold.serviceId)
                 ?: dev.ilamparithi.aournalpp.notifications.SyncAlertStore.getInstance(context)
                     .clearMassDeletionHold(hold.serviceId)
+            if (processed > 0) {
+                try {
+                    onNotesChanged?.invoke()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to refresh caches/audio index after mass deletion resolution", e)
+                }
+            }
             Result.success(processed)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

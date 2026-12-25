@@ -33,6 +33,16 @@ object AudioFolderPolicy {
     }
 
     /**
+     * Lists lowercase filenames of all `.ogg` recordings currently present in [audioDir].
+     */
+    fun listAudioFileNamesLower(audioDir: File): Set<String> {
+        if (!audioDir.exists() || !audioDir.isDirectory) return emptySet()
+        return audioDir.listFiles { f ->
+            f.isFile && f.extension.equals("ogg", ignoreCase = true)
+        }?.map { it.name.lowercase() }?.toSet() ?: emptySet()
+    }
+
+    /**
      * Computes how many unique referenced audio filenames from a `.xopp`/`.xoj` note
      * are missing from [existingAudioFileNamesLower]. Always returns `0` for PDFs.
      */

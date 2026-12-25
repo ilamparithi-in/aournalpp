@@ -60,8 +60,10 @@ fun rememberNoteThumbnail(
 ): State<ImageBitmap?> {
     val context = LocalContext.current
     val useEmbedded = preferEmbeddedOnly && !showLastPage
-    val initialCached = remember(note.path, note.lastModifiedMs, useEmbedded, highQuality, showLastPage, thumbnailManager) {
-        if (useEmbedded) {
+    val initialCached = remember(note.path, note.lastModifiedMs, note.fileType, useEmbedded, highQuality, showLastPage, thumbnailManager) {
+        if (note.fileType == NoteFileType.OGG) {
+            null
+        } else if (useEmbedded) {
             thumbnailManager.getCachedEmbeddedPreview(note.file, note.lastModifiedMs)
                 ?: thumbnailManager.getCachedThumbnail(note.file, note.lastModifiedMs, highQuality = false, lastPage = false)
         } else {
@@ -71,8 +73,12 @@ fun rememberNoteThumbnail(
     }
     return produceState<ImageBitmap?>(
         initialValue = initialCached,
-        key1 = "${note.path}_${note.lastModifiedMs}_${showLastPage}_${highQuality}_$useEmbedded"
+        key1 = "${note.path}_${note.lastModifiedMs}_${note.fileType}_${showLastPage}_${highQuality}_$useEmbedded"
     ) {
+        if (note.fileType == NoteFileType.OGG) {
+            value = null
+            return@produceState
+        }
         if (initialCached != null) {
             value = initialCached
             return@produceState

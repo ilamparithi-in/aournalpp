@@ -36,6 +36,30 @@ class AudioFolderPolicyTest {
     }
 
     @Test
+    fun listAudioFileNamesLowerFiltersOggFilesAndHandlesMissingDirectory() {
+        val missingDir = File(tempFolder.root, "does-not-exist")
+        assertTrue(AudioFolderPolicy.listAudioFileNamesLower(missingDir).isEmpty())
+
+        val audioDir = tempFolder.newFolder("Audio")
+        File(audioDir, "Clip_A.OGG").writeBytes(byteArrayOf(1))
+        File(audioDir, "clip_b.ogg").writeBytes(byteArrayOf(2))
+        File(audioDir, ".aoppfolder").writeText("audio")
+        File(audioDir, "notes.xopp").writeText("")
+        File(audioDir, "nested.ogg").mkdirs()
+
+        val found = AudioFolderPolicy.listAudioFileNamesLower(audioDir)
+        assertEquals(setOf("clip_a.ogg", "clip_b.ogg"), found)
+        assertEquals(
+            0,
+            AudioFolderPolicy.computeMissingAudioCount("xopp", listOf("clip_a.ogg", "CLIP_B.OGG"), found)
+        )
+        assertEquals(
+            1,
+            AudioFolderPolicy.computeMissingAudioCount("xopp", listOf("clip_a.ogg", "restored_later.ogg"), found)
+        )
+    }
+
+    @Test
     fun resolveAudioLinksPrioritizesXoppRefsExcludesPdfAndUsesVorbisFallback() {
         val notesRoot = "/notes"
         val noteA = IndexedNoteEntity(

@@ -41,12 +41,12 @@ object AccessibilityUtils {
         if (isPinned) {
             parts.add("Pinned")
         }
-        if (isEmpty && fileType != NoteFileType.PDF) {
+        if (isEmpty && fileType != NoteFileType.PDF && fileType != NoteFileType.OGG) {
             parts.add("Empty")
         }
         parts.add(title)
         parts.add(typeLabel)
-        if (fileType != NoteFileType.PDF && audioCount > 0) {
+        if (fileType != NoteFileType.PDF && fileType != NoteFileType.OGG && audioCount > 0) {
             parts.add(
                 if (audioCount == 1) "1 audio recording" else "$audioCount audio recordings"
             )

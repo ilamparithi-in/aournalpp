@@ -31,6 +31,7 @@ fun getFileTypeColor(fileType: NoteFileType): Color {
         NoteFileType.XOPP -> Color(0xFF3F51B5) // Indigo Blue (.xopp)
         NoteFileType.XOJ -> Color(0xFFE65100)  // Deep Orange / Warm Amber (.xoj)
         NoteFileType.PDF -> Color(0xFFD32F2F)  // Crimson Red (.pdf)
+        NoteFileType.OGG -> AudioBadgeContainerColor // Teal (.ogg audio recording)
     }
 }
 

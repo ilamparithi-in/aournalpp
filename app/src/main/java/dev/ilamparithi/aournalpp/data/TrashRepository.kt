@@ -32,6 +32,7 @@ class TrashRepository(
     companion object {
         const val TRASH_DIR_NAME = ".Trash"
         const val TRASH_MANIFEST_FILE = ".trash_manifest.json"
+        val TRASH_AUDIO_EXTENSIONS = setOf("ogg")
         private val manifestLock = Any()
 
         /**
@@ -376,15 +377,16 @@ class TrashRepository(
             }
         }
         val nowMs = System.currentTimeMillis()
-        allFiles.filter { it.isFile && isOpenableFile(it) }
+        allFiles.filter { it.isFile && (isOpenableFile(it) || it.extension.lowercase() in TRASH_AUDIO_EXTENSIONS) }
             .map { file ->
+                val isAudio = file.extension.lowercase() in TRASH_AUDIO_EXTENSIONS
                 val (originalPath, _) = extractManifestEntry(manifest, file.name)
                 val lastModMs = file.lastModified()
                 val sizeBytes = file.length()
                 val lastModFormatted = if (lastModMs > 0L) dev.ilamparithi.aournalpp.utils.FormatUtils.formatDateTimeMedium(lastModMs) else ""
                 val sizeFormatted = if (sizeBytes > 0L) dev.ilamparithi.aournalpp.utils.FormatUtils.formatFileSize(sizeBytes) else ""
                 val fuzzyFormatted = if (lastModMs > 0L) NoteDocument.formatFuzzyTime(lastModMs, lastModFormatted, nowMs) else ""
-                val hasTrashedAutosave = !originalPath.isNullOrBlank() && run {
+                val hasTrashedAutosave = !isAudio && !originalPath.isNullOrBlank() && run {
                     val origFile = File(originalPath)
                     val parent = origFile.parent ?: return@run false
                     val base = origFile.nameWithoutExtension
@@ -397,7 +399,7 @@ class TrashRepository(
                         "$parent/.$base.$ext~"
                     ).any { it in trashedAutosavePaths }
                 }
-                val isEmpty = !hasTrashedAutosave && isEmptyNoteCheck(file)
+                val isEmpty = !isAudio && !hasTrashedAutosave && isEmptyNoteCheck(file)
                 NoteDocument(
                     file = file,
                     title = resolveDisplayName(file.name, originalPath),

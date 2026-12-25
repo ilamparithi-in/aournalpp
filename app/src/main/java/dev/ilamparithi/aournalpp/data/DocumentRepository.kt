@@ -302,22 +302,9 @@ class DocumentRepository internal constructor(
         )
     }
 
-    private suspend fun getCachedAudioFileNamesLower(): Set<String> = try {
-        val fromDb = audioIndexDao.getAllFileNames().map { it.lowercase() }.toSet()
-        if (fromDb.isNotEmpty()) {
-            fromDb
-        } else {
-            val audioDir = env.getAudioDirectory()
-            if (audioDir.exists() && audioDir.isDirectory) {
-                audioDir.listFiles { f -> f.isFile && f.extension.equals("ogg", ignoreCase = true) }
-                    ?.map { it.name.lowercase() }
-                    ?.toSet() ?: emptySet()
-            } else {
-                emptySet()
-            }
-        }
-    } catch (e: Exception) {
-        if (e is CancellationException) throw e
+    private fun getCachedAudioFileNamesLower(): Set<String> = try {
+        dev.ilamparithi.aournalpp.data.audio.AudioFolderPolicy.listAudioFileNamesLower(env.getAudioDirectory())
+    } catch (_: Exception) {
         emptySet()
     }
 
@@ -1417,10 +1404,18 @@ class DocumentRepository internal constructor(
         trashRepository.moveFolderToTrash(folder)
 
     suspend fun restoreTrashItems(trashFileNames: List<String>): Result<Int> =
-        trashRepository.restoreTrashItems(trashFileNames)
+        trashRepository.restoreTrashItems(trashFileNames).also { res ->
+            if (res.getOrDefault(0) > 0) {
+                syncAudioFolderIndex()
+            }
+        }
 
     suspend fun restoreFolderFromTrash(trashFolderName: String): Result<File> =
-        trashRepository.restoreFolderFromTrash(trashFolderName)
+        trashRepository.restoreFolderFromTrash(trashFolderName).also { res ->
+            if (res.isSuccess) {
+                syncAudioFolderIndex()
+            }
+        }
 
     suspend fun scanTrash(): List<NoteDocument> =
         trashRepository.scanTrash()
@@ -1429,10 +1424,18 @@ class DocumentRepository internal constructor(
         trashRepository.findTrashedNoteForRestore(note)
 
     suspend fun restoreFromTrash(note: NoteDocument): Result<File> =
-        trashRepository.restoreFromTrash(note)
+        trashRepository.restoreFromTrash(note).also { res ->
+            if (res.isSuccess) {
+                syncAudioFolderIndex()
+            }
+        }
 
     suspend fun restoreMultipleFromTrash(notes: List<NoteDocument>): Result<Int> =
-        trashRepository.restoreMultipleFromTrash(notes)
+        trashRepository.restoreMultipleFromTrash(notes).also { res ->
+            if (res.getOrDefault(0) > 0) {
+                syncAudioFolderIndex()
+            }
+        }
 
     suspend fun deletePermanently(notes: List<NoteDocument>): Result<Int> =
         trashRepository.deletePermanently(notes)
@@ -2159,7 +2162,7 @@ class DocumentRepository internal constructor(
      */
     suspend fun enrichNotesWithAudioMeta(notes: List<NoteDocument>): List<NoteDocument> {
         if (notes.isEmpty()) return notes
-        val nonPdfNotes = notes.filter { it.fileType != NoteFileType.PDF }
+        val nonPdfNotes = notes.filter { it.fileType != NoteFileType.PDF && it.fileType != NoteFileType.OGG }
         if (nonPdfNotes.isEmpty()) return notes
 
         val canonicalByNotePath = HashMap<String, String>(nonPdfNotes.size)
@@ -2181,29 +2184,25 @@ class DocumentRepository internal constructor(
         }
 
         val staleEntities = mutableListOf<IndexedNoteEntity>()
+        val staleMissingCounts = mutableListOf<Pair<String, Int>>()
         val freshAudioNames by lazy {
             try {
-                val audioDir = env.getAudioDirectory()
-                if (audioDir.exists() && audioDir.isDirectory) {
-                    audioDir.listFiles { f -> f.isFile && f.extension.equals("ogg", ignoreCase = true) }
-                        ?.map { it.name.lowercase() }
-                        ?.toSet() ?: emptySet()
-                } else {
-                    emptySet()
-                }
+                dev.ilamparithi.aournalpp.data.audio.AudioFolderPolicy.listAudioFileNamesLower(env.getAudioDirectory())
             } catch (_: Exception) {
                 emptySet()
             }
         }
 
         val enriched = notes.map { note ->
-            if (note.fileType == NoteFileType.PDF) return@map note
+            if (note.fileType == NoteFileType.PDF || note.fileType == NoteFileType.OGG) return@map note
             val canonical = canonicalByNotePath[note.path] ?: return@map note
             val existingMeta = metaByCanonical[canonical]
 
+            var rebuiltThisPass = false
             val meta = if (existingMeta != null && existingMeta.lastModifiedMs == note.lastModifiedMs) {
                 existingMeta
             } else if (!note.isHidden && note.file.isFile) {
+                rebuiltThisPass = true
                 val folderCanonical = note.file.parentFile?.let { canonicalOf(it) } ?: ""
                 val rebuilt = buildIndexedNoteEntity(
                     file = note.file,
@@ -2227,12 +2226,28 @@ class DocumentRepository internal constructor(
 
             if (meta == null) return@map note
 
-            val firstFile = dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser
+            val audioRefs = dev.ilamparithi.aournalpp.data.audio.XoppAudioRefParser
                 .decodeAudioFiles(meta.audioFilesCsv)
-                .firstOrNull()
+            val firstFile = audioRefs.firstOrNull()
+            // Re-verify missingAudioCount against the live Audio directory for notes with
+            // linked audio even when the .xopp mtime is unchanged (e.g., after Trash restore
+            // or cloud sync restores .ogg files externally).
+            val liveMissingCount = if (!rebuiltThisPass && meta.audioCount > 0) {
+                val computed = dev.ilamparithi.aournalpp.data.audio.AudioFolderPolicy.computeMissingAudioCount(
+                    extension = note.file.extension,
+                    referencedFileNames = audioRefs,
+                    existingAudioFileNamesLower = freshAudioNames
+                )
+                if (computed != meta.missingAudioCount) {
+                    staleMissingCounts.add(meta.path to computed)
+                }
+                computed
+            } else {
+                meta.missingAudioCount
+            }
             val effectiveIsEmpty = !note.isHidden && note.autosaveInfo == null && meta.isEmpty
             if (note.audioCount == meta.audioCount &&
-                note.missingAudioCount == meta.missingAudioCount &&
+                note.missingAudioCount == liveMissingCount &&
                 note.firstAudioFileName == firstFile &&
                 note.isEmpty == effectiveIsEmpty
             ) {
@@ -2240,7 +2255,7 @@ class DocumentRepository internal constructor(
             } else {
                 note.copy(
                     audioCount = meta.audioCount,
-                    missingAudioCount = meta.missingAudioCount,
+                    missingAudioCount = liveMissingCount,
                     firstAudioFileName = firstFile,
                     isEmpty = effectiveIsEmpty
                 )
@@ -2250,6 +2265,15 @@ class DocumentRepository internal constructor(
         if (staleEntities.isNotEmpty()) {
             try {
                 noteIndexDao.upsertNotes(staleEntities)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
+        }
+        if (staleMissingCounts.isNotEmpty()) {
+            try {
+                for ((path, count) in staleMissingCounts) {
+                    noteIndexDao.updateMissingAudioCount(path, count)
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
             }

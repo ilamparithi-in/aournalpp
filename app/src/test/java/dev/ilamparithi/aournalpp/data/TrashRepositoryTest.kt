@@ -169,4 +169,42 @@ class TrashRepositoryTest {
         assertFalse(trashed.getValue("inked.xopp").isEmpty)
         assertFalse(trashed.getValue("with_auto.xopp").isEmpty)
     }
+
+    @Test
+    fun testScanTrashIncludesAudioFilesAsNonEmptyAndRestoresToAudioFolder() = runBlocking {
+        val audioDir = File(notesDir, "Audio").apply { mkdirs() }
+        val audioFile = File(audioDir, "2026-12-23_03-05-19.ogg").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        val originalMtime = 1797975328000L
+        audioFile.setLastModified(originalMtime)
+
+        val repo = TrashRepository(
+            notesDirectoryProvider = { notesDir },
+            isOpenableFile = { it.extension in setOf("xopp", "xoj", "pdf") },
+            isEmptyNoteCheck = { true } // Even if predicate returns true, audio must never be flagged empty
+        )
+
+        val receipt = repo.moveToTrash(
+            listOf(
+                NoteDocument(
+                    file = audioFile,
+                    title = audioFile.name,
+                    path = audioFile.absolutePath,
+                    lastModifiedMs = audioFile.lastModified(),
+                    sizeBytes = audioFile.length()
+                )
+            )
+        ).getOrThrow()
+
+        val trashed = repo.scanTrash()
+        assertEquals(1, trashed.size)
+        assertEquals("2026-12-23_03-05-19.ogg", trashed[0].title)
+        assertEquals(dev.ilamparithi.aournalpp.model.NoteFileType.OGG, trashed[0].fileType)
+        assertFalse(trashed[0].isEmpty)
+
+        val restoreRes = repo.restoreTrashItems(receipt.trashFileNames)
+        assertEquals(1, restoreRes.getOrThrow())
+        assertTrue(audioFile.exists())
+        assertEquals(originalMtime, audioFile.lastModified())
+        assertTrue(repo.scanTrash().isEmpty())
+    }
 }
