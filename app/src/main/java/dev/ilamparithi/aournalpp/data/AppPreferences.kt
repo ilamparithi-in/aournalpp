@@ -23,6 +23,10 @@ object AppPreferences {
     const val PREF_THUMBNAIL_PAGE_MODE = "pref_thumbnail_page_mode"
     const val THUMBNAIL_PAGE_FIRST = "first"
     const val THUMBNAIL_PAGE_LAST = "last"
+    const val PREF_FOLDER_ACCENT_THEMING = "pref_folder_accent_theming"
+    const val DEFAULT_FOLDER_ACCENT_THEMING = true
+    const val PREF_FOLDER_PALETTE_STYLE = "pref_folder_palette_style"
+    const val DEFAULT_FOLDER_PALETTE_STYLE = "expressive"
     val DEFAULT_FILE_TYPES = setOf("xopp", "pdf", "xoj")
     val ALL_NOTE_FILE_TYPES = setOf(NoteFileType.XOPP, NoteFileType.XOJ, NoteFileType.PDF)
 
@@ -36,6 +40,56 @@ object AppPreferences {
 
     fun isLastPagePreviewEnabled(context: Context): Boolean =
         isLastPageMode(getThumbnailPageMode(getGeneral(context)))
+
+    fun isFolderAccentThemingEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(PREF_FOLDER_ACCENT_THEMING, DEFAULT_FOLDER_ACCENT_THEMING)
+
+    fun isFolderAccentThemingEnabled(context: Context): Boolean =
+        isFolderAccentThemingEnabled(getGeneral(context))
+
+    fun getFolderPaletteStyleKey(prefs: SharedPreferences): String =
+        prefs.getString(PREF_FOLDER_PALETTE_STYLE, DEFAULT_FOLDER_PALETTE_STYLE)
+            ?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_FOLDER_PALETTE_STYLE
+
+    fun getFolderPaletteStyleKey(context: Context): String =
+        getFolderPaletteStyleKey(getGeneral(context))
+
+    @Composable
+    fun rememberFolderPaletteStyleKey(context: Context = LocalContext.current): String {
+        val prefs = remember(context) { getGeneral(context) }
+        val state = remember(prefs) {
+            androidx.compose.runtime.mutableStateOf(getFolderPaletteStyleKey(prefs))
+        }
+        androidx.compose.runtime.DisposableEffect(prefs) {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+                if (key == PREF_FOLDER_PALETTE_STYLE) {
+                    state.value = getFolderPaletteStyleKey(sp)
+                }
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+        return state.value
+    }
+
+    @Composable
+    fun rememberFolderAccentThemingEnabled(context: Context = LocalContext.current): Boolean {
+        val prefs = remember(context) { getGeneral(context) }
+        val state = remember(prefs) {
+            androidx.compose.runtime.mutableStateOf(isFolderAccentThemingEnabled(prefs))
+        }
+        androidx.compose.runtime.DisposableEffect(prefs) {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+                if (key == PREF_FOLDER_ACCENT_THEMING) {
+                    state.value = isFolderAccentThemingEnabled(sp)
+                }
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+        return state.value
+    }
 
     fun loadEnabledFileTypes(prefs: SharedPreferences): Set<NoteFileType> {
         val raw = prefs.getStringSet(PREF_VISIBLE_FILE_TYPES, DEFAULT_FILE_TYPES)

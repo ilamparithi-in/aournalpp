@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -85,9 +86,7 @@ fun FolderCard(
     actionLabels: FolderActionLabels = rememberFolderActionLabels()
 ) {
     var showFolderMenu by remember { mutableStateOf(false) }
-    val accentColor = folder.colorHex?.let {
-        try { Color(android.graphics.Color.parseColor(it)) } catch (e: Exception) { null }
-    } ?: MaterialTheme.colorScheme.primary
+    val effectiveColorHex = folder.effectiveColorHex
 
     val a11yFolderDescription = remember(folder) {
         AccessibilityUtils.buildFolderCardA11yDescription(
@@ -154,32 +153,40 @@ fun FolderCard(
         }
     }
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                this.contentDescription = a11yFolderDescription
-                customActions = customActionsList
-            }
-            .combinedClickable(
-                onClick = handleFolderClick,
-                onLongClick = handleFolderLongClick
-            ),
-        shape = RoundedCornerShape(if (isGridView) 16.dp else 12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelectionMode && isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-            } else {
-                accentColor.copy(alpha = 0.12f)
-            }
-        ),
-        border = if (isSelectionMode && isSelected) {
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        }
+    dev.ilamparithi.aournalpp.ui.theme.FolderAccentTheme(
+        colorHex = effectiveColorHex
     ) {
+        val accentColor = MaterialTheme.colorScheme.primary
+        Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    this.contentDescription = a11yFolderDescription
+                    customActions = customActionsList
+                }
+                .combinedClickable(
+                    onClick = handleFolderClick,
+                    onLongClick = handleFolderLongClick
+                ),
+            shape = RoundedCornerShape(if (isGridView) 16.dp else 12.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = when {
+                    isSelectionMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+                    !effectiveColorHex.isNullOrBlank() && dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current ->
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                            .compositeOver(MaterialTheme.colorScheme.surfaceContainer)
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                }
+            ),
+            border = if (isSelectionMode && isSelected) {
+                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            } else if (!effectiveColorHex.isNullOrBlank() && dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+            } else {
+                null
+            }
+        ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -392,6 +399,7 @@ fun FolderCard(
                 )
             }
         }
+    }
     }
 }
 

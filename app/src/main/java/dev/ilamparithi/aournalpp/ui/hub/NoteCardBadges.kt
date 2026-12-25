@@ -85,7 +85,7 @@ fun SelectionCheckboxBadge(
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = contentDescription,
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.padding((size * 0.18f).coerceAtLeast(3.dp))
             )
         }

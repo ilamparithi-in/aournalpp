@@ -1961,14 +1961,9 @@ private fun LinkedNoteContextBanner(
     onOpenNote: (() -> Unit)?,
     onShareZip: (() -> Unit)?
 ) {
-    val defaultAccent = MaterialTheme.colorScheme.primary
-    val accent = remember(group.folderColorHex, defaultAccent) {
-        if (!group.folderColorHex.isNullOrBlank()) {
-            try { Color(group.folderColorHex.toColorInt()) } catch (_: Exception) { defaultAccent }
-        } else {
-            defaultAccent
-        }
-    }
+    val accent = dev.ilamparithi.aournalpp.ui.theme.rememberFolderAccentColor(
+        colorHex = group.folderColorHex
+    )
 
     Surface(
         modifier = Modifier.fillMaxWidth(),

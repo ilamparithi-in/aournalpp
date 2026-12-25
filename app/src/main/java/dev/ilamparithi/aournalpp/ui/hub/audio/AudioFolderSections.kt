@@ -82,16 +82,8 @@ private val EXPAND_BUTTON_SIZE = 34.dp
 private val GROUP_RAIL_STROKE_WIDTH = 2.dp
 
 @Composable
-private fun rememberFolderAccent(colorHex: String?): Color {
-    val defaultAccent = MaterialTheme.colorScheme.primary
-    return remember(colorHex, defaultAccent) {
-        if (!colorHex.isNullOrBlank()) {
-            try { Color(colorHex.toColorInt()) } catch (_: Exception) { defaultAccent }
-        } else {
-            defaultAccent
-        }
-    }
-}
+private fun rememberFolderAccent(colorHex: String?): Color =
+    dev.ilamparithi.aournalpp.ui.theme.rememberFolderAccentColor(colorHex = colorHex)
 
 /**
  * Homepage-style folder pill showing folder icon/emoji + folder name + folder color tint.

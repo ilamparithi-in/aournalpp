@@ -137,6 +137,7 @@
                 <action android:name="com.termux.x11.ACTION_PREFERENCES_CHANGED" />
                 <action android:name="dev.ilamparithi.aournalpp.ACTION_AOURNAL_PREFS_CHANGED" />
                 <action android:name="dev.ilamparithi.aournalpp.ACTION_SYNC_STATE_CHANGED" />
+                <action android:name="dev.ilamparithi.aournalpp.ACTION_FOLDER_META_CHANGED" />
             </intent-filter>
         </receiver>
 

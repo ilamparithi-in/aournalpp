@@ -320,12 +320,6 @@ private fun StandardNoteCardInternal(
         )
     }
 
-    val folderAccentColor = remember(note.folderColorHex) {
-        note.folderColorHex?.let {
-            try { Color(it.toColorInt()) } catch (e: Exception) { null }
-        }
-    } ?: MaterialTheme.colorScheme.primary
-
     val hasActions = onOpenAs != null || onTogglePin != null || onShareExport != null || onExportPdf != null || onSharePdf != null ||
             onShareXopp != null || onRename != null || onDuplicate != null || onCopyMove != null || onDelete != null
 
@@ -363,38 +357,48 @@ private fun StandardNoteCardInternal(
         labels = actionLabels
     )
 
-    val baseModifier = modifier
-        .then(if (enableOuterShadow) Modifier.shadow(elevation = 2.dp, shape = shape) else Modifier)
-        .then(if (applyOuterClip) Modifier.clip(shape) else Modifier)
-        .background(MaterialTheme.colorScheme.surfaceVariant)
-        .border(
-            width = if (isSelected) 2.5.dp else 1.dp,
-            color = if (isSelected) MaterialTheme.colorScheme.primary else folderAccentColor.copy(alpha = 0.25f),
-            shape = shape
-        )
-        .semantics(mergeDescendants = true) {
-            role = Role.Button
-            this.contentDescription = semanticsState.contentDescription
-            customActions = semanticsState.customActions
+    dev.ilamparithi.aournalpp.ui.theme.FolderAccentTheme(
+        colorHex = note.folderColorHex
+    ) {
+        val folderAccentColor = MaterialTheme.colorScheme.primary
+        val isFolderThemed = dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current
+
+        val baseModifier = modifier
+            .then(if (enableOuterShadow) Modifier.shadow(elevation = 2.dp, shape = shape) else Modifier)
+            .then(if (applyOuterClip) Modifier.clip(shape) else Modifier)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                width = if (isSelected) 2.5.dp else 1.dp,
+                color = when {
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    isFolderThemed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+                    else -> folderAccentColor.copy(alpha = 0.25f)
+                },
+                shape = shape
+            )
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                this.contentDescription = semanticsState.contentDescription
+                customActions = semanticsState.customActions
+            }
+
+        val interactiveModifier = if (enableFloatingPreview && !isSelectionMode && !isTrashMode) {
+            baseModifier.floatingPreviewLongPress(
+                note = note,
+                thumbnailFile = thumbnailFile,
+                folderColor = folderAccentColor,
+                initialCornerRadiusDp = initialCornerRadiusDp,
+                onClick = onClick,
+                onLongPressFallback = onLongClick
+            )
+        } else {
+            baseModifier.combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
         }
 
-    val interactiveModifier = if (enableFloatingPreview && !isSelectionMode && !isTrashMode) {
-        baseModifier.floatingPreviewLongPress(
-            note = note,
-            thumbnailFile = thumbnailFile,
-            folderColor = folderAccentColor,
-            initialCornerRadiusDp = initialCornerRadiusDp,
-            onClick = onClick,
-            onLongPressFallback = onLongClick
-        )
-    } else {
-        baseModifier.combinedClickable(
-            onClick = onClick,
-            onLongClick = onLongClick
-        )
-    }
-
-    Box(modifier = interactiveModifier) {
+        Box(modifier = interactiveModifier) {
         // 1. Thumbnail Image or Placeholder
         if (thumbnailImage != null) {
             Image(
@@ -546,10 +550,11 @@ private fun StandardNoteCardInternal(
                 .padding(8.dp)
         )
     }
+    }
 }
 
 /**
- * Floating Details Pill using a palette variant of the folder color with color-coded details.
+ * Floating Details Pill using a MaterialKolor tonal container derived from the folder color.
  */
 @Composable
 fun FloatingDetailsPill(
@@ -558,14 +563,39 @@ fun FloatingDetailsPill(
     externalTrigger: Any? = null,
     modifier: Modifier = Modifier
 ) {
-    val tintedBgColor = folderColor.copy(alpha = 0.22f)
-        .compositeOver(MaterialTheme.colorScheme.surface)
+    val isFolderThemed = dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current
+    val pillBgColor = if (isFolderThemed) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+            .compositeOver(MaterialTheme.colorScheme.surface)
+    } else {
+        folderColor.copy(alpha = 0.22f)
+            .compositeOver(MaterialTheme.colorScheme.surface)
+    }
+    val pillTitleColor = if (isFolderThemed) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val pillAccentColor = if (isFolderThemed) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        folderColor
+    }
+    val pillMetaColor = if (isFolderThemed) {
+        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = tintedBgColor,
+        color = pillBgColor,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, folderColor.copy(alpha = 0.45f)),
+        border = BorderStroke(
+            1.dp,
+            if (isFolderThemed) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else folderColor.copy(alpha = 0.45f)
+        ),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -577,7 +607,7 @@ fun FloatingDetailsPill(
                 text = note.title,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = pillTitleColor,
                 externalTrigger = externalTrigger,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -613,7 +643,7 @@ fun FloatingDetailsPill(
                                 else -> Icons.Default.Folder
                             },
                             contentDescription = null,
-                            tint = folderColor,
+                            tint = pillAccentColor,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -623,7 +653,7 @@ fun FloatingDetailsPill(
                     text = folderDisplayName,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = folderColor,
+                    color = pillAccentColor,
                     externalTrigger = externalTrigger,
                     modifier = Modifier.weight(1f, fill = false)
                 )
@@ -631,13 +661,13 @@ fun FloatingDetailsPill(
                 Text(
                     text = "•",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
+                    color = pillMetaColor
                 )
 
                 Text(
                     text = note.fuzzyLastModified,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = pillMetaColor,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)

@@ -3,8 +3,12 @@ package dev.ilamparithi.aournalpp.ui.settings.screens
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
@@ -36,6 +41,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -111,6 +117,14 @@ fun AppearanceCanvasSettingsScreen(
     // 1. Android App Theme State
     var appThemePref by remember {
         mutableStateOf(generalPrefs.getString(LinuxEnvironment.PREF_KEY_APP_THEME, "system") ?: "system")
+    }
+
+    // 1b. Folder Accent Colors State
+    var folderAccentThemingPref by remember {
+        mutableStateOf(AppPreferences.isFolderAccentThemingEnabled(generalPrefs))
+    }
+    var folderPaletteStylePref by remember {
+        mutableStateOf(AppPreferences.getFolderPaletteStyleKey(generalPrefs))
     }
 
     // 2. GTK Canvas Theme State
@@ -260,6 +274,119 @@ fun AppearanceCanvasSettingsScreen(
                         },
                         showCheckmark = true
                     )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    SettingsSwitchListItem(
+                        headline = stringResource(R.string.pref_folder_accent_theming_title),
+                        supporting = stringResource(R.string.pref_folder_accent_theming_desc),
+                        checked = folderAccentThemingPref,
+                        shape = RoundedCornerShape(16.dp),
+                        onCheckedChange = { isChecked ->
+                            folderAccentThemingPref = isChecked
+                            saveBooleanPref(AppPreferences.PREF_FOLDER_ACCENT_THEMING, isChecked)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(
+                                        if (isChecked) R.string.msg_folder_accent_theming_enabled
+                                        else R.string.msg_folder_accent_theming_disabled
+                                    )
+                                )
+                            }
+                        }
+                    )
+
+                    if (folderAccentThemingPref) {
+                        val selectedPaletteStyle = remember(folderPaletteStylePref) {
+                            dev.ilamparithi.aournalpp.ui.theme.FolderPaletteStyle.fromPrefValue(folderPaletteStylePref)
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pref_folder_palette_style_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.pref_folder_palette_style_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                dev.ilamparithi.aournalpp.ui.theme.FolderPaletteStyle.entries.forEach { option ->
+                                    FilterChip(
+                                        selected = option == selectedPaletteStyle,
+                                        onClick = {
+                                            folderPaletteStylePref = option.prefValue
+                                            saveStringPref(AppPreferences.PREF_FOLDER_PALETTE_STYLE, option.prefValue)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(R.string.msg_folder_palette_style_updated, option.label)
+                                                )
+                                            }
+                                        },
+                                        label = { Text(option.label) }
+                                    )
+                                }
+                            }
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                val samples = listOf(
+                                    "#F44336" to "Red",
+                                    "#3F51B5" to "Indigo",
+                                    "#4CAF50" to "Green",
+                                    "#9C27B0" to "Purple",
+                                    "#E91E63" to "Pink",
+                                    "#FF9800" to "Amber"
+                                )
+                                samples.forEach { (hex, label) ->
+                                    dev.ilamparithi.aournalpp.ui.theme.FolderAccentTheme(
+                                        colorHex = hex,
+                                        enabled = true,
+                                        style = selectedPaletteStyle.paletteStyle
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Folder,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

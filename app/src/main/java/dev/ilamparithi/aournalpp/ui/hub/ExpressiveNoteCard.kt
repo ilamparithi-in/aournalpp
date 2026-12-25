@@ -163,33 +163,40 @@ fun ExpressiveNoteCard(
         labels = actionLabels
     )
 
-    val borderModifier = if (isSelected) {
-        Modifier.border(width = 2.5.dp, color = MaterialTheme.colorScheme.primary, shape = cardShape)
-    } else {
-        Modifier
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                this.contentDescription = semanticsState.contentDescription
-                customActions = semanticsState.customActions
-            }
-            .combinedClickable(
-                onClick = handleCardClick,
-                onLongClick = handleCardLongClick
-            )
-            .then(borderModifier),
-        shape = cardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                .compositeOver(MaterialTheme.colorScheme.surface)
-            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                .compositeOver(MaterialTheme.colorScheme.surface)
-        )
+    dev.ilamparithi.aournalpp.ui.theme.FolderAccentTheme(
+        colorHex = note.folderColorHex
     ) {
+        val isFolderThemed = dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current
+        val borderModifier = when {
+            isSelected -> Modifier.border(width = 2.5.dp, color = MaterialTheme.colorScheme.primary, shape = cardShape)
+            isFolderThemed -> Modifier.border(width = 1.dp, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), shape = cardShape)
+            else -> Modifier
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    this.contentDescription = semanticsState.contentDescription
+                    customActions = semanticsState.customActions
+                }
+                .combinedClickable(
+                    onClick = handleCardClick,
+                    onLongClick = handleCardLongClick
+                )
+                .then(borderModifier),
+            shape = cardShape,
+            colors = CardDefaults.cardColors(
+                containerColor = when {
+                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        .compositeOver(MaterialTheme.colorScheme.surface)
+                    isFolderThemed -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        .compositeOver(MaterialTheme.colorScheme.surface)
+                }
+            )
+        ) {
         if (isGridView) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Thumbnail Preview Header (4:3 aspect ratio)
@@ -523,6 +530,7 @@ fun ExpressiveNoteCard(
                 }
             }
         }
+    }
     }
 }
 

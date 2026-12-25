@@ -549,7 +549,19 @@ fun FloatingToolbarOverlay(
                     }
                 },
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = if (dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+            border = if (dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current) {
+                androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                )
+            } else {
+                null
+            },
             tonalElevation = 6.dp
         ) {
             val reduceMotion = LocalMotionPreferences.current.reduceAnimations

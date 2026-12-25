@@ -68,6 +68,11 @@ class CanvasCommandReceiver : BroadcastReceiver() {
                     actionName = "ACTION_AOURNAL_PREFS_CHANGED"
                 )
             }
+            dev.ilamparithi.aournalpp.data.DocumentRepository.ACTION_FOLDER_META_CHANGED -> {
+                Log.d("CanvasCommandReceiver", "Received ACTION_FOLDER_META_CHANGED in :canvas process")
+                dev.ilamparithi.aournalpp.data.DocumentRepository.invalidateAllCaches()
+                CanvasActivity.notifyFolderMetaChanged()
+            }
             ACTION_SYNC_STATE_CHANGED -> {
                 val isSyncing = intent.getBooleanExtra(EXTRA_IS_SYNCING, false)
                 val serviceName = intent.getStringExtra(EXTRA_SERVICE_NAME)

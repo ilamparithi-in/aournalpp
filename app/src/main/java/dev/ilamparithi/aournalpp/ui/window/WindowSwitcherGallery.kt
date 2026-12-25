@@ -317,16 +317,22 @@ fun WindowPreviewCard(
 ) {
     val context = LocalContext.current
     var fallbackThumbnail by remember(windowInfo.id, windowInfo.title) { mutableStateOf<ImageBitmap?>(null) }
+    var docFolderColorHex by remember(windowInfo.id, windowInfo.title) { mutableStateOf<String?>(null) }
 
-    // Always fetch the document vector thumbnail in the background so background windows
+    // Always fetch the document vector thumbnail & effective folder color in the background so background windows
     // and invalid/leaked previews always have a clean, high-fidelity fallback
     LaunchedEffect(windowInfo.id, windowInfo.title) {
-        if (fallbackThumbnail == null) {
-            withContext(Dispatchers.IO) {
-                try {
-                    val repo = dev.ilamparithi.aournalpp.data.DocumentRepository.getInstance(context)
-                    val doc = repo.findNoteDocumentByTitle(windowInfo.title)
-                    if (doc != null) {
+        withContext(Dispatchers.IO) {
+            try {
+                val repo = dev.ilamparithi.aournalpp.data.DocumentRepository.getInstance(context)
+                val doc = repo.findNoteDocumentByTitle(windowInfo.title)
+                if (doc != null) {
+                    val effectiveColor = doc.file.parentFile?.let { repo.resolveEffectiveFolderColorHex(it) }
+                        ?: doc.folderColorHex
+                    withContext(Dispatchers.Main) {
+                        docFolderColorHex = effectiveColor
+                    }
+                    if (fallbackThumbnail == null) {
                         val thumb = dev.ilamparithi.aournalpp.utils.ThumbnailManager.getOrCreateThumbnailBitmap(context, doc.file, null, doc.lastModifiedMs)
                         if (thumb != null) {
                             withContext(Dispatchers.Main) {
@@ -334,19 +340,24 @@ fun WindowPreviewCard(
                             }
                         }
                     }
-                } catch (_: Exception) {}
-            }
+                }
+            } catch (_: Exception) {}
         }
     }
 
     val isActive = windowInfo.isActive
 
-    val borderColor = if (isActive) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    }
-    val borderWidth = if (isActive) 2.5.dp else 1.dp
+    dev.ilamparithi.aournalpp.ui.theme.FolderAccentTheme(
+        colorHex = docFolderColorHex
+    ) {
+        val borderColor = if (isActive) {
+            MaterialTheme.colorScheme.primary
+        } else if (dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        }
+        val borderWidth = if (isActive) 2.5.dp else 1.dp
 
     Surface(
         modifier = Modifier
@@ -483,5 +494,6 @@ fun WindowPreviewCard(
                 }
             }
         }
+    }
     }
 }

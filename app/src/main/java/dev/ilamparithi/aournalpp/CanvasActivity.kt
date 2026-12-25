@@ -183,6 +183,14 @@ class CanvasActivity : ComponentActivity() {
             instance?.onPreferenceChanged(key)
         }
 
+        fun notifyFolderMetaChanged() {
+            instance?.let { act ->
+                act.runOnUiThread {
+                    act.folderMetaVersionState.intValue++
+                }
+            }
+        }
+
         fun notifySyncStateChanged(isSyncing: Boolean) {
             instance?.let { act ->
                 act.runOnUiThread {
@@ -193,6 +201,7 @@ class CanvasActivity : ComponentActivity() {
     }
 
     internal val preferenceUpdateVersionState = mutableIntStateOf(0)
+    internal val folderMetaVersionState = mutableIntStateOf(0)
     internal val isSyncRunningState = mutableStateOf(false)
 
     @Volatile
@@ -365,6 +374,7 @@ class CanvasActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         preferenceUpdateVersionState.intValue++
+        folderMetaVersionState.intValue++
         isSyncRunningState.value = File(cacheDir, "sync_active.flag").exists()
     }
 

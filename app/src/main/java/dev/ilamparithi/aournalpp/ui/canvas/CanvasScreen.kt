@@ -170,6 +170,9 @@ fun CanvasScreen(
                 val liveTitle by activity.sessionManager.documentTitle.collectAsState()
                 val activePromptTitle by activity.sessionManager.activePromptTitle.collectAsState()
                 val activeWindowId by activity.sessionManager.activeWindowId.collectAsState()
+                val folderMetaVersion by activity.folderMetaVersionState
+                val trackedWindowPaths = remember { mutableStateMapOf<String, String>() }
+                var activeWindowFolderColorHex by remember { mutableStateOf<String?>(null) }
                 val isModalOrDialogOpen by activity.sessionManager.isModalOrDialogOpenFlow.collectAsState()
                 val openWindows by activity.sessionManager.openWindows.collectAsState(initial = emptyList())
                 val windowPreviewCache = viewModel.windowPreviewCache
@@ -234,6 +237,38 @@ fun CanvasScreen(
                             openWindows.indexOfFirst { it.id == win.id }.coerceAtLeast(0)
                         } ?: 0
                     }
+                }
+
+                // Resolve active window's folder color (with ancestor inheritance) off the main thread
+                val activeWindowTitleForColor = currentDisplayWindow?.title?.takeIf { it.isNotBlank() && it != "Xournal++" }
+                    ?: liveTitle
+                    ?: initialTitle
+                LaunchedEffect(currentDisplayWindow?.id, activeWindowTitleForColor, targetPath, folderMetaVersion) {
+                    val resolvedColor = withContext(Dispatchers.IO) {
+                        val repo = DocumentRepository.getInstance(activity)
+                        val notesDir = repo.getRootNotesDirectory()
+                        val resolvedFile = CanvasFolderColorResolver.resolveWindowNoteFile(
+                            windowId = currentDisplayWindow?.id,
+                            windowTitle = activeWindowTitleForColor,
+                            trackedWindowPaths = trackedWindowPaths.toMap(),
+                            launchTargetPath = targetPath,
+                            notesDir = notesDir
+                        )
+                        if (resolvedFile != null) {
+                            val wid = currentDisplayWindow?.id
+                            if (!wid.isNullOrBlank()) {
+                                withContext(Dispatchers.Main) {
+                                    trackedWindowPaths[wid] = resolvedFile.absolutePath
+                                }
+                            }
+                            resolvedFile.parentFile?.let { parentDir ->
+                                repo.resolveEffectiveFolderColorHex(parentDir)
+                            }
+                        } else {
+                            null
+                        }
+                    }
+                    activeWindowFolderColorHex = resolvedColor
                 }
 
                 var hadWindowsOpen by remember { mutableStateOf(false) }
@@ -1533,6 +1568,9 @@ fun CanvasScreen(
 
                         // Floating Toolbar Overlay with Isolated Recomposition Scope (stays on top of window animations)
                         if (toolbarEnabled) {
+                            dev.ilamparithi.aournalpp.ui.theme.FolderAccentTheme(
+                                colorHex = activeWindowFolderColorHex
+                            ) {
                             FloatingToolbarOverlay(
                                 canvasWidthPx = canvasWidthPx,
                                 canvasHeightPx = canvasHeightPx,
@@ -1659,6 +1697,7 @@ fun CanvasScreen(
                                 },
                                 isKeyboardOpen = activity.isKeyboardOpenState.value
                             )
+                            }
                         }
 
                         // Window Switcher Gallery Overlay (Long-press on Window Switcher)

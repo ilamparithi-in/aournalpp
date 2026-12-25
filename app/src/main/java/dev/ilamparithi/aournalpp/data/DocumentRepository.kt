@@ -44,6 +44,8 @@ class DocumentRepository internal constructor(
         const val TRASH_MANIFEST_FILE = TrashRepository.TRASH_MANIFEST_FILE
         const val EMERGENCY_SAVES_DEFAULT_COLOR = "#F44336"
         const val EMERGENCY_SAVES_DEFAULT_ICON = "emergency"
+        const val ACTION_FOLDER_META_CHANGED = "dev.ilamparithi.aournalpp.ACTION_FOLDER_META_CHANGED"
+        const val EXTRA_FOLDER_PATH = "extra_folder_path"
 
         private val cache = DocumentCache()
         private val repoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
@@ -565,7 +567,27 @@ class DocumentRepository internal constructor(
         val rootCanonical: String by lazy { rootNotesDirCanonicalPath }
         val rootAbsolute: String by lazy { rootNotesDirAbsolutePath }
 
+        private val inheritedColorMemo = HashMap<String, String?>()
+        private val effectiveColorMemo = HashMap<String, String?>()
+        private val rootDirFile: File by lazy { getRootNotesDirectory() }
+
         fun folderMeta(dir: File): FolderMetaData = readFolderMeta(dir)
+
+        fun folderInheritedColorHex(dir: File): String? {
+            val key = dir.absolutePath
+            if (inheritedColorMemo.containsKey(key)) return inheritedColorMemo[key]
+            val resolved = folderMetadataManager.resolveInheritedColorHex(dir, rootDirFile)
+            inheritedColorMemo[key] = resolved
+            return resolved
+        }
+
+        fun folderEffectiveColorHex(dir: File): String? {
+            val key = dir.absolutePath
+            if (effectiveColorMemo.containsKey(key)) return effectiveColorMemo[key]
+            val resolved = folderMetadataManager.resolveEffectiveColorHex(dir, rootDirFile)
+            effectiveColorMemo[key] = resolved
+            return resolved
+        }
 
         fun isRoot(dir: File): Boolean {
             val path = dir.absolutePath
@@ -668,6 +690,7 @@ class DocumentRepository internal constructor(
                     file = dir,
                     name = dir.name,
                     colorHex = meta.colorHex,
+                    inheritedColorHex = cache.folderInheritedColorHex(dir),
                     iconEmoji = meta.iconEmoji,
                     iconType = meta.iconType,
                     isEmergencyFolder = isEmergency,
@@ -689,6 +712,7 @@ class DocumentRepository internal constructor(
 
         val isRoot = cache.isRoot(targetDir)
         val targetFolderMeta = if (!isRoot) cache.folderMeta(targetDir) else FolderMetaData()
+        val targetEffectiveColorHex = if (!isRoot) cache.folderEffectiveColorHex(targetDir) else null
 
         val nowMs = System.currentTimeMillis()
         for (file in mainFiles) {
@@ -727,7 +751,7 @@ class DocumentRepository internal constructor(
                     isHidden = false,
                     isPinned = cache.pinnedPaths.contains(filePath),
                     folder = if (isRoot) "Notes Home" else targetDir.name,
-                    folderColorHex = targetFolderMeta.colorHex,
+                    folderColorHex = targetEffectiveColorHex,
                     folderIconEmoji = targetFolderMeta.iconEmoji,
                     folderIconType = targetFolderMeta.iconType,
                     fuzzyLastModified = fuzzyFormatted
@@ -759,7 +783,7 @@ class DocumentRepository internal constructor(
                         autosaveInfo = null,
                         isHidden = true,
                         folder = targetDir.name,
-                        folderColorHex = targetFolderMeta.colorHex,
+                        folderColorHex = targetEffectiveColorHex,
                         folderIconEmoji = targetFolderMeta.iconEmoji,
                         folderIconType = targetFolderMeta.iconType,
                         fuzzyLastModified = fuzzyFormatted
@@ -829,6 +853,7 @@ class DocumentRepository internal constructor(
                             file = dir,
                             name = dir.name,
                             colorHex = meta.colorHex,
+                            inheritedColorHex = cache.folderInheritedColorHex(dir),
                             iconEmoji = meta.iconEmoji,
                             iconType = meta.iconType,
                             isEmergencyFolder = meta.role == "emergency" || isEmergencySavesFolder(dir),
@@ -951,7 +976,7 @@ class DocumentRepository internal constructor(
                     isHidden = file.name.startsWith("."),
                     isPinned = cache.pinnedPaths.contains(filePath),
                     folder = relFolder,
-                    folderColorHex = meta.colorHex,
+                    folderColorHex = parentFile?.let { cache.folderEffectiveColorHex(it) },
                     folderIconEmoji = meta.iconEmoji,
                     folderIconType = meta.iconType,
                     fuzzyLastModified = fuzzyFormatted
@@ -1042,8 +1067,26 @@ class DocumentRepository internal constructor(
         return Result.success(newDir)
     }
 
+    private fun notifyFolderMetaChanged(folderDir: File) {
+        try {
+            val intent = android.content.Intent(ACTION_FOLDER_META_CHANGED).apply {
+                putExtra(EXTRA_FOLDER_PATH, folderDir.absolutePath)
+                setPackage(context.packageName)
+            }
+            context.sendBroadcast(intent)
+        } catch (_: Exception) {}
+    }
+
+    fun resolveInheritedFolderColorHex(folderDir: File): String? =
+        folderMetadataManager.resolveInheritedColorHex(folderDir, getRootNotesDirectory())
+
+    fun resolveEffectiveFolderColorHex(folderDir: File): String? =
+        folderMetadataManager.resolveEffectiveColorHex(folderDir, getRootNotesDirectory())
+
     fun setFolderColor(folderDir: File, colorHex: String?): Result<Unit> =
-        folderMetadataManager.setFolderColor(folderDir, colorHex)
+        folderMetadataManager.setFolderColor(folderDir, colorHex).also {
+            if (it.isSuccess) notifyFolderMetaChanged(folderDir)
+        }
 
     fun setFolderEmoji(folderDir: File, emoji: String?): Result<Unit> =
         folderMetadataManager.setFolderEmoji(folderDir, emoji)
@@ -1061,7 +1104,9 @@ class DocumentRepository internal constructor(
         iconType: String? = null,
         role: String? = null,
         excludeFromRecents: Boolean? = null
-    ): Result<Unit> = folderMetadataManager.updateFolderMeta(folderDir, colorHex, iconEmoji, iconType, role, excludeFromRecents)
+    ): Result<Unit> = folderMetadataManager.updateFolderMeta(folderDir, colorHex, iconEmoji, iconType, role, excludeFromRecents).also {
+        if (it.isSuccess) notifyFolderMetaChanged(folderDir)
+    }
 
     suspend fun renameFolder(folderDir: File, newFolderName: String): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
@@ -1142,6 +1187,7 @@ class DocumentRepository internal constructor(
             file = dir,
             name = dir.name,
             colorHex = meta.colorHex,
+            inheritedColorHex = cache.folderInheritedColorHex(dir),
             iconEmoji = meta.iconEmoji,
             iconType = meta.iconType,
             isEmergencyFolder = isEmergency,
@@ -1172,6 +1218,7 @@ class DocumentRepository internal constructor(
                         file = sub,
                         name = sub.name,
                         colorHex = meta.colorHex,
+                        inheritedColorHex = cache.folderInheritedColorHex(sub),
                         iconEmoji = meta.iconEmoji,
                         iconType = meta.iconType,
                         isEmergencyFolder = isEmergency,
@@ -2138,7 +2185,7 @@ class DocumentRepository internal constructor(
                                 isHidden = isHiddenOrBackup,
                                 isPinned = cache.pinnedPaths.contains(filePath),
                                 folder = if (cache.isRoot(dir)) "Notes Home" else dir.name,
-                                folderColorHex = meta.colorHex,
+                                folderColorHex = if (cache.isRoot(dir)) null else cache.folderEffectiveColorHex(dir),
                                 folderIconEmoji = meta.iconEmoji,
                                 folderIconType = meta.iconType,
                                 fuzzyLastModified = fuzzyFormatted
@@ -2329,7 +2376,7 @@ class DocumentRepository internal constructor(
                         isHidden = false,
                         isPinned = cache.pinnedPaths.contains(file.absolutePath),
                         folder = relFolder,
-                        folderColorHex = meta.colorHex,
+                        folderColorHex = if (canonicalOf(parentDir) == rootCanon) null else cache.folderEffectiveColorHex(parentDir),
                         folderIconEmoji = meta.iconEmoji,
                         folderIconType = meta.iconType,
                         isEmpty = true,
@@ -2381,7 +2428,7 @@ class DocumentRepository internal constructor(
             isHidden = file.name.startsWith("."),
             isPinned = cache.pinnedPaths.contains(filePath),
             folder = if (isRoot) "Notes Home" else parentDir.name,
-            folderColorHex = parentMeta.colorHex,
+            folderColorHex = if (isRoot) null else cache.folderEffectiveColorHex(parentDir),
             folderIconEmoji = parentMeta.iconEmoji,
             folderIconType = parentMeta.iconType,
             lastOpenedMs = lastOpened,

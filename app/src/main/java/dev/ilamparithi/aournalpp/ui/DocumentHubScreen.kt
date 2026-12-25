@@ -496,7 +496,7 @@ fun DocumentHubScreen(
                 query = searchQuery,
                 folderMetaLookup = { dir ->
                     val meta = repository.getFolderItem(dir)
-                    Triple(meta.colorHex, meta.iconEmoji, meta.iconType)
+                    Triple(meta.effectiveColorHex, meta.iconEmoji, meta.iconType)
                 }
             )
         }
@@ -545,7 +545,8 @@ fun DocumentHubScreen(
         }
     }
 
-    val currentFolderItem = remember(currentDirectory, isRootDirectory) {
+    val cacheRevision = repository.getCacheRevision()
+    val currentFolderItem = remember(currentDirectory, isRootDirectory, cacheRevision) {
         if (!isRootDirectory) repository.getFolderItem(currentDirectory) else null
     }
     val noteActionLabels = rememberNoteActionLabels()
@@ -565,9 +566,19 @@ fun DocumentHubScreen(
     val pullRefreshState = rememberPullToRefreshState()
     val currentDisplayNotes = if (isViewingTrash) trashedNotes else notes
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    val activeHubFolderColorHex = if (!isRootDirectory && !isViewingTrash) {
+        currentFolderItem?.effectiveColorHex
+    } else {
+        null
+    }
+
+    dev.ilamparithi.aournalpp.ui.theme.FolderAccentTheme(
+        colorHex = activeHubFolderColorHex
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             DocumentHubTopBar(
@@ -1713,6 +1724,7 @@ fun DocumentHubScreen(
         )
     }
 }
+    }
 
         // Dialogs
         if (showPermissionDialog && !hasPermission) {

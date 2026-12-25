@@ -1402,6 +1402,13 @@
     <string name="pref_cat_appearance_canvas_desc">App theme, GTK canvas theme, wallpaper &amp; animations</string>
     <string name="pref_app_theme_title">Android App Theme</string>
     <string name="pref_app_theme_desc">Material You dynamic theming and color styling</string>
+    <string name="pref_folder_accent_theming_title">Folder Accent Colors</string>
+    <string name="pref_folder_accent_theming_desc">Tint note cards, folder chrome, and the canvas floating toolbar using each folder\'s color (inherited by subfolders).</string>
+    <string name="pref_folder_palette_style_title">Folder Palette Style</string>
+    <string name="pref_folder_palette_style_desc">Choose how MaterialKolor derives folder tones and containers from the picked color.</string>
+    <string name="msg_folder_palette_style_updated">Folder palette style set to %1$s</string>
+    <string name="msg_folder_accent_theming_enabled">Folder accent theming enabled</string>
+    <string name="msg_folder_accent_theming_disabled">Folder accent theming disabled</string>
     <string name="pref_theme_system">System</string>
     <string name="pref_theme_light">Light</string>
     <string name="pref_theme_dark">Dark</string>

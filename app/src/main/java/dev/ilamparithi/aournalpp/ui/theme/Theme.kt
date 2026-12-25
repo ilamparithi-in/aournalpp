@@ -17,6 +17,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences
 import dev.ilamparithi.aournalpp.ui.animation.M3Transitions
 import dev.ilamparithi.aournalpp.ui.animation.ProvideMotionPreferences
@@ -91,6 +92,24 @@ private val DarkColors = darkColorScheme(
     inverseSurface = md_theme_dark_inverseSurface,
     inversePrimary = md_theme_dark_inversePrimary,
 )
+
+/**
+ * Provides the resolved app dark-theme boolean once at the theme root so nested composables
+ * do not register duplicate `SharedPreferences` listeners.
+ */
+val LocalAppDarkTheme = compositionLocalOf<Boolean?> { null }
+
+/**
+ * Provides the folder accent theming toggle once at the theme root so scrolling cards
+ * do not register duplicate `SharedPreferences` listeners.
+ */
+val LocalFolderAccentThemingEnabled = compositionLocalOf<Boolean?> { null }
+
+/**
+ * Provides the selected MaterialKolor [com.materialkolor.PaletteStyle] once at the theme root
+ * so scrolling cards do not register duplicate `SharedPreferences` listeners.
+ */
+val LocalFolderPaletteStyle = compositionLocalOf<com.materialkolor.PaletteStyle?> { null }
 
 @Composable
 fun rememberAppDarkTheme(context: Context = LocalContext.current): Boolean {
@@ -172,6 +191,12 @@ fun AournalppTheme(
         }
     }
 
+    val folderAccentThemingEnabled = AppPreferences.rememberFolderAccentThemingEnabled()
+    val folderPaletteStyleKey = AppPreferences.rememberFolderPaletteStyleKey()
+    val folderPaletteStyle = remember(folderPaletteStyleKey) {
+        FolderPaletteStyle.fromPrefValue(folderPaletteStyleKey).paletteStyle
+    }
+
     // Wrap ProvideMotionPreferences OUTSIDE MaterialTheme so motionScheme reacts live to both
     // the in-app "Reduce animations" setting and Android's Accessibility "Remove animations" flags.
     ProvideMotionPreferences {
@@ -182,7 +207,12 @@ fun AournalppTheme(
             colorScheme = colorScheme,
             motionScheme = activeMotionScheme
         ) {
-            CompositionLocalProvider(LocalOverscrollFactory provides overscrollFactory) {
+            CompositionLocalProvider(
+                LocalOverscrollFactory provides overscrollFactory,
+                LocalAppDarkTheme provides useDarkTheme,
+                LocalFolderAccentThemingEnabled provides folderAccentThemingEnabled,
+                LocalFolderPaletteStyle provides folderPaletteStyle
+            ) {
                 content()
             }
         }

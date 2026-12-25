@@ -519,7 +519,11 @@ fun DocumentHubTopBar(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = if (isSubfolder && dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current) {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
                         titleContentColor = MaterialTheme.colorScheme.onSurface
                     )
                 )

@@ -1345,50 +1345,55 @@ private fun EnlargedContinueHeroSection(
         ThumbnailManager.getCachedThumbnailFile(note.file, note.lastModifiedMs, highQuality = false, lastPage = showLastPage)
     }
 
-    val heroFolderAccent = remember(note.folderColorHex) {
-        note.folderColorHex?.let {
-            try { Color(it.toColorInt()) } catch (e: Exception) { null }
-        }
-    } ?: MaterialTheme.colorScheme.primary
-
-    val resumeActionLabel = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_hero_resume_action)
-    val a11yHeroDescription = remember(note) {
-        AccessibilityUtils.buildNoteCardA11yDescription(
-            title = note.title,
-            fileType = note.fileType,
-            folderName = note.folder,
-            lastModified = note.fuzzyLastModified,
-            isPinned = note.isPinned
-        )
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .scale(cardScale)
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                this.contentDescription = a11yHeroDescription
-                customActions = listOf(
-                    CustomAccessibilityAction(resumeActionLabel) {
-                        handleResume()
-                        true
-                    }
-                )
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = handleResume
-            ),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = heroFolderAccent.copy(alpha = 0.14f)
-                .compositeOver(MaterialTheme.colorScheme.surface)
-        ),
-        border = BorderStroke(1.dp, heroFolderAccent.copy(alpha = 0.35f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    dev.ilamparithi.aournalpp.ui.theme.FolderAccentTheme(
+        colorHex = note.folderColorHex
     ) {
+        val heroFolderAccent = MaterialTheme.colorScheme.primary
+        val isHeroFolderThemed = dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current
+
+        val resumeActionLabel = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_hero_resume_action)
+        val a11yHeroDescription = remember(note) {
+            AccessibilityUtils.buildNoteCardA11yDescription(
+                title = note.title,
+                fileType = note.fileType,
+                folderName = note.folder,
+                lastModified = note.fuzzyLastModified,
+                isPinned = note.isPinned
+            )
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .scale(cardScale)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    this.contentDescription = a11yHeroDescription
+                    customActions = listOf(
+                        CustomAccessibilityAction(resumeActionLabel) {
+                            handleResume()
+                            true
+                        }
+                    )
+                }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = handleResume
+                ),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (isHeroFolderThemed) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
+                } else {
+                    heroFolderAccent.copy(alpha = 0.14f)
+                        .compositeOver(MaterialTheme.colorScheme.surface)
+                }
+            ),
+            border = BorderStroke(1.dp, heroFolderAccent.copy(alpha = 0.35f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1506,10 +1511,7 @@ private fun EnlargedContinueHeroSection(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                val resumeBtnTextColor = remember(heroFolderAccent) {
-                    val lum = 0.299f * heroFolderAccent.red + 0.587f * heroFolderAccent.green + 0.114f * heroFolderAccent.blue
-                    if (lum > 0.55f) Color(0xFF191C1D) else Color.White
-                }
+                val resumeBtnTextColor = MaterialTheme.colorScheme.onPrimary
 
                 Button(
                     onClick = handleResume,
@@ -1529,6 +1531,7 @@ private fun EnlargedContinueHeroSection(
                 }
             }
         }
+    }
     }
 }
 

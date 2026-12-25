@@ -294,6 +294,9 @@ dependencies {
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui)
 
+    // Material 3 dynamic tonal palettes from folder seed colors
+    implementation(libs.materialKolor.material3)
+
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
     testImplementation(libs.kotlinx.coroutines.test)

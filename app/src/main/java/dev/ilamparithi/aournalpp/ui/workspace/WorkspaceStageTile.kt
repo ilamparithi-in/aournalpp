@@ -385,7 +385,21 @@ fun StagePane(
 
     val context = LocalContext.current
     var previewBitmap by remember(window.id) { mutableStateOf<Bitmap?>(null) }
+    var paneFolderColorHex by remember(window.id, window.filePath, window.cleanTitle) { mutableStateOf<String?>(null) }
     var paneBounds by remember { mutableStateOf<Rect?>(null) }
+
+    LaunchedEffect(window.id, window.filePath, window.cleanTitle) {
+        paneFolderColorHex = withContext(Dispatchers.IO) {
+            try {
+                val repo = DocumentRepository.getInstance(context)
+                val targetFile = window.filePath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.isFile }
+                    ?: repo.findNoteDocumentByTitle(window.cleanTitle)?.file
+                targetFile?.parentFile?.let { repo.resolveEffectiveFolderColorHex(it) }
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
 
     LaunchedEffect(window.id, timestamp) {
         var bmp = withContext(Dispatchers.IO) {
@@ -437,18 +451,24 @@ fun StagePane(
     }
 
     val isActive = window.isActive
-    val activeBorder = if (isActive) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-    }
 
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        border = activeBorder,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
+    dev.ilamparithi.aournalpp.ui.theme.FolderAccentTheme(
+        colorHex = paneFolderColorHex
+    ) {
+        val activeBorder = if (isActive) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else if (dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        }
+
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            border = activeBorder,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isActive) 6.dp else 2.dp),
         modifier = modifier
             .onGloballyPositioned { coords ->
@@ -487,7 +507,7 @@ fun StagePane(
             // Unified Top Overlay Header: Title, dirty indicator, REC badge, Share and Close buttons
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -563,6 +583,7 @@ fun StagePane(
                 }
             }
         }
+    }
     }
 }
 
