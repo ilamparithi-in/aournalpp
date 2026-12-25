@@ -140,6 +140,37 @@ class DocumentRepositoryRecursiveSearchTest {
     }
 
     @Test
+    fun `test folder itemCount always counts all supported note types regardless of enabledExtensions`() = runBlocking {
+        val subDir = File(notesDir, "LectureNotes").apply { mkdir() }
+        File(subDir, "A.xopp").writeText("xopp")
+        File(subDir, "B.xoj").writeText("xoj")
+        File(subDir, "C.pdf").writeText("pdf")
+        File(subDir, ".hidden.xopp").writeText("hidden")
+        File(subDir, "readme.txt").writeText("other")
+        File(subDir, "subdir.pdf").mkdir()
+
+        val (foldersAll, _) = repository.scanDirectory(
+            targetDir = notesDir,
+            query = "",
+            enabledExtensions = DocumentRepository.SUPPORTED_EXTENSIONS
+        )
+        val (foldersXoppOnly, _) = repository.scanDirectory(
+            targetDir = notesDir,
+            query = "",
+            enabledExtensions = setOf("xopp")
+        )
+        val (foldersPdfSearch, _) = repository.scanDirectory(
+            targetDir = notesDir,
+            query = "Lecture",
+            enabledExtensions = setOf("pdf")
+        )
+
+        assertEquals(3, foldersAll.single().itemCount)
+        assertEquals(3, foldersXoppOnly.single().itemCount)
+        assertEquals(3, foldersPdfSearch.single().itemCount)
+    }
+
+    @Test
     fun `test recursive search ignores trash directory`() = runBlocking {
         File(notesDir, "ActiveDoc.xopp").writeText("active")
         val trashDir = File(notesDir, ".trash").apply { mkdir() }

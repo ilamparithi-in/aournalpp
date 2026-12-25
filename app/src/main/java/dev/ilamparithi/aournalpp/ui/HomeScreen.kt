@@ -480,11 +480,11 @@ fun HomeScreen(
     }
 
     // Dynamic fun subhero phrase
-    val funSubhero = remember(uiState.recentNotes.size, uiState.totalNotesCount) {
+    val funSubhero = remember(uiState.rawRecentNotes.size, uiState.totalNotesCount) {
         when {
             uiState.totalNotesCount == 0 -> "✨ Ready to sketch your first idea?"
-            uiState.recentNotes.size == 1 -> "✨ 1 note active • Ideas ready to flow"
-            else -> "✨ ${uiState.recentNotes.size} notes in studio • Ideas ready to flow"
+            uiState.rawRecentNotes.size == 1 -> "✨ 1 note active • Ideas ready to flow"
+            else -> "✨ ${uiState.rawRecentNotes.size} notes in studio • Ideas ready to flow"
         }
     }
 

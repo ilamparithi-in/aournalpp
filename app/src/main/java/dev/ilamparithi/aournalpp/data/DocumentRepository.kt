@@ -169,6 +169,9 @@ class DocumentRepository internal constructor(
             !name.startsWith(".") && name.endsWith(".ogg", ignoreCase = true)
         }?.size ?: 0
 
+    private fun countNoteFilesInDir(dir: File): Int =
+        dir.listFiles { f -> f.isFile && isOpenableFile(f) && !f.name.startsWith(".") }?.size ?: 0
+
     fun isDesignatedAudioFolder(folder: File): Boolean =
         dev.ilamparithi.aournalpp.data.audio.AudioFolderPolicy.isDesignatedAudioFolder(
             candidateDir = folder,
@@ -667,9 +670,7 @@ class DocumentRepository internal constructor(
             val isEmergency = meta.role == "emergency" || isEmergencySavesFolder(dir)
             val role = meta.role
             val isPinned = meta.isPinned
-            val itemCount = dir.list { _, name ->
-                !name.startsWith(".") && enabledExtensions.contains(File(name).extension.lowercase())
-            }?.size ?: 0
+            val itemCount = countNoteFilesInDir(dir)
             val audioFileCount = if (role == "audio" || isDesignatedAudioFolder(dir)) countAudioFilesInDir(dir) else 0
 
             folderItems.add(
@@ -844,9 +845,7 @@ class DocumentRepository internal constructor(
                             isPinned = meta.isPinned,
                             role = meta.role,
                             isExcludedFromRecents = meta.excludeFromRecents,
-                            itemCount = dir.list { _, name ->
-                                !name.startsWith(".") && enabledExtensions.contains(File(name).extension.lowercase())
-                            }?.size ?: 0,
+                            itemCount = countNoteFilesInDir(dir),
                             audioFileCount = if (meta.role == "audio" || isDesignatedAudioFolder(dir)) countAudioFilesInDir(dir) else 0,
                             lastModifiedMs = dir.lastModified(),
                             isHidden = dir.name.startsWith(".")
@@ -1147,7 +1146,7 @@ class DocumentRepository internal constructor(
         val isEmergency = meta.role == "emergency" || isEmergencySavesFolder(dir)
         val role = meta.role
         val isPinned = meta.isPinned
-        val count = dir.listFiles { f -> f.isFile && isOpenableFile(f) && !f.name.startsWith(".") }?.size ?: 0
+        val count = countNoteFilesInDir(dir)
         val audioFileCount = if (role == "audio" || isDesignatedAudioFolder(dir)) countAudioFilesInDir(dir) else 0
         return FolderItem(
             file = dir,
@@ -1176,7 +1175,7 @@ class DocumentRepository internal constructor(
                 val isEmergency = meta.role == "emergency" || isEmergencySavesFolder(sub)
                 val role = meta.role
                 val isPinned = meta.isPinned
-                val count = sub.listFiles { f -> f.isFile && isOpenableFile(f) && !f.name.startsWith(".") }?.size ?: 0
+                val count = countNoteFilesInDir(sub)
                 val audioFileCount = if (role == "audio" || isDesignatedAudioFolder(sub)) countAudioFilesInDir(sub) else 0
                 list.add(
                     FolderItem(

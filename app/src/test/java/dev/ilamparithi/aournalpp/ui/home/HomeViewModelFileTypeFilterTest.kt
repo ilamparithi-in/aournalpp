@@ -143,6 +143,8 @@ class HomeViewModelFileTypeFilterTest {
         assertTrue(state.recentNotes.any { it.fileType == NoteFileType.XOPP })
         assertTrue(state.recentNotes.any { it.fileType == NoteFileType.XOJ })
         assertFalse(state.recentNotes.any { it.fileType == NoteFileType.PDF })
+        assertEquals(3, state.rawRecentNotes.size)
+        assertEquals(3, state.totalNotesCount)
 
         val saved = prefs.getStringSet(AppPreferences.PREF_VISIBLE_FILE_TYPES, mutableSetOf<String>())
         assertEquals(setOf("xopp", "xoj"), saved)
