@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,9 +36,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import dev.ilamparithi.aournalpp.ui.settings.components.ConnectedButtonGroup
+import dev.ilamparithi.aournalpp.ui.settings.components.ConnectedButtonItem
+import dev.ilamparithi.aournalpp.ui.settings.components.SettingsTokens
+import dev.ilamparithi.aournalpp.ui.settings.components.SettingsTopAppBar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -141,24 +143,12 @@ fun EnvironmentInfoScreen(
     Scaffold(
         snackbarHost = { dev.ilamparithi.aournalpp.ui.common.AppSnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Environment Info",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
+            val sha = activeManifest?.archiveSha256.orEmpty()
+            SettingsTopAppBar(
+                title = "Environment Info",
+                subtitle = "About & Licenses",
+                onBack = onBack,
                 actions = {
-                    val sha = activeManifest?.archiveSha256.orEmpty()
                     if (sha.isNotEmpty()) {
                         IconButton(onClick = { copyToClipboard("archive SHA-256", sha) }) {
                             Icon(
@@ -167,10 +157,7 @@ fun EnvironmentInfoScreen(
                             )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                }
             )
         }
     ) { innerPadding ->
@@ -205,43 +192,39 @@ fun EnvironmentInfoScreen(
 
         val statusText = when {
             state.installed == null -> "Not installed"
-            state.needsUpdate -> "Update pending"
-            else -> "Up to date"
+            state.needsUpdate -> "Differs from APK"
+            else -> "Matches APK (local hash)"
         }
 
-        val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SettingsTokens.DividerAlpha)
 
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
             val versionColWidth = (maxWidth * 0.34f).coerceIn(112.dp, 260.dp)
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = SettingsTokens.DetailMaxWidth),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
             ) {
             if (hasDistinctManifests) {
                 item(key = "source_switcher") {
-                    SingleChoiceSegmentedButtonRow(
+                    ConnectedButtonGroup(
+                        items = listOf(
+                            ConnectedButtonItem(0, "Installed"),
+                            ConnectedButtonItem(1, "Bundled")
+                        ),
+                        selectedItem = selectedTab,
+                        onItemSelected = { selectedTab = it },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 12.dp)
-                    ) {
-                        SegmentedButton(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                            label = { Text("Installed") }
-                        )
-                        SegmentedButton(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                            label = { Text("Bundled") }
-                        )
-                    }
+                    )
                 }
             }
 

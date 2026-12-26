@@ -114,6 +114,8 @@ import dev.ilamparithi.aournalpp.logging.LogEntry
 import dev.ilamparithi.aournalpp.logging.LogLevel
 import dev.ilamparithi.aournalpp.logging.LogShareHelper
 import dev.ilamparithi.aournalpp.ui.settings.components.SettingsIconBadge
+import dev.ilamparithi.aournalpp.ui.settings.components.SettingsTopAppBar
+import dev.ilamparithi.aournalpp.utils.minTouchTarget
 import dev.ilamparithi.aournalpp.ui.settings.dialogs.CrashDetailsDialog
 import dev.ilamparithi.aournalpp.ui.settings.viewmodel.LogManagerUiState
 import dev.ilamparithi.aournalpp.ui.settings.viewmodel.LogManagerViewModel
@@ -127,7 +129,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
-private fun Modifier.minTouchTarget(): Modifier = this.padding(0.dp)
+
 
 @Composable
 fun LogManagerScreen(
@@ -190,25 +192,10 @@ fun LogManagerScreen(
     Scaffold(
         snackbarHost = { dev.ilamparithi.aournalpp.ui.common.AppSnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.pref_log_manager_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.minTouchTarget()
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back)
-                        )
-                    }
-                },
+            SettingsTopAppBar(
+                title = stringResource(R.string.pref_log_manager_title),
+                subtitle = stringResource(R.string.pref_cat_system_maintenance),
+                onBack = onBack,
                 actions = {
                     if (uiState.activeTab == LogTab.CRASHES && uiState.crashReports.isNotEmpty()) {
                         IconButton(
@@ -253,11 +240,7 @@ fun LogManagerScreen(
                             )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                }
             )
         }
     ) { padding ->

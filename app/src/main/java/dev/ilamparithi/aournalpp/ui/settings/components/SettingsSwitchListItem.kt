@@ -50,8 +50,7 @@ fun SettingsSwitchListItem(
             .semantics {
                 role = Role.Switch
                 stateDescription = if (checked) "On" else "Off"
-            }
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            },
         leadingContent = leadingContent,
         supportingContent = supporting?.let {
             {

@@ -97,7 +97,7 @@ To keep rendering and UI concerns isolated, the app splits into two Android proc
 - Carried over all Termux:X11 preferences.
 - **Finger-as-Stylus**: Toolbar toggle to switch finger input between drawing and pan/zoom navigation, with automatic disable on physical stylus hover.
 
-![Stylus & Input Settings](.github/assets/stylus_screen.png)
+![Input & Stylus Settings](.github/assets/stylus_screen.png)
 
 ---
 
