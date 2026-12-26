@@ -479,15 +479,6 @@ fun HomeScreen(
         }
     }
 
-    // Dynamic fun subhero phrase
-    val funSubhero = remember(uiState.rawRecentNotes.size, uiState.totalNotesCount) {
-        when {
-            uiState.totalNotesCount == 0 -> "✨ Ready to sketch your first idea?"
-            uiState.rawRecentNotes.size == 1 -> "✨ 1 note active • Ideas ready to flow"
-            else -> "✨ ${uiState.rawRecentNotes.size} notes in studio • Ideas ready to flow"
-        }
-    }
-
     val reduceAnimations = dev.ilamparithi.aournalpp.ui.animation.LocalMotionPreferences.current.reduceAnimations
 
     val configuration = LocalConfiguration.current
@@ -549,15 +540,6 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 letterSpacing = (-0.5).sp,
                                 modifier = Modifier.a11yHeading()
-                            )
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            Text(
-                                text = funSubhero,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
                             )
 
                             Spacer(modifier = Modifier.height(14.dp))
@@ -1284,13 +1266,15 @@ private fun EnlargedContinueHeroSection(
         val isHeroFolderThemed = dev.ilamparithi.aournalpp.ui.theme.LocalFolderAccentThemeActive.current
 
         val resumeActionLabel = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_hero_resume_action)
-        val a11yHeroDescription = remember(note) {
+        val a11yLabels = dev.ilamparithi.aournalpp.ui.hub.rememberNoteCardA11yLabels()
+        val a11yHeroDescription = remember(note, a11yLabels) {
             AccessibilityUtils.buildNoteCardA11yDescription(
                 title = note.title,
                 fileType = note.fileType,
                 folderName = note.folder,
                 lastModified = note.fuzzyLastModified,
-                isPinned = note.isPinned
+                isPinned = note.isPinned,
+                labels = a11yLabels
             )
         }
 
@@ -1393,9 +1377,18 @@ private fun EnlargedContinueHeroSection(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                val folderDisplayName = if (note.folder.isBlank() || note.folder == "Notes Home") "Notes Home" else "In ${note.folder}"
-                val openedText = note.fuzzyLastOpened?.let { "Opened $it" }
-                val modifiedText = "Modified ${note.fuzzyLastModified}"
+                val folderDisplayName = if (note.folder.isBlank() || note.folder == "Notes Home") {
+                    androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.hub_root_folder_name)
+                } else {
+                    androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.note_meta_in_folder, note.folder)
+                }
+                val openedText = note.fuzzyLastOpened?.let {
+                    androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.note_meta_opened, it)
+                }
+                val modifiedText = androidx.compose.ui.res.stringResource(
+                    dev.ilamparithi.aournalpp.R.string.note_meta_modified,
+                    note.fuzzyLastModified
+                )
                 val metadataSubtitle = if (openedText != null) {
                     "$folderDisplayName • $openedText • $modifiedText"
                 } else {

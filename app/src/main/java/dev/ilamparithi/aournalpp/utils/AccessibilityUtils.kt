@@ -8,6 +8,25 @@ import androidx.compose.ui.unit.dp
 import dev.ilamparithi.aournalpp.model.NoteFileType
 
 /**
+ * Localized labels used by [AccessibilityUtils.buildNoteCardA11yDescription].
+ * Defaults preserve English text for pure JVM unit tests.
+ */
+data class NoteCardA11yLabels(
+    val rootFolderName: String = "Notes Home",
+    val selected: String = "Selected",
+    val pinned: String = "Pinned",
+    val empty: String = "Empty",
+    val typeLabelProvider: (NoteFileType) -> String = { it.a11yLabel },
+    val audioCountProvider: (Int) -> String = { if (it == 1) "1 audio recording" else "$it audio recordings" },
+    val audioWithMissingProvider: (Int, Int) -> String = { count, missing ->
+        val base = if (count == 1) "1 audio recording" else "$count audio recordings"
+        "$base, $missing missing"
+    },
+    val inFolderProvider: (String) -> String = { "in $it" },
+    val modifiedProvider: (String) -> String = { "modified $it" }
+)
+
+/**
  * Common Accessibility (a11y) utilities and Compose modifier extensions for Aournal++.
  */
 object AccessibilityUtils {
@@ -29,34 +48,34 @@ object AccessibilityUtils {
         isSelected: Boolean? = null,
         audioCount: Int = 0,
         missingAudioCount: Int = 0,
-        isEmpty: Boolean = false
+        isEmpty: Boolean = false,
+        labels: NoteCardA11yLabels = NoteCardA11yLabels()
     ): String {
-        val typeLabel = fileType.a11yLabel
-        val folderLabel = if (folderName.isBlank() || folderName == "Notes Home") "Notes Home" else folderName
+        val typeLabel = labels.typeLabelProvider(fileType)
+        val folderLabel = if (folderName.isBlank() || folderName == "Notes Home") labels.rootFolderName else folderName
         val parts = mutableListOf<String>()
 
         if (isSelected == true) {
-            parts.add("Selected")
+            parts.add(labels.selected)
         }
         if (isPinned) {
-            parts.add("Pinned")
+            parts.add(labels.pinned)
         }
         if (isEmpty && fileType != NoteFileType.PDF && fileType != NoteFileType.OGG) {
-            parts.add("Empty")
+            parts.add(labels.empty)
         }
         parts.add(title)
         parts.add(typeLabel)
         if (fileType != NoteFileType.PDF && fileType != NoteFileType.OGG && audioCount > 0) {
-            parts.add(
-                if (audioCount == 1) "1 audio recording" else "$audioCount audio recordings"
-            )
             if (missingAudioCount > 0) {
-                parts.add("$missingAudioCount missing")
+                parts.add(labels.audioWithMissingProvider(audioCount, missingAudioCount))
+            } else {
+                parts.add(labels.audioCountProvider(audioCount))
             }
         }
-        parts.add("in $folderLabel")
+        parts.add(labels.inFolderProvider(folderLabel))
         if (lastModified.isNotBlank()) {
-            parts.add("modified $lastModified")
+            parts.add(labels.modifiedProvider(lastModified))
         }
 
         return parts.joinToString(", ")

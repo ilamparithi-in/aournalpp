@@ -56,6 +56,7 @@ object AppLocaleHelper {
         "uk" to ("Українська" to "Ukrainian"),
         "ar" to ("العربية" to "Arabic"),
         "hi" to ("हिन्दी" to "Hindi"),
+        "ta" to ("தமிழ்" to "Tamil"),
         "el" to ("Ελληνικά" to "Greek"),
         "sv" to ("Svenska" to "Swedish"),
         "hu" to ("Magyar" to "Hungarian"),

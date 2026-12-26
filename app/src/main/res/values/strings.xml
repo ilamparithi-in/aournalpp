@@ -1766,4 +1766,15 @@
         <item quantity="one">Moved %1$d empty note to Trash</item>
         <item quantity="other">Moved %1$d empty notes to Trash</item>
     </plurals>
+    <string name="note_meta_in_folder">In %1$s</string>
+    <string name="note_meta_opened">Opened %1$s</string>
+    <string name="note_meta_modified">Modified %1$s</string>
+    <string name="cd_note_in_folder">in %1$s</string>
+    <string name="cd_note_modified">modified %1$s</string>
+    <string name="cd_note_state_pinned">Pinned</string>
+    <string name="cd_note_state_empty">Empty</string>
+    <string name="cd_note_type_xopp">Xournal++ note</string>
+    <string name="cd_note_type_xoj">Legacy XOJ note</string>
+    <string name="cd_note_type_pdf">PDF document</string>
+    <string name="cd_note_type_ogg">Audio recording</string>
 </resources>

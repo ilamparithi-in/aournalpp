@@ -750,10 +750,17 @@ private fun FloatingPreviewOverlay(
                             color = MaterialTheme.colorScheme.outline
                         )
 
-                        val timeText = if (data.note.fuzzyLastOpened != null) {
-                            "Opened ${data.note.fuzzyLastOpened}"
+                        val lastOpened = data.note.fuzzyLastOpened
+                        val timeText = if (lastOpened != null) {
+                            androidx.compose.ui.res.stringResource(
+                                dev.ilamparithi.aournalpp.R.string.note_meta_opened,
+                                lastOpened
+                            )
                         } else {
-                            "Modified ${data.note.fuzzyLastModified}"
+                            androidx.compose.ui.res.stringResource(
+                                dev.ilamparithi.aournalpp.R.string.note_meta_modified,
+                                data.note.fuzzyLastModified
+                            )
                         }
 
                         Text(

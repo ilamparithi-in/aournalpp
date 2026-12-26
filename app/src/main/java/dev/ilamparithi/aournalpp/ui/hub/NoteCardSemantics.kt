@@ -17,6 +17,7 @@ import dev.ilamparithi.aournalpp.model.NoteFileType
 import dev.ilamparithi.aournalpp.runtime.PdfExportManager
 import dev.ilamparithi.aournalpp.utils.AccessibilityUtils
 import dev.ilamparithi.aournalpp.utils.IThumbnailManager
+import dev.ilamparithi.aournalpp.utils.NoteCardA11yLabels
 
 /**
  * Shared asynchronous thumbnail loader for note cards.
@@ -217,6 +218,48 @@ data class NoteCardSemanticsState(
 )
 
 @Composable
+fun rememberNoteCardA11yLabels(): NoteCardA11yLabels {
+    val context = LocalContext.current
+    val resources = context.resources
+    val rootFolderName = stringResource(R.string.hub_root_folder_name)
+    val selected = stringResource(R.string.state_selected)
+    val pinned = stringResource(R.string.cd_note_state_pinned)
+    val empty = stringResource(R.string.cd_note_state_empty)
+    val typeXopp = stringResource(R.string.cd_note_type_xopp)
+    val typeXoj = stringResource(R.string.cd_note_type_xoj)
+    val typePdf = stringResource(R.string.cd_note_type_pdf)
+    val typeOgg = stringResource(R.string.cd_note_type_ogg)
+    return remember(resources, rootFolderName, selected, pinned, empty, typeXopp, typeXoj, typePdf, typeOgg) {
+        NoteCardA11yLabels(
+            rootFolderName = rootFolderName,
+            selected = selected,
+            pinned = pinned,
+            empty = empty,
+            typeLabelProvider = { type ->
+                when (type) {
+                    NoteFileType.XOPP -> typeXopp
+                    NoteFileType.XOJ -> typeXoj
+                    NoteFileType.PDF -> typePdf
+                    NoteFileType.OGG -> typeOgg
+                }
+            },
+            audioCountProvider = { count ->
+                resources.getQuantityString(R.plurals.cd_note_has_audio, count, count)
+            },
+            audioWithMissingProvider = { count, missing ->
+                resources.getQuantityString(R.plurals.cd_note_missing_audio, count, count, missing)
+            },
+            inFolderProvider = { folder ->
+                resources.getString(R.string.cd_note_in_folder, folder)
+            },
+            modifiedProvider = { modified ->
+                resources.getString(R.string.cd_note_modified, modified)
+            }
+        )
+    }
+}
+
+@Composable
 fun rememberNoteCardSemantics(
     note: NoteDocument,
     isSelected: Boolean,
@@ -232,7 +275,8 @@ fun rememberNoteCardSemantics(
         callbacks = callbacks,
         labels = labels
     )
-    val a11yDescription = remember(note, isSelected, isSelectionMode) {
+    val a11yLabels = rememberNoteCardA11yLabels()
+    val a11yDescription = remember(note, isSelected, isSelectionMode, a11yLabels) {
         AccessibilityUtils.buildNoteCardA11yDescription(
             title = note.title,
             fileType = note.fileType,
@@ -242,7 +286,8 @@ fun rememberNoteCardSemantics(
             isSelected = if (isSelectionMode) isSelected else null,
             audioCount = note.audioCount,
             missingAudioCount = note.missingAudioCount,
-            isEmpty = note.isEmpty
+            isEmpty = note.isEmpty,
+            labels = a11yLabels
         )
     }
     return remember(a11yDescription, customActionsList) {
