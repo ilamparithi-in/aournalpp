@@ -270,7 +270,7 @@ fun OnboardingStoragePermissionPage(
         Spacer(modifier = Modifier.height(12.dp))
         PermissionCard(
             icon = if (isMicPermissionGranted) Icons.Default.Mic else Icons.Default.MicOff,
-            title = stringResource(R.string.onboarding_audio_title),
+            title = stringResource(R.string.pref_cat_audio_recording),
             description = when {
                 isMicPermissionGranted -> stringResource(R.string.onboarding_audio_granted_desc)
                 isAudioOptIn -> stringResource(R.string.onboarding_audio_permission_needed)

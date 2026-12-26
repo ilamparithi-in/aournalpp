@@ -1,5 +1,7 @@
 package dev.ilamparithi.aournalpp.ui.hub.audio
 
+import androidx.compose.ui.res.pluralStringResource
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -791,11 +793,11 @@ fun UntaggedCleanupDoubleConfirmDialogs(
         AppAlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.audio_cleanup_confirm_title_1)) },
-            text = { Text(stringResource(R.string.audio_cleanup_confirm_body_1, count, sizeText)) },
+            text = { Text(pluralStringResource(R.plurals.audio_cleanup_confirm_body_1, count, count, sizeText)) },
             confirmButton = {
                 val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 TextButton(onClick = { dismissDialog { onProceedToStep2() } }) {
-                    Text(stringResource(R.string.audio_cleanup_continue))
+                    Text(stringResource(R.string.action_continue))
                 }
             },
             dismissButton = {
@@ -810,7 +812,7 @@ fun UntaggedCleanupDoubleConfirmDialogs(
         AppAlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.audio_cleanup_confirm_title_2)) },
-            text = { Text(stringResource(R.string.audio_cleanup_confirm_body_2, count, sizeText)) },
+            text = { Text(pluralStringResource(R.plurals.audio_cleanup_confirm_body_2, count, count, sizeText)) },
             confirmButton = {
                 val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
                 TextButton(onClick = { dismissDialog { onConfirmDelete() } }) {

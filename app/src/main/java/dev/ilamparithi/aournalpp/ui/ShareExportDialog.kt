@@ -262,7 +262,7 @@ fun SingleShareExportDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.action_save_picker))
+                    Text(stringResource(R.string.action_save))
                 }
 
                 // Share Button (System share sheet)
@@ -281,7 +281,7 @@ fun SingleShareExportDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.action_share_sheet))
+                    Text(stringResource(R.string.action_share))
                 }
             }
         },
@@ -430,7 +430,7 @@ fun BatchShareExportDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.action_save_picker))
+                    Text(stringResource(R.string.action_save))
                 }
 
                 // Share Button (Multiple attachments)
@@ -444,7 +444,7 @@ fun BatchShareExportDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.action_share_sheet))
+                    Text(stringResource(R.string.action_share))
                 }
             }
         },

@@ -768,7 +768,7 @@ fun OnboardingScreen(
                                     text = if (isRestorationDetailsExpanded) {
                                         androidx.compose.ui.res.stringResource(R.string.action_hide_restoration_details)
                                     } else {
-                                        androidx.compose.ui.res.stringResource(R.string.action_view_restoration_details)
+                                        androidx.compose.ui.res.stringResource(R.string.log_manager_view_details)
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
@@ -868,8 +868,9 @@ fun OnboardingScreen(
 
                                         Text(
                                             text = if (restoredMappingSetsCount > 0) {
-                                                androidx.compose.ui.res.stringResource(
-                                                    R.string.desc_onboarding_restore_mappings_found,
+                                                androidx.compose.ui.res.pluralStringResource(
+                                                    R.plurals.desc_onboarding_restore_mappings_found,
+                                                    restoredMappingSetsCount,
                                                     restoredMappingSetsCount
                                                 )
                                             } else {

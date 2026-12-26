@@ -290,7 +290,7 @@ fun ServiceDetailSubpage(
                         }
 
                         IconButton(onClick = onRestore, enabled = service.isEnabled) {
-                            Icon(Icons.Default.CloudDownload, contentDescription = stringResource(R.string.cloud_restore_button))
+                            Icon(Icons.Default.CloudDownload, contentDescription = stringResource(R.string.action_restore))
                         }
 
                         IconButton(onClick = onEditService) {

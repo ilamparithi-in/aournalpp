@@ -233,7 +233,7 @@ fun CloudBackupSettingsScreen(
                     )
                     SettingsDivider()
                     SettingsSwitchRow(
-                        headline = "Daily Scheduled Sync",
+                        headline = stringResource(R.string.cloud_daily_sync_title),
                         supporting = "Runs once every 24 hours at $timeFormatted",
                         checked = isDailyScheduledSync,
                         onCheckedChange = { updated ->
@@ -260,7 +260,7 @@ fun CloudBackupSettingsScreen(
                     icon = Icons.Default.Wifi
                 ) {
                     SettingsSwitchRow(
-                        headline = "Sync on Wi-Fi Only",
+                        headline = stringResource(R.string.pref_sync_wifi_only_title),
                         supporting = "Avoids using mobile or metered data connections",
                         checked = isWifiOnly,
                         onCheckedChange = { updated ->
@@ -375,7 +375,7 @@ fun CloudBackupSettingsScreen(
 
             item(key = "device_identity") {
                 SettingsSection(
-                    title = "Device Identity",
+                    title = stringResource(R.string.cloud_device_identity_title),
                     icon = Icons.Default.Devices
                 ) {
                     SettingsActionRow(

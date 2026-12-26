@@ -947,8 +947,8 @@ fun AudioClipPlayerBar(
         onDismiss()
     }
 
-    val monoLabel = stringResource(R.string.audio_player_mono)
-    val stereoLabel = stringResource(R.string.audio_player_stereo)
+    val monoLabel = stringResource(R.string.pref_audio_channels_mono)
+    val stereoLabel = stringResource(R.string.pref_audio_channels_stereo)
     val clipTechMeta = remember(clip, monoLabel, stereoLabel) {
         formatAudioTechMeta(clip, monoLabel = monoLabel, stereoLabel = stereoLabel)
     }
@@ -1426,8 +1426,8 @@ private fun ExpandedPlayerContent(
         label = "expandedPlayMorph"
     )
     val speedText = remember(playbackSpeed) { formatPlaybackSpeed(playbackSpeed) }
-    val monoLabel = stringResource(R.string.audio_player_mono)
-    val stereoLabel = stringResource(R.string.audio_player_stereo)
+    val monoLabel = stringResource(R.string.pref_audio_channels_mono)
+    val stereoLabel = stringResource(R.string.pref_audio_channels_stereo)
 
     Column(
         modifier = Modifier

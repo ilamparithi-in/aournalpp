@@ -1,5 +1,7 @@
 package dev.ilamparithi.aournalpp.ui.settings.components
 
+import androidx.compose.ui.res.pluralStringResource
+
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -79,8 +81,9 @@ fun FolderMigrationDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = if (stats.fileCount > 0) {
-                        stringResource(
-                            R.string.folder_migration_files_desc,
+                        pluralStringResource(
+                            R.plurals.folder_migration_files_desc,
+                            stats.fileCount,
                             stats.fileCount,
                             sizeText,
                             targetName
@@ -135,7 +138,7 @@ fun FolderMigrationDialog(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text(stringResource(R.string.folder_migration_action_move))
+                            Text(stringResource(R.string.action_move))
                         }
                         OutlinedButton(
                             onClick = { onSelectMode(FolderMigrationMode.COPY) },

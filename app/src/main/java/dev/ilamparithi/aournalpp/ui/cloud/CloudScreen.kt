@@ -653,7 +653,7 @@ fun CloudScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = stringResource(R.string.cloud_title),
+                                text = stringResource(R.string.pref_cat_cloud_backup_sync),
                                 fontWeight = FontWeight.Bold
                             )
                             val nonPendingServices = services.filter { it.id !in pendingDeletedServiceIds }
@@ -988,7 +988,7 @@ fun CloudScreen(
                         vault.restorePendingDeletedService(service.id)
                         refreshState()
                         coroutineScope.launch {
-                            snackbarHostState.showSnackbar("${context.getString(R.string.action_restore_cloud)}: \"${service.name}\"")
+                            snackbarHostState.showSnackbar("${context.getString(R.string.action_restore)}: \"${service.name}\"")
                         }
                     },
                     onAddService = {
@@ -1422,8 +1422,9 @@ fun CloudScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = syncStatusMessage ?: stringResource(
-                                            R.string.cloud_queue_overall_progress,
+                                        text = syncStatusMessage ?: pluralStringResource(
+                                            R.plurals.cloud_queue_overall_progress,
+                                            totalItems,
                                             doneItems,
                                             totalItems,
                                             FormatUtils.formatNumber(progressFraction * 100f, maxDecimals = 0)
@@ -1549,7 +1550,7 @@ fun CloudScreen(
         onExpandedChange = { isFabExpanded = it },
         primaryIcon = Icons.Default.Add,
         primaryLabel = stringResource(R.string.action_add_cloud_service),
-        primaryContentDescription = "Expand Cloud Actions",
+        primaryContentDescription = stringResource(R.string.cd_expand_cloud_actions),
         onPrimaryAction = {
             editingService = null
             showServiceDialog = true
@@ -1749,7 +1750,7 @@ fun CloudScreen(
                             coroutineScope.launch {
                                 val result = snackbarHostState.showSnackbar(
                                     message = context.getString(R.string.label_cloud_pending_deletion),
-                                    actionLabel = context.getString(R.string.action_restore_cloud),
+                                    actionLabel = context.getString(R.string.action_restore),
                                     duration = SnackbarDuration.Long
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
@@ -1764,7 +1765,7 @@ fun CloudScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(stringResource(R.string.action_delete_cloud_confirm))
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {

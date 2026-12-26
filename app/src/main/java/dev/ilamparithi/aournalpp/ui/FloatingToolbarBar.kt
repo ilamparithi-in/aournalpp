@@ -726,7 +726,7 @@ fun FloatingToolbarContent(
                             } else {
                                 Icon(
                                     imageVector = Icons.Default.Sync,
-                                    contentDescription = stringResource(R.string.toolbar_cd_sync),
+                                    contentDescription = stringResource(R.string.cloud_sync_now),
                                     modifier = Modifier.size(17.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

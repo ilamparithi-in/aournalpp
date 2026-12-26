@@ -875,7 +875,7 @@ private fun DiamondStepperControls(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (syncAllEdges) Icons.Default.Link else Icons.Default.LinkOff,
-                            contentDescription = if (syncAllEdges) "Linked" else "Individual",
+                            contentDescription = if (syncAllEdges) stringResource(R.string.state_linked) else stringResource(R.string.state_individual),
                             modifier = Modifier.size(16.dp),
                             tint = if (syncAllEdges) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -990,7 +990,7 @@ private fun NumericStepperField(
             ) {
                 Icon(
                     imageVector = Icons.Default.Remove,
-                    contentDescription = "Decrease",
+                    contentDescription = stringResource(R.string.cd_decrease),
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -1009,7 +1009,7 @@ private fun NumericStepperField(
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
-                    contentDescription = "Increase",
+                    contentDescription = stringResource(R.string.cd_increase),
                     modifier = Modifier.size(14.dp)
                 )
             }

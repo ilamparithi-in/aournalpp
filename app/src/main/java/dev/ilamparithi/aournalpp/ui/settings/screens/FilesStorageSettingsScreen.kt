@@ -310,7 +310,7 @@ fun FilesStorageSettingsScreen(
                     val message = when {
                         mode == FolderMigrationMode.MOVE && (result.processedCount > 0 || result.skippedCount > 0 || result.failedCount > 0) -> {
                             if (result.skippedCount == 0 && result.failedCount == 0) {
-                                context.getString(R.string.folder_migration_summary_moved, result.processedCount, label)
+                                context.resources.getQuantityString(R.plurals.folder_migration_summary_moved, result.processedCount, result.processedCount, label)
                             } else {
                                 context.getString(
                                     R.string.folder_migration_summary_partial_moved,
@@ -322,7 +322,7 @@ fun FilesStorageSettingsScreen(
                         }
                         mode == FolderMigrationMode.COPY && (result.processedCount > 0 || result.skippedCount > 0 || result.failedCount > 0) -> {
                             if (result.skippedCount == 0 && result.failedCount == 0) {
-                                context.getString(R.string.folder_migration_summary_copied, result.processedCount, label)
+                                context.resources.getQuantityString(R.plurals.folder_migration_summary_copied, result.processedCount, result.processedCount, label)
                             } else {
                                 context.getString(
                                     R.string.folder_migration_summary_partial_copied,

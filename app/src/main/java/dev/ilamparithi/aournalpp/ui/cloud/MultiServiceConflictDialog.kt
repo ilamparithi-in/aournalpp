@@ -174,7 +174,7 @@ fun MultiServiceConflictDialog(
                                 text = title ?: (if (mode == ConflictDialogMode.CONFIG_CONFLICT) {
                                     stringResource(R.string.title_dialog_config_conflict)
                                 } else {
-                                    "File Sync Conflict"
+                                    stringResource(R.string.dialog_conflict_title)
                                 }),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
@@ -464,13 +464,15 @@ private fun ConflictMultiSelectionCard(
 
     val localVer = group.localVersion
     val remoteVer = group.remoteVersions.firstOrNull()
-    val relativeComparison = remember(localVer, remoteVer) {
+    val localLabel = stringResource(R.string.label_source_local)
+    val cloudLabel = stringResource(R.string.tab_cloud)
+    val relativeComparison = remember(localVer, remoteVer, localLabel, cloudLabel) {
         if (localVer != null && remoteVer != null) {
             FormatUtils.formatRelativeTimeDifference(
                 localVer.lastModifiedEpochMs,
                 remoteVer.lastModifiedEpochMs,
-                "Local",
-                "Cloud"
+                localLabel,
+                cloudLabel
             )
         } else null
     }
@@ -723,7 +725,7 @@ private fun MultiSelectionVersionRow(
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
-                            text = "Local",
+                            text = stringResource(R.string.label_source_local),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

@@ -479,7 +479,7 @@ fun MappingSetsSubpage(
                     },
                     enabled = services.isNotEmpty() && selectedServiceId.isNotBlank()
                 ) {
-                    Text("Apply")
+                    Text(stringResource(R.string.action_apply))
                 }
             },
             dismissButton = {

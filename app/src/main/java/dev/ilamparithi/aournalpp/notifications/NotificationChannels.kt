@@ -43,7 +43,7 @@ object NotificationChannels {
             listOf(
                 NotificationChannelGroup(
                     GROUP_CLOUD_SYNC,
-                    context.getString(R.string.notification_channel_group_cloud)
+                    context.getString(R.string.pref_cat_cloud_backup_sync)
                 ),
                 NotificationChannelGroup(
                     GROUP_CANVAS_SESSION,
@@ -55,7 +55,7 @@ object NotificationChannels {
         val channels = listOf(
             NotificationChannel(
                 CHANNEL_SYNC_PROGRESS,
-                context.getString(R.string.notification_channel_sync_progress_name),
+                context.getString(R.string.queue_title),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 group = GROUP_CLOUD_SYNC

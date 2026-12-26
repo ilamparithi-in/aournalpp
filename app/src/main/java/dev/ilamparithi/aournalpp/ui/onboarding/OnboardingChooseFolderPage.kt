@@ -315,7 +315,7 @@ fun OnboardingChooseFolderPage(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 FolderInsetRow(
                     icon = Icons.Default.Folder,
-                    title = "Documents/Xournal",
+                    title = stringResource(R.string.onboarding_folder_preset_xournal),
                     selected = selectedPath == defaultXournalPath,
                     onClick = {
                         env.setNotesDirectoryPathOnly(defaultXournalPath)
@@ -325,7 +325,7 @@ fun OnboardingChooseFolderPage(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 FolderInsetRow(
                     icon = Icons.Default.Download,
-                    title = "Download",
+                    title = stringResource(R.string.onboarding_folder_preset_download),
                     selected = selectedPath == defaultDownloadPath,
                     onClick = {
                         env.setNotesDirectoryPathOnly(defaultDownloadPath)

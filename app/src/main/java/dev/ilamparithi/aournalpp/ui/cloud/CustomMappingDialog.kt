@@ -182,7 +182,7 @@ fun CustomMappingDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.FolderOpen,
-                            contentDescription = "Browse Local Folder",
+                            contentDescription = stringResource(R.string.cd_browse_local_folder),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -214,7 +214,7 @@ fun CustomMappingDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.FolderOpen,
-                            contentDescription = "Browse Remote Folder",
+                            contentDescription = stringResource(R.string.cd_browse_remote_folder),
                             tint = if (currentSelectedService != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                         )
                     }

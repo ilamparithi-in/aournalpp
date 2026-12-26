@@ -229,7 +229,7 @@ fun AudioRecordingSettingsScreen(
                 val msg = when (mode) {
                     FolderMigrationMode.MOVE -> {
                         if (moveResult.skippedCount == 0 && moveResult.failedCount == 0) {
-                            context.getString(R.string.folder_migration_summary_moved, moveResult.processedCount, newDir.name)
+                            context.resources.getQuantityString(R.plurals.folder_migration_summary_moved, moveResult.processedCount, moveResult.processedCount, newDir.name)
                         } else {
                             context.getString(
                                 R.string.folder_migration_summary_partial_moved,
@@ -241,7 +241,7 @@ fun AudioRecordingSettingsScreen(
                     }
                     FolderMigrationMode.COPY -> {
                         if (moveResult.skippedCount == 0 && moveResult.failedCount == 0) {
-                            context.getString(R.string.folder_migration_summary_copied, moveResult.processedCount, newDir.name)
+                            context.resources.getQuantityString(R.plurals.folder_migration_summary_copied, moveResult.processedCount, moveResult.processedCount, newDir.name)
                         } else {
                             context.getString(
                                 R.string.folder_migration_summary_partial_copied,
@@ -415,7 +415,7 @@ fun AudioRecordingSettingsScreen(
 
             item(key = "recording_controls") {
                 SettingsSection(
-                    title = stringResource(R.string.pref_audio_section_title),
+                    title = stringResource(R.string.pref_cat_audio_recording),
                     icon = if (audioEnabled) Icons.Default.Mic else Icons.Default.MicOff,
                     footer = if (audioEnabled) stringResource(R.string.pref_audio_sync_note) else null
                 ) {

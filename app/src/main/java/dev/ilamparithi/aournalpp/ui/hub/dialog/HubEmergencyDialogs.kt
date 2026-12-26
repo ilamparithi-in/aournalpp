@@ -51,7 +51,7 @@ fun StoragePermissionPromptDialog(
         confirmButton = {
             val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
             Button(onClick = { dismissDialog { onRequestPermission() } }) {
-                Text(stringResource(R.string.onboarding_storage_grant_action))
+                Text(stringResource(R.string.action_grant_permission))
             }
         },
         dismissButton = {
@@ -130,7 +130,7 @@ fun AutoloadOverrideDialog(
             Text(stringResource(R.string.dialog_autoload_override_title), fontWeight = FontWeight.Bold)
         },
         text = {
-            Text(stringResource(R.string.dialog_autoload_override_body))
+            Text(stringResource(R.string.msg_autoload_override_cleared))
         },
         confirmButton = {
             val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current

@@ -1,5 +1,8 @@
 package dev.ilamparithi.aournalpp.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.ilamparithi.aournalpp.R
+
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -169,7 +172,7 @@ fun SaveAsNoteDialog(
                     trailingIcon = {
                         if (noteNameInput.isNotEmpty()) {
                             IconButton(onClick = { noteNameInput = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear text")
+                                Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.cd_clear_text))
                             }
                         }
                     },
@@ -272,7 +275,7 @@ fun SaveAsNoteDialog(
 
                                 Icon(
                                     imageVector = Icons.Default.ExpandMore,
-                                    contentDescription = "Select Folder",
+                                    contentDescription = stringResource(R.string.cd_select_folder),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )

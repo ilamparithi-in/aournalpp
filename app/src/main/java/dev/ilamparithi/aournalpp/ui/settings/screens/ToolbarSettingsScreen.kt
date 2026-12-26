@@ -1,5 +1,7 @@
 package dev.ilamparithi.aournalpp.ui.settings.screens
 
+import androidx.compose.ui.res.pluralStringResource
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -349,7 +351,7 @@ fun ToolbarSettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = stringResource(R.string.pref_toolbar_active_items_count, enabledItemsCount, totalItems),
+                                        text = pluralStringResource(R.plurals.pref_toolbar_active_items_count, totalItems, enabledItemsCount, totalItems),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -398,13 +400,13 @@ fun ToolbarSettingsScreen(
                                 FilterChip(
                                     selected = showBack,
                                     onClick = { showBack = !showBack; saveBooleanPref(X11Preferences.KEY_TOOLBAR_SHOW_BACK, showBack) },
-                                    label = { Text(stringResource(R.string.pref_toolbar_chip_back)) },
+                                    label = { Text(stringResource(R.string.action_back)) },
                                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(16.dp)) }
                                 )
                                 FilterChip(
                                     selected = showClose,
                                     onClick = { showClose = !showClose; saveBooleanPref(X11Preferences.KEY_TOOLBAR_SHOW_CLOSE, showClose) },
-                                    label = { Text(stringResource(R.string.pref_toolbar_chip_close)) },
+                                    label = { Text(stringResource(R.string.action_close)) },
                                     leadingIcon = { Icon(Icons.Default.Close, null, Modifier.size(16.dp)) }
                                 )
                                 FilterChip(
@@ -452,7 +454,7 @@ fun ToolbarSettingsScreen(
                                 FilterChip(
                                     selected = showCopy,
                                     onClick = { showCopy = !showCopy; saveBooleanPref(X11Preferences.KEY_TOOLBAR_SHOW_COPY, showCopy) },
-                                    label = { Text(stringResource(R.string.pref_toolbar_chip_copy)) },
+                                    label = { Text(stringResource(R.string.folder_migration_action_copy)) },
                                     leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(16.dp)) }
                                 )
                                 FilterChip(
@@ -621,7 +623,7 @@ fun ToolbarSettingsScreen(
                         )
                         SettingsDivider(indented = true)
                         SettingsSwitchRow(
-                            headline = stringResource(R.string.pref_toolbar_item_disable_touch_on_hover),
+                            headline = stringResource(R.string.pref_input_disable_touch_hover),
                             supporting = stringResource(R.string.pref_toolbar_item_disable_touch_on_hover_desc),
                             checked = disableTouchStylusOnStylusHover,
                             reserveIconSpace = true,
@@ -632,7 +634,7 @@ fun ToolbarSettingsScreen(
                         )
                         SettingsDivider(indented = true)
                         SettingsSwitchRow(
-                            headline = stringResource(R.string.pref_toolbar_item_remember_finger_state),
+                            headline = stringResource(R.string.pref_input_remember_finger_state),
                             supporting = stringResource(R.string.pref_toolbar_item_remember_finger_state_desc),
                             checked = rememberFingerAsStylusState,
                             reserveIconSpace = true,

@@ -954,7 +954,7 @@ fun FloatingToolbarOverlay(
                         }
                         Icon(
                             imageVector = Icons.Default.ExpandMore,
-                            contentDescription = "Expand Toolbar",
+                            contentDescription = stringResource(R.string.cd_expand_toolbar),
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.primary
                         )

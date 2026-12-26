@@ -407,7 +407,7 @@ fun AppearanceCanvasSettingsScreen(
                                 ) {
                                     Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.pref_wallpaper_reset))
+                                    Text(stringResource(R.string.action_reset))
                                 }
                             }
                         }

@@ -280,7 +280,7 @@ fun ExclusionFilterDialog(
 
                 // Folder Paths
                 Text(
-                    text = if (isWhitelistMode) "Allowed Folder Paths" else "Excluded Folder Paths",
+                    text = if (isWhitelistMode) "Allowed Folder Paths" else stringResource(R.string.label_excluded_folders),
                     fontWeight = FontWeight.SemiBold
                 )
                 Row(

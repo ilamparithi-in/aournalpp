@@ -478,16 +478,16 @@ fun DisplaySettingsScreen(
 
             item(key = "screen_layout") {
                 val timeoutOptions = listOf(
-                    "never" to stringResource(R.string.pref_display_timeout_never),
-                    "1" to stringResource(R.string.pref_display_timeout_1m),
-                    "5" to stringResource(R.string.pref_display_timeout_5m),
+                    "never" to stringResource(R.string.timeout_never),
+                    "1" to stringResource(R.string.timeout_1m),
+                    "5" to stringResource(R.string.timeout_5m),
                     "10" to stringResource(R.string.pref_display_timeout_10m),
                     "20" to stringResource(R.string.pref_display_timeout_20m),
                     "60" to stringResource(R.string.pref_display_timeout_1h),
-                    "system" to stringResource(R.string.pref_display_timeout_system)
+                    "system" to stringResource(R.string.timeout_system)
                 )
                 val currentTimeoutLabel = timeoutOptions.firstOrNull { it.first == idleTimeout }?.second
-                    ?: stringResource(R.string.pref_display_timeout_system)
+                    ?: stringResource(R.string.timeout_system)
 
                 SettingsSection(
                     title = stringResource(R.string.pref_display_idle_fullscreen_section),

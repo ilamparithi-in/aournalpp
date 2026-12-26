@@ -1,5 +1,8 @@
 package dev.ilamparithi.aournalpp.ui.preview
 
+import androidx.compose.ui.res.stringResource
+import dev.ilamparithi.aournalpp.R
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
@@ -662,7 +665,7 @@ private fun FloatingPreviewOverlay(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.PushPin,
-                            contentDescription = "Pinned Note",
+                            contentDescription = stringResource(R.string.cd_note_pinned),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(16.dp)
                         )

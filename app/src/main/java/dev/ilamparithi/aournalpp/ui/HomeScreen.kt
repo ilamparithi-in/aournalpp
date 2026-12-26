@@ -521,7 +521,7 @@ fun HomeScreen(
                         ),
                         ViewModeOption(
                             mode = "NORMAL",
-                            labelRes = dev.ilamparithi.aournalpp.R.string.home_view_mode_grid,
+                            labelRes = dev.ilamparithi.aournalpp.R.string.hub_view_grid,
                             icon = Icons.Default.GridView
                         )
                     )
@@ -658,7 +658,7 @@ fun HomeScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_title_recent_notes),
+                                            androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_section_recent),
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Black
                                         )
@@ -703,7 +703,7 @@ fun HomeScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_title_recent_notes),
+                                            androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.home_section_recent),
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Black
                                         )

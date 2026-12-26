@@ -32,7 +32,7 @@ enum class AppTab(
     HOME(R.string.tab_home, Icons.Filled.Home, Icons.Outlined.Home),
     FILES(R.string.tab_files, Icons.Filled.NoteAlt, Icons.Outlined.NoteAlt),
     CLOUD(R.string.tab_cloud, Icons.Filled.Cloud, Icons.Outlined.Cloud),
-    SETTINGS(R.string.tab_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
+    SETTINGS(R.string.settings_title, Icons.Filled.Settings, Icons.Outlined.Settings),
     ABOUT(R.string.tab_about, Icons.Filled.Info, Icons.Outlined.Info);
 
     val id: Int get() = ordinal

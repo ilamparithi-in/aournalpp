@@ -349,7 +349,7 @@ fun CloudServiceCarouselCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = stringResource(R.string.action_restore_cloud),
+                        text = stringResource(R.string.action_restore),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )

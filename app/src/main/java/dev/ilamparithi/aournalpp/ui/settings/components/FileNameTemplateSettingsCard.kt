@@ -1,5 +1,7 @@
 package dev.ilamparithi.aournalpp.ui.settings.components
 
+import dev.ilamparithi.aournalpp.R
+
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
@@ -281,7 +283,7 @@ fun FileNameTemplateSettingsCard(
                             .pointerInput(selectedTarget) {
                                 detectTapGestures(
                                     onTap = {
-                                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Long press to reset")
+                                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show(context.getString(R.string.toast_long_press_to_reset))
                                     },
                                     onLongPress = {
                                         currentTemplateText = selectedTarget.defaultTemplate

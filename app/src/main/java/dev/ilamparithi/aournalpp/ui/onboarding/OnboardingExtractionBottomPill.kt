@@ -190,12 +190,14 @@ fun OnboardingExtractionBottomPill(
                         Text(
                             text = if (showCloud) {
                                 when {
-                                    failedCount > 0 && !isCloudSyncRunning -> androidx.compose.ui.res.stringResource(
-                                        R.string.pill_cloud_sync_issue,
+                                    failedCount > 0 && !isCloudSyncRunning -> androidx.compose.ui.res.pluralStringResource(
+                                        R.plurals.pill_cloud_sync_issue,
+                                        failedCount,
                                         failedCount
                                     )
-                                    isCloudDone -> androidx.compose.ui.res.stringResource(
-                                        R.string.pill_cloud_sync_done,
+                                    isCloudDone -> androidx.compose.ui.res.pluralStringResource(
+                                        R.plurals.pill_cloud_sync_done,
+                                        completedCount,
                                         completedCount
                                     )
                                     hasCloudItems -> androidx.compose.ui.res.stringResource(

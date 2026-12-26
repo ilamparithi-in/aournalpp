@@ -1,5 +1,7 @@
 package dev.ilamparithi.aournalpp.ui
 
+import androidx.compose.ui.res.pluralStringResource
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -110,9 +112,9 @@ fun NoteAudioBadge(
     val hasMissing = missingAudioCount > 0
     val bgColor = if (hasMissing) AudioMissingBadgeContainerColor else AudioBadgeContainerColor
     val a11yText = if (hasMissing) {
-        stringResource(R.string.cd_note_missing_audio, audioCount, missingAudioCount)
+        pluralStringResource(R.plurals.cd_note_missing_audio, audioCount, audioCount, missingAudioCount)
     } else {
-        stringResource(R.string.cd_note_has_audio, audioCount)
+        pluralStringResource(R.plurals.cd_note_has_audio, audioCount, audioCount)
     }
     val iconSize = if (compact) 11.dp else 12.dp
     val fontSize = if (compact) 9f else 10f

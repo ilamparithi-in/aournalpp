@@ -386,7 +386,7 @@ fun DocumentHubScreen(
                 viewModel.setPdfConverting(false)
                 if (result.isSuccess) {
                     val count = result.getOrThrow()
-                    snackbarHostState.showSnackbar(context.getString(R.string.msg_batch_exported_success, count))
+                    snackbarHostState.showSnackbar(context.resources.getQuantityString(R.plurals.msg_batch_exported_success, count, count))
                     viewModel.setSelectionMode(false)
                 } else {
                     snackbarHostState.showSnackbar("Batch export failed: ${result.exceptionOrNull()?.message}")
@@ -526,8 +526,9 @@ fun DocumentHubScreen(
                 res.onSuccess { bundle ->
                     if (bundle.missingAudioFiles.isNotEmpty()) {
                         snackbarHostState.showSnackbar(
-                            context.getString(
-                                R.string.msg_share_zip_missing_audio,
+                            context.resources.getQuantityString(
+                                R.plurals.msg_share_zip_missing_audio,
+                                bundle.missingAudioFiles.size,
                                 bundle.missingAudioFiles.size
                             )
                         )
@@ -991,8 +992,9 @@ fun DocumentHubScreen(
                                     res.onSuccess { bundle ->
                                         if (bundle.missingAudioFiles.isNotEmpty()) {
                                             snackbarHostState.showSnackbar(
-                                                context.getString(
-                                                    R.string.msg_share_zip_missing_audio,
+                                                context.resources.getQuantityString(
+                                                    R.plurals.msg_share_zip_missing_audio,
+                                                    bundle.missingAudioFiles.size,
                                                     bundle.missingAudioFiles.size
                                                 )
                                             )

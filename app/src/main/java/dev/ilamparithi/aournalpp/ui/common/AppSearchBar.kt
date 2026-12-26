@@ -1,5 +1,8 @@
 package dev.ilamparithi.aournalpp.ui.common
 
+import androidx.compose.ui.res.stringResource
+import dev.ilamparithi.aournalpp.R
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -47,7 +50,7 @@ fun AppSearchBar(
             IconButton(onClick = { onQueryChange("") }) {
                 Icon(
                     imageVector = Icons.Default.Clear,
-                    contentDescription = "Clear search"
+                    contentDescription = stringResource(R.string.hub_search_clear)
                 )
             }
         }

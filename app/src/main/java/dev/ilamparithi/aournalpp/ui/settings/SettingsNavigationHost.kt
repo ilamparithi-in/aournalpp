@@ -513,7 +513,7 @@ private fun SettingsSidebarSearchField(
                 IconButton(onClick = { onQueryChange("") }) {
                     Icon(
                         imageVector = Icons.Default.Clear,
-                        contentDescription = "Clear search",
+                        contentDescription = stringResource(R.string.hub_search_clear),
                         modifier = Modifier.size(18.dp)
                     )
                 }

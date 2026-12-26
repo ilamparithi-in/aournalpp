@@ -106,7 +106,7 @@ fun OnboardingSettingsPage(
                     },
                     headlineContent = {
                         Text(
-                            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.pref_session_recovery_title),
+                            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.pref_intelligent_recovery_title),
                             fontWeight = FontWeight.SemiBold
                         )
                     },
@@ -138,7 +138,7 @@ fun OnboardingSettingsPage(
                     },
                     headlineContent = {
                         Text(
-                            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.pref_fullscreen_title),
+                            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.pref_display_fullscreen_title),
                             fontWeight = FontWeight.SemiBold
                         )
                     },
@@ -170,7 +170,7 @@ fun OnboardingSettingsPage(
                     },
                     headlineContent = {
                         Text(
-                            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.pref_idle_timeout_title),
+                            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.pref_display_idle_timeout_title),
                             fontWeight = FontWeight.SemiBold
                         )
                     },
@@ -229,7 +229,7 @@ fun OnboardingSettingsPage(
                     },
                     headlineContent = {
                         Text(
-                            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.pref_reduce_anim_title),
+                            text = androidx.compose.ui.res.stringResource(dev.ilamparithi.aournalpp.R.string.pref_reduce_animations_title),
                             fontWeight = FontWeight.SemiBold
                         )
                     },

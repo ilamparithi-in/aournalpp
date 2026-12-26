@@ -598,7 +598,7 @@ fun FolderBrowserDialog(
                                 ) {
                                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Select Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.cd_select_folder), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

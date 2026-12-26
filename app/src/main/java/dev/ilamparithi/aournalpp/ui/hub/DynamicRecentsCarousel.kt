@@ -83,7 +83,7 @@ fun DynamicRecentsCarousel(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    stringResource(R.string.home_title_recent_notes),
+                    stringResource(R.string.home_section_recent),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )

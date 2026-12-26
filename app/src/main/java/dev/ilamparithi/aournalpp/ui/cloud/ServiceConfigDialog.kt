@@ -332,7 +332,7 @@ fun ServiceConfigDialog(
                         OutlinedTextField(
                             value = username,
                             onValueChange = { username = it },
-                            label = { Text("Username") },
+                            label = { Text(stringResource(R.string.label_username)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Email,
@@ -482,7 +482,7 @@ fun ServiceConfigDialog(
                                         FilledTonalButton(
                                             onClick = { GoogleOAuthManager.startOAuthFlow(context) }
                                         ) {
-                                            Text("Sign in with Google")
+                                            Text(stringResource(R.string.action_google_auth))
                                         }
                                     }
                                 }
@@ -547,7 +547,7 @@ fun ServiceConfigDialog(
                             OutlinedTextField(
                                 value = if (port == 0) "" else port.toString(),
                                 onValueChange = { port = it.toIntOrNull() ?: 22 },
-                                label = { Text("Port") },
+                                label = { Text(stringResource(R.string.label_port)) },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
                                     imeAction = ImeAction.Next
@@ -560,7 +560,7 @@ fun ServiceConfigDialog(
                         OutlinedTextField(
                             value = username,
                             onValueChange = { username = it },
-                            label = { Text("Username") },
+                            label = { Text(stringResource(R.string.label_username)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Ascii,
@@ -611,7 +611,7 @@ fun ServiceConfigDialog(
                             )
                             PasswordOutlinedField(
                                 state = privateKeyPassphraseState,
-                                label = "Key Passphrase (Optional)",
+                                label = stringResource(R.string.label_passphrase),
                                 isPasswordVisible = isPasswordVisible,
                                 onToggleVisibility = null,
                                 imeAction = ImeAction.Next
@@ -654,7 +654,7 @@ fun ServiceConfigDialog(
                             OutlinedTextField(
                                 value = if (port == 0) "" else port.toString(),
                                 onValueChange = { port = it.toIntOrNull() ?: 445 },
-                                label = { Text("Port") },
+                                label = { Text(stringResource(R.string.label_port)) },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
                                     imeAction = ImeAction.Next
@@ -696,7 +696,7 @@ fun ServiceConfigDialog(
                         OutlinedTextField(
                             value = username,
                             onValueChange = { username = it },
-                            label = { Text("Username") },
+                            label = { Text(stringResource(R.string.label_username)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Ascii,
@@ -750,7 +750,7 @@ fun ServiceConfigDialog(
                             OutlinedTextField(
                                 value = if (port == 0) "" else port.toString(),
                                 onValueChange = { port = it.toIntOrNull() ?: 21 },
-                                label = { Text("Port") },
+                                label = { Text(stringResource(R.string.label_port)) },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
                                     imeAction = ImeAction.Next
@@ -804,7 +804,7 @@ fun ServiceConfigDialog(
                         OutlinedTextField(
                             value = username,
                             onValueChange = { username = it },
-                            label = { Text("Username") },
+                            label = { Text(stringResource(R.string.label_username)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Ascii,
@@ -1037,7 +1037,7 @@ fun ServiceConfigDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = testResultMessage ?: (if (testResultSuccess == true) "Connection successful!" else "Connection failed"),
+                            text = testResultMessage ?: (if (testResultSuccess == true) stringResource(R.string.msg_connection_success) else "Connection failed"),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (testResultSuccess == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                         )
@@ -1103,7 +1103,7 @@ fun ServiceConfigDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text("Test Connection")
+                    Text(stringResource(R.string.action_test_connection))
                 }
 
                 TextButton(onClick = { dismissDialog { onDismissRequest() } }) {
@@ -1158,7 +1158,7 @@ private fun PasswordOutlinedField(
                 IconButton(onClick = toggle) {
                     Icon(
                         imageVector = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                        contentDescription = "Toggle password visibility"
+                        contentDescription = stringResource(R.string.cd_toggle_password_visibility)
                     )
                 }
             }

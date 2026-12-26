@@ -77,8 +77,9 @@ class AppNotificationManager(private val context: Context) {
         val tag = NotificationIds.serviceTag(progress.serviceId)
         val openQueue = openQueuePendingIntent(progress.serviceId)
         val percent = progress.progressPercent
-        val summary = context.getString(
-            R.string.notification_syncing_service_summary,
+        val summary = context.resources.getQuantityString(
+            R.plurals.notification_syncing_service_summary,
+            progress.totalCount,
             progress.completedCount,
             progress.totalCount
         )
@@ -135,7 +136,13 @@ class AppNotificationManager(private val context: Context) {
     fun postProgressGroupSummary(activeServiceCount: Int) {
         val summary = NotificationCompat.Builder(context, NotificationChannels.CHANNEL_SYNC_PROGRESS)
             .setSmallIcon(R.drawable.ic_stat_sync)
-            .setContentTitle(context.getString(R.string.notification_sync_group_progress_title, activeServiceCount))
+            .setContentTitle(
+                context.resources.getQuantityString(
+                    R.plurals.notification_sync_group_progress_title,
+                    activeServiceCount,
+                    activeServiceCount
+                )
+            )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setGroup(NotificationIds.GROUP_SYNC_PROGRESS)
@@ -198,12 +205,12 @@ class AppNotificationManager(private val context: Context) {
             .setDeleteIntent(dismissIntent)
             .addAction(
                 android.R.drawable.ic_menu_rotate,
-                context.getString(R.string.notification_action_retry),
+                context.getString(R.string.action_retry),
                 retryIntent
             )
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                context.getString(R.string.notification_action_dismiss),
+                context.getString(R.string.action_dismiss),
                 dismissIntent
             )
 
@@ -226,7 +233,13 @@ class AppNotificationManager(private val context: Context) {
 
         val summary = NotificationCompat.Builder(context, NotificationChannels.CHANNEL_SYNC_ERRORS)
             .setSmallIcon(R.drawable.ic_stat_alert)
-            .setContentTitle(context.getString(R.string.notification_sync_group_errors_title, errorServiceCount))
+            .setContentTitle(
+                context.resources.getQuantityString(
+                    R.plurals.notification_sync_group_errors_title,
+                    errorServiceCount,
+                    errorServiceCount
+                )
+            )
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setGroup(NotificationIds.GROUP_SYNC_ERRORS)
@@ -274,7 +287,7 @@ class AppNotificationManager(private val context: Context) {
             .setContentIntent(openConflicts)
             .addAction(
                 android.R.drawable.ic_menu_edit,
-                context.getString(R.string.notification_action_resolve_conflicts),
+                context.getString(R.string.cloud_action_resolve_conflicts),
                 openConflicts
             )
             .build()
@@ -289,8 +302,9 @@ class AppNotificationManager(private val context: Context) {
     fun postMassDeletionHold(hold: MassDeletionHold) {
         val tag = NotificationIds.serviceTag(hold.serviceId)
         val reviewIntent = openMassDeletionPendingIntent(hold.serviceId)
-        val desc = context.getString(
-            R.string.notification_sync_mass_deletion_desc,
+        val desc = context.resources.getQuantityString(
+            R.plurals.notification_sync_mass_deletion_desc,
+            hold.pendingCount,
             hold.pendingCount,
             hold.serviceName
         )

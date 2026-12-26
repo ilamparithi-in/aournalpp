@@ -1,5 +1,8 @@
 package dev.ilamparithi.aournalpp.ui.snap
 
+import androidx.compose.ui.res.stringResource
+import dev.ilamparithi.aournalpp.R
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -145,7 +148,7 @@ fun SnapLayoutDropdownMenu(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = "Snap Layouts",
+                text = stringResource(R.string.pref_toolbar_item_snap),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,

@@ -165,7 +165,7 @@ fun LogManagerScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(stringResource(R.string.log_manager_delete_crash))
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
@@ -591,7 +591,7 @@ private fun CrashReportCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.log_manager_delete_crash),
+                        contentDescription = stringResource(R.string.action_delete),
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -603,7 +603,7 @@ private fun CrashReportCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
-                            contentDescription = stringResource(R.string.log_manager_copy_report),
+                            contentDescription = stringResource(R.string.folder_migration_action_copy),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

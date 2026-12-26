@@ -1,21 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- ======================================================================= -->
-    <!-- Application Brand & Identity                                            -->
-    <!-- ======================================================================= -->
+    <!-- Application Brand & Identity -->
     <string name="app_name" translatable="false">Aournal++</string>
-    <string name="app_tagline">The most powerful notetaking app, now on Android with an enhanced experience.</string>
 
-    <!-- ======================================================================= -->
-    <!-- Common Actions & General UI Verbs                                       -->
-    <!-- ======================================================================= -->
+    <!-- Common Actions & General UI Verbs -->
     <!-- Generic confirmation action -->
     <string name="action_confirm">Confirm</string>
     <!-- Generic cancellation action -->
     <string name="action_cancel">Cancel</string>
     <!-- Generic dismissal action -->
     <string name="action_close">Close</string>
-    <!-- Generic completion action -->
-    <string name="action_done">Done</string>
     <!-- Generic save action -->
     <string name="action_save">Save</string>
     <!-- Generic delete action -->
@@ -30,8 +24,6 @@
     <string name="action_continue_anyway">Continue anyway</string>
     <!-- Action to get started on the first onboarding screen -->
     <string name="action_get_started">Get started</string>
-    <!-- Action to learn more / open documentation -->
-    <string name="action_learn_more">Learn more</string>
     <!-- Action to show more details or logs -->
     <string name="action_details">Details</string>
     <!-- Action to hide details -->
@@ -45,23 +37,15 @@
     <!-- Action to rename a file or folder -->
     <string name="action_rename">Rename</string>
     <!-- Action to copy or move a file or folder -->
-    <string name="action_copy_move">Copy / Move\u2026</string>
-    <!-- Action to export a note -->
-    <string name="action_export">Export</string>
+    <string name="action_copy_move">Copy / Move…</string>
     <!-- Action to share a file or link -->
     <string name="action_share">Share</string>
     <!-- Action to edit a note or configuration -->
     <string name="action_edit">Edit</string>
-    <!-- Action to view a document or file -->
-    <string name="action_view">View</string>
-    <!-- Action to refresh a list or check for updates -->
-    <string name="action_refresh">Refresh</string>
     <!-- Action to open a document or folder -->
     <string name="action_open">Open</string>
-    <string name="action_open_as">Open as\u2026</string>
+    <string name="action_open_as">Open as…</string>
     <string name="action_duplicate">Duplicate</string>
-    <!-- Action to browse filesystem or remote directories -->
-    <string name="action_browse">Browse</string>
     <!-- Action to go back -->
     <string name="action_back">Back</string>
     <!-- Action to discard unneeded items or changes -->
@@ -69,28 +53,22 @@
     <!-- Action to undo the previous operation -->
     <string name="action_undo">Undo</string>
 
-    <!-- ======================================================================= -->
-    <!-- Main App Navigation Tabs                                                -->
-    <!-- ======================================================================= -->
+    <!-- Main App Navigation Tabs -->
     <!-- Primary bottom/rail navigation tab: Home dashboard -->
     <string name="tab_home">Home</string>
     <!-- Primary bottom/rail navigation tab: File manager and note browser -->
     <string name="tab_files">Notes</string>
-    <string name="title_notes_home">Notes Home</string>
     <!-- Dynamic bottom/rail navigation tab: Active workspace session return portal -->
     <string name="tab_workspace">Session</string>
     <!-- Primary bottom/rail navigation tab: Cloud backup and sync subsystem -->
     <string name="tab_cloud">Cloud</string>
     <!-- Primary bottom/rail navigation tab: Application and runtime settings -->
-    <string name="tab_settings">Settings</string>
     <!-- Primary bottom/rail navigation tab: Open source licenses and credits -->
     <string name="tab_about">About</string>
 
     <!-- Active Workspace Return Portal Strings -->
     <string name="workspace_active_session_title">Active Session</string>
     <string name="action_save_and_close_session">Save All &amp; Close</string>
-    <string name="action_quick_export_pdf">Quick Export PDF</string>
-    <string name="toast_save_before_export">Please save \"%1$s\" before exporting</string>
     <string name="dialog_save_before_sharing_title">Save before sharing?</string>
     <string name="dialog_save_before_sharing_message">Do you want to save changes to \"%1$s\" before sharing?</string>
     <string name="toast_save_unable_to_send">Unable to save note automatically. Please save in canvas.</string>
@@ -105,9 +83,7 @@
     <string name="action_return_to_canvas">Return to Canvas</string>
     <string name="badge_recording_audio">REC</string>
 
-    <!-- ======================================================================= -->
-    <!-- Bootstrap Screen (Linux Runtime Extraction & First Run)                -->
-    <!-- ======================================================================= -->
+    <!-- Bootstrap Screen (Linux Runtime Extraction & First Run) -->
     <!-- Title displayed during Linux runtime bootstrap installation -->
     <string name="bootstrap_title_setup">Setting Up Linux Runtime</string>
     <!-- Title displayed when runtime bootstrap extraction fails -->
@@ -137,9 +113,7 @@
     <!-- Rotating feature tip 5 -->
     <string name="bootstrap_tip_5">Export high-quality vector PDFs directly to device storage.</string>
 
-    <!-- ======================================================================= -->
-    <!-- Environment Update Dialog                                               -->
-    <!-- ======================================================================= -->
+    <!-- Environment Update Dialog -->
     <!-- Dialog title when an updated Linux runtime asset is detected -->
     <string name="update_title">Runtime Update Available</string>
     <!-- Dialog body text explaining an update is ready -->
@@ -165,9 +139,7 @@
     <string name="storage_notice_desc">This app will require extracting required libraries and executables which will take up %1$s of your storage. Continue?</string>
     <string name="storage_insufficient_desc">Clear up at least %1$s of storage before reopening the app.</string>
 
-    <!-- ======================================================================= -->
-    <!-- Onboarding Experience                                                   -->
-    <!-- ======================================================================= -->
+    <!-- Onboarding Experience -->
     <!-- Step 1 Welcome title -->
     <string name="onboarding_welcome_title" translatable="false">Aournal++</string>
     <!-- Step 1 Welcome description -->
@@ -205,11 +177,6 @@
     <string name="onboarding_storage_granted_title">All Files Access Granted</string>
     <!-- Status card description when storage permission is granted -->
     <string name="onboarding_storage_granted_desc">Notes and configs will save directly to device storage.</string>
-    <!-- Status card title when storage permission is required -->
-    <string name="onboarding_storage_required_title">Permission Required</string>
-    <!-- Status card description when storage permission is required -->
-    <string name="onboarding_storage_required_desc">Grant access in Android Settings to continue.</string>
-    <string name="action_grant_storage_permission">Grant Storage Permission</string>
     <!-- Notification permission onboarding strings -->
     <string name="onboarding_notification_title">Sync Notifications</string>
     <string name="onboarding_notification_desc">Receive real-time progress bars during cloud syncs and alerts if file transfers encounter errors.</string>
@@ -222,18 +189,10 @@
     <string name="permission_storage_revoked_app_data_note">You can also switch to the app\'s private data folder to continue without storage permission. Existing external notes won\'t be migrated until access is restored.</string>
     <string name="action_switch_to_app_data">Use App Data Folder</string>
     <string name="action_open_settings">Open Settings</string>
-    <string name="permission_notification_missing_title">Notification Access Required</string>
     <string name="permission_notification_missing_desc">Notification permission is required to display live background transfer progress and sync error alerts.</string>
     <!-- Sync notification action labels -->
     <string name="notification_action_cancel_sync">Cancel Sync</string>
-    <string name="notification_action_view_queue">View Transfers</string>
-    <!-- Cloud Sync & Canvas Notification Strings -->
-    <string name="notification_channel_backup_name">Cloud Backup &amp; Sync</string>
-    <string name="notification_channel_backup_desc">Shows progress and status of background cloud synchronization</string>
-    <string name="notification_channel_conflicts_name">Cloud Sync Conflicts</string>
-    <string name="notification_channel_group_cloud">Cloud Backup &amp; Sync</string>
     <string name="notification_channel_group_canvas">Canvas Session</string>
-    <string name="notification_channel_sync_progress_name">Active Transfers</string>
     <string name="notification_channel_sync_progress_desc">Ongoing per-service cloud sync progress and live updates</string>
     <string name="notification_channel_sync_completed_name">Sync Summaries</string>
     <string name="notification_channel_sync_completed_desc">Brief auto-clearing summary when cloud uploads or downloads finish</string>
@@ -241,7 +200,6 @@
     <string name="notification_channel_sync_errors_desc">Alerts when cloud uploads, downloads, or sync cycles fail</string>
     <string name="notification_channel_sync_action_name">Conflicts &amp; Safeguards</string>
     <string name="notification_channel_sync_action_desc">File conflicts and mass-deletion safety holds requiring your review</string>
-    <string name="notification_channel_conflicts_desc">Alerts when remote and local files or settings have conflicting changes requiring resolution</string>
     <string name="notification_channel_canvas_name">Active Canvas Session</string>
     <string name="notification_channel_canvas_desc">Keeps the X11 and Xournal++ session active in background</string>
 
@@ -249,20 +207,29 @@
     <string name="notification_sync_public_title">Cloud sync in progress</string>
     <string name="notification_sync_preparing">Preparing cloud backup…</string>
     <string name="notification_syncing_service_title">Syncing %1$s</string>
-    <string name="notification_syncing_service_summary">%1$d/%2$d files</string>
-    <string name="notification_syncing_service_file">Syncing %1$s (%2$d/%3$d): %4$s</string>
-    <string name="notification_backing_up_file">Backing up (%1$d/%2$d): %3$s</string>
+    <plurals name="notification_syncing_service_summary">
+        <item quantity="one">%1$d/%2$d file</item>
+        <item quantity="other">%1$d/%2$d files</item>
+    </plurals>
     <string name="notification_sync_subtext_service">Syncing %1$s (%2$d/%3$d)</string>
     <string name="notification_sync_subtext">Syncing (%1$d/%2$d)</string>
-    <string name="notification_sync_group_progress_title">Syncing %1$d cloud services</string>
-    <string name="notification_sync_group_errors_title">%1$d cloud services need attention</string>
+    <plurals name="notification_sync_group_progress_title">
+        <item quantity="one">Syncing %1$d cloud service</item>
+        <item quantity="other">Syncing %1$d cloud services</item>
+    </plurals>
+    <plurals name="notification_sync_group_errors_title">
+        <item quantity="one">%1$d cloud service needs attention</item>
+        <item quantity="other">%1$d cloud services need attention</item>
+    </plurals>
     <string name="notification_sync_group_errors_public">Cloud sync issues detected</string>
     <string name="notification_sync_service_error_title">Sync failed: %1$s</string>
     <string name="notification_sync_service_error_public">A cloud service failed to sync</string>
     <string name="notification_sync_mass_deletion_title">Mass deletion paused: %1$s</string>
-    <string name="notification_sync_mass_deletion_desc">%1$d pending deletions halted on %2$s. Tap to review.</string>
+    <plurals name="notification_sync_mass_deletion_desc">
+        <item quantity="one">%1$d pending deletion halted on %2$s. Tap to review.</item>
+        <item quantity="other">%1$d pending deletions halted on %2$s. Tap to review.</item>
+    </plurals>
     <string name="notification_sync_mass_deletion_public">Cloud deletion safety pause</string>
-    <string name="notification_action_dismiss">Dismiss</string>
     <string name="notification_action_review">Review</string>
     <string name="action_clear_failed">Clear Failed</string>
     <string name="action_clear_all">Clear All</string>
@@ -274,29 +241,18 @@
     <string name="cloud_cleartext_http_warning">Cleartext HTTP transmits credentials and notes without encryption across the local network. Use only on a trusted LAN, or switch to HTTPS.</string>
     <string name="cloud_cleartext_http_blocked_warning">Cleartext HTTP is blocked for public hosts. Switch this URL to HTTPS (HTTP is allowed only for loopback and private LAN addresses).</string>
 
-    <string name="notification_worker_title">Worker %1$d: %2$s</string>
-    <string name="notification_transfer_uploading">Uploading</string>
-    <string name="notification_transfer_downloading">Downloading</string>
-    <string name="notification_transfer_progress">%1$s: %2$s</string>
-
     <string name="notification_sync_interrupted_title">Cloud Backup Interrupted</string>
     <string name="notification_unexpected_error">An unexpected error occurred</string>
-    <string name="notification_action_retry">Retry</string>
 
     <string name="notification_conflicts_title">Cloud Conflicts Detected</string>
-    <string name="notification_action_resolve_conflicts">Resolve Conflicts</string>
     <plurals name="notification_conflicts_desc">
         <item quantity="one">%1$d note or setting modified in cloud outside this app</item>
         <item quantity="other">%1$d notes or settings modified in cloud outside this app</item>
     </plurals>
 
-    <string name="notification_issues_detected_title">Cloud Sync Issues Detected</string>
     <string name="notification_issues_failed_count">(%1$d failed)</string>
-    <string name="notification_failed_items_header">Failed items:</string>
-    <string name="notification_failed_items_more">and %1$d more…</string>
 
     <string name="notification_sync_finished_title">Cloud Backup Finished</string>
-    <string name="notification_all_files_up_to_date">All cloud files are up-to-date</string>
 
     <string name="notification_canvas_title">Canvas Session Active</string>
     <string name="notification_canvas_editing">Editing: %1$s</string>
@@ -320,18 +276,6 @@
     <string name="cloud_device_rename_dialog_desc">Set a custom name for this device to distinguish it from other devices using the same cloud account.</string>
     <string name="cloud_device_rename_field_label">Device Name</string>
     <string name="cloud_device_reset_default">Reset Default</string>
-    <!-- Step 3 Choose folder title -->
-    <string name="onboarding_folder_title">Notes Storage Folder</string>
-    <!-- Step 3 Choose folder description -->
-    <string name="onboarding_folder_desc">Choose where your notebooks, documents, and configuration will be saved.</string>
-    <!-- Active notes folder card title -->
-    <string name="onboarding_folder_active_title">Active Notes Folder</string>
-    <!-- Button to open Android SAF tree folder picker -->
-    <string name="action_browse_other_folder">Browse Other Folder</string>
-    <!-- Header for folder presets -->
-    <string name="onboarding_folder_preset_header">Standard presets:</string>
-    <!-- Preset chip for app-private internal data folder -->
-    <string name="onboarding_folder_preset_app_data">App Data Folder (No permission needed)</string>
     <string name="onboarding_folder_app_data_title">Keep inside Aournal++ app data</string>
     <string name="onboarding_folder_app_data_subtitle">Notes will be deleted on uninstall</string>
     <string name="onboarding_folder_app_data_badge">Private App Data Folder</string>
@@ -349,8 +293,6 @@
     <string name="onboarding_folder_storage_perm_title">Storage Permission Needed</string>
     <string name="onboarding_folder_storage_perm_desc">The selected folder is in shared storage and requires All Files Access. Grant permission to continue, or choose the App Data Folder instead.</string>
     <string name="action_grant_permission">Grant Permission</string>
-    <!-- Preset chip for Documents/Notes -->
-    <string name="onboarding_folder_preset_default">Documents/Notes (Default)</string>
     <!-- Preset chip for Documents/Xournal -->
     <string name="onboarding_folder_preset_xournal">Documents/Xournal</string>
     <!-- Preset chip for Download -->
@@ -393,20 +335,11 @@
     <string name="action_select_diff_service">Select Different Service</string>
     <!-- Title for dialog when local config conflicts with cloud config -->
     <string name="title_dialog_config_conflict">Configuration Mismatch</string>
-    <!-- Description when local and cloud configs vary. %1$s is local folder name, %2$s is remote folder name -->
-    <string name="dialog_config_conflict_desc">The local folder \'%1$s\' contains existing settings that differ from the cloud backup at \'%2$s\'. Choose how to proceed:</string>
-    <!-- Action button to choose a different local folder during conflict -->
-    <string name="action_choose_diff_local_folder">Choose Different Folder</string>
-    <!-- Action button to overwrite local configuration with cloud backup -->
-    <string name="action_replace_local_with_cloud">Replace Local with Cloud</string>
     <!-- Title of onboarding screen when restoring settings -->
     <string name="title_onboarding_restoring">Restoring Settings</string>
     <!-- Title of onboarding screen when restoration fails -->
     <string name="title_onboarding_restoring_failed">Restoration Encountered Errors</string>
-    <!-- Label for restoration details dialog -->
-    <string name="title_onboarding_restoration_details">Restoration Details</string>
     <!-- Action button to view detailed logs of restoration -->
-    <string name="action_view_restoration_details">View Details</string>
     <!-- Action button to hide detailed logs of restoration -->
     <string name="action_hide_restoration_details">Hide Details</string>
     <!-- Action button to retry restoration -->
@@ -417,14 +350,9 @@
     <string name="action_back_to_folder_select">Go Back</string>
     <!-- Error message when cloud connection test fails. %1$s is the error description -->
     <string name="error_cloud_connection_failed">Failed to connect to cloud service: %1$s</string>
-    <!-- Description when restoring from local folder. %1$s is folder path or name -->
-    <string name="desc_onboarding_restoring_folder">Restoring preferences and configurations from %1$s…</string>
-    <!-- Description when restoring from cloud service. %1$s is cloud service name -->
-    <string name="desc_onboarding_restoring_cloud">Restoring workspace and configurations from %1$s…</string>
     <!-- Message when restoration completes successfully -->
     <string name="msg_onboarding_restoring_done">Settings restored successfully!</string>
     <!-- Title for pre-final cloud backup onboarding step -->
-    <string name="title_onboarding_cloud_step">Cloud Backup &amp; Sync</string>
     <!-- Description for pre-final cloud backup onboarding step -->
     <string name="desc_onboarding_cloud_step">Keep your notebooks and application settings synchronized across all your devices.</string>
     <!-- Subtitle on cloud backup step when multiple services are available -->
@@ -449,14 +377,22 @@
     <!-- Shared folder migration dialog strings -->
     <string name="folder_migration_notes_title">Change Notes Folder?</string>
     <string name="folder_migration_audio_title">Change Audio Folder?</string>
-    <string name="folder_migration_files_desc">Found %1$d file(s) (%2$s) in the current folder. What would you like to do when switching to %3$s?</string>
+    <plurals name="folder_migration_files_desc">
+        <item quantity="one">Found %1$d file (%2$s) in the current folder. What would you like to do when switching to %3$s?</item>
+        <item quantity="other">Found %1$d files (%2$s) in the current folder. What would you like to do when switching to %3$s?</item>
+    </plurals>
     <string name="folder_migration_empty_desc">Switch folder to %1$s?</string>
-    <string name="folder_migration_action_move">Move</string>
     <string name="folder_migration_action_copy">Copy</string>
     <string name="folder_migration_action_none">Do nothing</string>
     <string name="folder_migration_progress">Transferring %1$d of %2$d: %3$s</string>
-    <string name="folder_migration_summary_moved">Moved %1$d file(s) to %2$s</string>
-    <string name="folder_migration_summary_copied">Copied %1$d file(s) to %2$s</string>
+    <plurals name="folder_migration_summary_moved">
+        <item quantity="one">Moved %1$d file to %2$s</item>
+        <item quantity="other">Moved %1$d files to %2$s</item>
+    </plurals>
+    <plurals name="folder_migration_summary_copied">
+        <item quantity="one">Copied %1$d file to %2$s</item>
+        <item quantity="other">Copied %1$d files to %2$s</item>
+    </plurals>
     <string name="folder_migration_summary_partial_moved">Moved %1$d, skipped %2$d existing, failed %3$d</string>
     <string name="folder_migration_summary_partial_copied">Copied %1$d, skipped %2$d existing, failed %3$d</string>
     <string name="folder_migration_switch_action">Switch Folder</string>
@@ -466,30 +402,10 @@
     <string name="cd_cloud_service_icon">Cloud service %1$s</string>
     <!-- Content description for compatible folder status badge -->
     <string name="cd_folder_compatible_badge">Compatible workspace status badge</string>
-    <!-- Content description for restore action -->
-    <string name="cd_restore_settings_action">Restore settings and enter application</string>
-    <!-- Description for settings.xml config file -->
-    <string name="desc_config_settings_xml">Xournal++ pen styles, toolbars, page templates, and drawing preferences.</string>
-    <!-- Description for app_settings.json config file -->
-    <string name="desc_config_app_settings">Aournal++ Android settings: touch gestures, display scaling, and themes.</string>
-    <!-- Description for x11_prefs.json config file -->
-    <string name="desc_config_x11_prefs">Termux-X11 display preferences: resolution, refresh rate, and canvas mode.</string>
-    <!-- Description for settings.ini config file -->
-    <string name="desc_config_gtk_theme">GTK3 interface theme, styling, and UI font configurations.</string>
-    <!-- Description for sync_mappings.json config file -->
-    <string name="desc_config_sync_mappings">Custom folder sync mappings and saved mapping template sets.</string>
-    <!-- Relative time difference badge. %1$s is source label, %2$s is relative duration -->
-    <string name="msg_time_comparison_newer">%1$s is %2$s newer</string>
-    <!-- Relative time comparison when both files have identical timestamps -->
-    <string name="msg_time_comparison_same">Identical timestamp</string>
     <!-- Local source label -->
     <string name="label_source_local">Local</string>
-    <!-- Cloud source label -->
-    <string name="label_source_cloud">Cloud</string>
     <!-- Action button to preview diff between config versions -->
     <string name="action_preview_diff">Preview Diff</string>
-    <!-- Title for configuration diff viewer activity -->
-    <string name="title_config_diff_viewer">Configuration Diff</string>
     <!-- Label for local side in diff viewer -->
     <string name="label_diff_local_side">Local Version</string>
     <!-- Label for cloud side in diff viewer -->
@@ -510,43 +426,10 @@
     <string name="title_mapping_sets">Mapping Sets</string>
     <!-- Description for Mapping Sets feature -->
     <string name="desc_mapping_sets">Reusable templates of folder sync mappings across cloud services.</string>
-    <!-- Action button to save current mappings as a template set -->
-    <string name="action_save_as_set">Save as Set</string>
-    <!-- Action button to apply a mapping set to a service -->
-    <string name="action_apply_set">Apply Set</string>
-    <!-- Dialog title to save mapping set -->
-    <string name="title_save_mapping_set">Save Mapping Set</string>
-    <!-- Hint for mapping set name -->
-    <string name="hint_set_name">e.g. Semester 1 Workspaces</string>
-    <!-- Action to replace existing mappings when applying set -->
-    <string name="action_replace_mappings">Replace All Existing</string>
-    <!-- Action to append to existing mappings when applying set -->
-    <string name="action_append_mappings">Append to Existing</string>
-    <!-- Title for apply set confirmation dialog. %1$s is set name -->
-    <string name="title_apply_mapping_set">Apply \"%1$s\"</string>
-    <!-- Description for apply set dialog. %1$s is service name -->
-    <string name="desc_apply_mapping_set">Choose how to apply this mapping set to %1$s:</string>
-    <!-- Toast message when mapping set is saved. %1$s is set name -->
-    <string name="msg_set_saved">Saved mapping set \"%1$s\"</string>
-    <!-- Toast message when mapping set is applied. %1$d is count, %2$s is set name -->
-    <plurals name="msg_set_applied">
-        <item quantity="one">Applied %1$d mapping from \"%2$s\"</item>
-        <item quantity="other">Applied %1$d mappings from \"%2$s\"</item>
-    </plurals>
-    <!-- Toast message when mapping set is deleted. %1$s is set name -->
-    <string name="msg_set_deleted">Deleted mapping set \"%1$s\"</string>
-    <!-- Action button to toggle batch selection mode -->
-    <string name="action_batch_mode">Batch Actions</string>
-    <!-- Action button to delete selected mappings in batch -->
-    <string name="action_batch_delete">Delete Selected</string>
     <!-- Action button to enable selected mappings in batch -->
     <string name="action_batch_enable">Enable Selected</string>
     <!-- Action button to disable selected mappings in batch -->
     <string name="action_batch_disable">Disable Selected</string>
-    <!-- Label displaying count of selected items in batch mode. %1$d is count -->
-    <string name="label_selected_count">%1$d selected</string>
-    <!-- Hint label displayed on tap before long-pressing to delete a mapping -->
-    <string name="hint_hold_to_delete_mapping">Hold to delete</string>
     <!-- Search field placeholder for custom mappings -->
     <string name="hint_search_mappings">Search mappings by name or path…</string>
     <!-- Pagination indicator. %1$d is current page, %2$d is total pages, %3$d is total items -->
@@ -555,8 +438,6 @@
     <string name="action_next_page">Next</string>
     <!-- Action button for previous page -->
     <string name="action_prev_page">Previous</string>
-    <!-- Title for service detail subpage. %1$s is service name -->
-    <string name="title_service_details">%1$s</string>
     <!-- Action to add selected mappings to a set -->
     <string name="action_add_to_set">Add to Set</string>
     <!-- Search field placeholder for mapping sets -->
@@ -574,10 +455,6 @@
         <item quantity="one">Applied \"%1$s\" to %2$s (%3$d mapping)</item>
         <item quantity="other">Applied \"%1$s\" to %2$s (%3$d mappings)</item>
     </plurals>
-    <!-- Message when mapping set is saved. %1$s is set name -->
-    <string name="msg_mapping_set_saved">Saved mapping set \"%1$s\"</string>
-    <!-- Message when mapping set is deleted. %1$s is set name -->
-    <string name="msg_mapping_set_deleted">Deleted mapping set \"%1$s\"</string>
     <!-- Overflow indicator for mappings list. %1$d is count -->
     <string name="label_more_mappings_overflow">+ %1$d more</string>
     <!-- Title when no mapping sets exist -->
@@ -593,19 +470,15 @@
     <!-- Step 4 Quick settings description -->
     <string name="onboarding_settings_desc">Some settings you may want to change before getting started:</string>
     <!-- Intelligent session recovery title -->
-    <string name="pref_session_recovery_title">Intelligent Session Recovery</string>
     <!-- Intelligent session recovery description -->
     <string name="pref_session_recovery_desc">Auto-quarantine and safely restore unsaved crash sessions on relaunch.</string>
     <!-- Fullscreen canvas title -->
-    <string name="pref_fullscreen_title">Fullscreen Canvas</string>
     <!-- Fullscreen canvas description -->
     <string name="pref_fullscreen_desc">Hide system navigation and status bars for maximum handwriting area.</string>
     <!-- Screen idle timeout title -->
-    <string name="pref_idle_timeout_title">Screen Idle Timeout</string>
     <!-- Screen idle timeout description -->
     <string name="pref_idle_timeout_desc">Prevent device screen from turning off while writing.</string>
     <!-- Reduce animations title -->
-    <string name="pref_reduce_anim_title">Reduce Animations</string>
     <!-- Reduce animations description -->
     <string name="pref_reduce_anim_desc">Disable expressive motion effects to optimize performance on lower-end devices.</string>
     <!-- Bottom note in quick settings pointing to full settings page -->
@@ -631,7 +504,10 @@
     <!-- Title for post-cloud-restore mapping sets reminder -->
     <string name="title_onboarding_restore_mappings_reminder">Mapping Sets</string>
     <!-- Contextual message when saved mapping sets are found after cloud restore. %1$d is count -->
-    <string name="desc_onboarding_restore_mappings_found">We found %1$d saved mapping set(s) in your restored configuration. Tap the bookmark icon in Cloud Settings to apply them.</string>
+    <plurals name="desc_onboarding_restore_mappings_found">
+        <item quantity="one">We found %1$d saved mapping set in your restored configuration. Tap the bookmark icon in Cloud Settings to apply it.</item>
+        <item quantity="other">We found %1$d saved mapping sets in your restored configuration. Tap the bookmark icon in Cloud Settings to apply them.</item>
+    </plurals>
     <!-- Contextual message when no mapping sets were detected after cloud restore -->
     <string name="desc_onboarding_restore_mappings_reminder">If you previously configured custom folder mapping sets, you can restore or configure them anytime in Cloud Settings using the bookmark icon.</string>
     <!-- Toast message for future quick tour feature -->
@@ -658,44 +534,31 @@
     <string name="pill_tap_collapse">Tap bar to collapse</string>
     <string name="pill_cloud_sync_discovering">Discovering cloud backup…</string>
     <string name="pill_cloud_sync_progress">Restoring notes • %1$d/%2$d (%3$s%%)</string>
-    <string name="pill_cloud_sync_done">Cloud restore complete (%1$d files)</string>
-    <string name="pill_cloud_sync_issue">Cloud restore finished with %1$d error(s)</string>
+    <plurals name="pill_cloud_sync_done">
+        <item quantity="one">Cloud restore complete (%1$d file)</item>
+        <item quantity="other">Cloud restore complete (%1$d files)</item>
+    </plurals>
+    <plurals name="pill_cloud_sync_issue">
+        <item quantity="one">Cloud restore finished with %1$d error</item>
+        <item quantity="other">Cloud restore finished with %1$d errors</item>
+    </plurals>
     <string name="pill_cloud_sync_stats">Active: %1$d • Queued: %2$d • Done: %3$d</string>
     <string name="pill_cloud_sync_open_hint">You can continue setup — full queue is in the Cloud tab.</string>
     <string name="cloud_queue_syncing_discovering">Discovering files in cloud storage…</string>
-    <string name="cloud_queue_overall_progress">%1$d of %2$d files completed (%3$s%%)</string>
+    <plurals name="cloud_queue_overall_progress">
+        <item quantity="one">%1$d of %2$d file completed (%3$s%%)</item>
+        <item quantity="other">%1$d of %2$d files completed (%3$s%%)</item>
+    </plurals>
 
-    <!-- ======================================================================= -->
-    <!-- Home Dashboard Screen                                                   -->
-    <!-- ======================================================================= -->
+    <!-- Home Dashboard Screen -->
     <!-- Morning greeting -->
     <string name="greeting_morning">Good Morning</string>
     <!-- Afternoon greeting -->
     <string name="greeting_afternoon">Good Afternoon</string>
     <!-- Evening greeting -->
     <string name="greeting_evening">Good Evening</string>
-    <!-- Night greeting -->
-    <string name="greeting_night">Good Night</string>
     <!-- Default greeting -->
     <string name="greeting_welcome_back">Welcome Back</string>
-    <!-- Subtitle under greeting: Ready to write? -->
-    <string name="greeting_subtitle_ready">Ready to write?</string>
-    <!-- Subtitle under greeting: Pick up where you left off -->
-    <string name="greeting_subtitle_continue">Pick up where you left off</string>
-    <!-- Subtitle under greeting: Recent notes overview -->
-    <string name="greeting_subtitle_recent">Your recent creative notes</string>
-    <!-- Header for recent notes section -->
-    <string name="home_title_recent_notes">Recent Notes</string>
-    <!-- Header for continue note section -->
-    <string name="home_title_jump_back_in">Jump Back In</string>
-    <!-- Header for all notes section -->
-    <string name="home_title_all_notes">All Notes</string>
-    <!-- Empty state title on home dashboard -->
-    <string name="home_empty_title">No Recent Notes</string>
-    <!-- Empty state subtitle on home dashboard -->
-    <string name="home_empty_subtitle">Create your first note to start sketching and taking notes.</string>
-    <!-- Action button to create first note from home empty state -->
-    <string name="home_create_first_note">Create a Note</string>
     <!-- Total notes counter chip. %1$d is count -->
     <plurals name="home_stat_notes_count">
         <item quantity="one">%1$d Note</item>
@@ -716,10 +579,10 @@
         <item quantity="one">%1$d recent</item>
         <item quantity="other">%1$d recent</item>
     </plurals>
-    <!-- Selection summary notes count. %1$d is count -->
+    <!-- Selection summary folders count. %1$d is count -->
     <plurals name="hub_selected_folders_count">
-        <item quantity="one">%d Folder</item>
-        <item quantity="other">%d Folders</item>
+        <item quantity="one">%1$d Folder</item>
+        <item quantity="other">%1$d Folders</item>
     </plurals>
     <plurals name="hub_selected_notes_count">
         <item quantity="one">%1$d note</item>
@@ -739,19 +602,6 @@
         <item quantity="one">Share %1$d PDF</item>
         <item quantity="other">Share %1$d PDFs</item>
     </plurals>
-    <!-- Emergency crash recovery dialog title -->
-    <string name="emergency_dialog_title">Crash Session Recovered</string>
-    <!-- Emergency crash recovery dialog description -->
-    <string name="emergency_dialog_desc">Aournal++ detected an unsaved session from an unexpected shutdown. You can safely save this note or discard it.</string>
-    <!-- Emergency save and open action -->
-    <string name="action_save_and_open">Save &amp; Open</string>
-    <!-- Dialog title to name recovered crash session -->
-    <string name="emergency_save_name_dialog_title">Name Recovered Note</string>
-    <!-- Hint for note filename input -->
-    <string name="emergency_save_name_hint">Note name</string>
-    <!-- Autosave recovery dialog title -->
-    <string name="autosave_dialog_title">Unsaved Changes Found</string>
-    <!-- Autosave recovery dialog body text -->
     <!-- Home Hero Header -->
     <string name="home_hero_continue_header">CONTINUE WHERE YOU LEFT OFF</string>
     <!-- Home Hero Resume Button -->
@@ -762,20 +612,12 @@
     <!-- Quick Pin/Unpin actions -->
     <string name="action_pin">Pin</string>
     <string name="action_unpin">Unpin</string>
-    <!-- Cloud Customize Button -->
-    <string name="cloud_customize_button">Customize</string>
 
-    <!-- ======================================================================= -->
-    <!-- Document Hub (Files Browser)                                            -->
-    <!-- ======================================================================= -->
-    <!-- Search bar placeholder in Document Hub -->
-    <string name="hub_search_placeholder">Search notes and folders…</string>
+    <!-- Document Hub (Files Browser) -->
     <!-- Action to clear search query -->
     <string name="hub_search_clear">Clear search</string>
     <!-- Breadcrumb label for root storage folder -->
     <string name="hub_root_folder_name">Notes Home</string>
-    <!-- Empty folder state title -->
-    <string name="hub_empty_folder">This folder is empty</string>
     <string name="hub_trash_empty_title">Trash is empty</string>
     <string name="hub_empty_state_title">No notes in this folder</string>
     <string name="hub_trash_empty_subtitle">Deleted notes will appear here until permanently removed</string>
@@ -783,35 +625,14 @@
     <!-- Restore actions -->
     <string name="action_restore">Restore</string>
     <string name="action_restore_autosave">Restore Autosave</string>
-    <!-- Empty search results title -->
-    <string name="hub_empty_search">No matching notes found</string>
-    <!-- Empty search results description -->
-    <string name="hub_empty_search_desc">Try searching with different keywords or check spelling.</string>
     <!-- Action to create a new note in Document Hub -->
     <string name="hub_create_note">New Note</string>
     <!-- Action to create a new folder in Document Hub -->
     <string name="hub_create_folder">New Folder</string>
-    <!-- Sort option: Name ascending -->
-    <string name="hub_sort_name_asc">Name (A to Z)</string>
-    <!-- Sort option: Name descending -->
-    <string name="hub_sort_name_desc">Name (Z to A)</string>
-    <!-- Sort option: Modification date newest first -->
-    <string name="hub_sort_date_desc">Date modified (Newest)</string>
-    <!-- Sort option: Modification date oldest first -->
-    <string name="hub_sort_date_asc">Date modified (Oldest)</string>
-    <!-- Sort option: File size largest first -->
-    <string name="hub_sort_size_desc">Size (Largest)</string>
-    <!-- Sort option: File size smallest first -->
-    <string name="hub_sort_size_asc">Size (Smallest)</string>
     <!-- View mode: Grid -->
     <string name="hub_view_grid">Grid View</string>
     <!-- View mode: List -->
     <string name="hub_view_list">List View</string>
-    <!-- Selected items count in selection mode -->
-    <plurals name="hub_selected_items_count">
-        <item quantity="one">%1$d selected</item>
-        <item quantity="other">%1$d selected</item>
-    </plurals>
     <plurals name="hub_selected_count">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
@@ -824,12 +645,9 @@
     <string name="action_invert_selection">Invert Selection</string>
     <!-- Search hint in Document Hub -->
     <string name="hub_search_hint">Search notes and folders…</string>
-    <!-- Search action -->
-    <string name="action_search">Search</string>
     <!-- Hub menu: Trash -->
     <string name="hub_menu_trash">Trash</string>
     <!-- View modes -->
-    <string name="home_view_mode_grid">Grid View</string>
     <string name="home_view_mode_collage">Collage View</string>
     <!-- Hub top menu items -->
     <string name="hub_menu_select_notes">Select notes</string>
@@ -837,15 +655,8 @@
     <string name="hub_menu_hide_hidden">Hide hidden files</string>
     <string name="hub_menu_show_hidden">Show hidden files</string>
     <string name="hub_menu_empty_trash">Empty Trash</string>
-    <string name="pref_category_licenses">Open Source Licenses</string>
     <string name="dialog_new_note_subtitle">Create a new Xournal++ note in this folder</string>
     <string name="action_create_and_open">Create &amp; Open</string>
-    <string name="action_export_pdf_subtitle">Export document as a standard PDF file</string>
-    <string name="action_export_button">Export</string>
-    <string name="action_share_pdf_title">Share as PDF</string>
-    <string name="action_share_pdf_subtitle">Render to PDF and send via other apps</string>
-    <string name="action_share_note_title">Share Native Note</string>
-    <string name="action_share_note_subtitle">Send .xopp file directly</string>
     <string name="action_share_export">Share / Export</string>
     <string name="dialog_share_export_title">Share or Export Note</string>
     <string name="dialog_share_export_subtitle">Choose name, format, and destination</string>
@@ -856,12 +667,12 @@
     <string name="format_xopp_desc">Editable vector strokes (.xopp)</string>
     <string name="format_original_title">Original Formats</string>
     <string name="format_original_desc">Keep existing formats as is</string>
-    <string name="action_save_picker">Save</string>
-    <string name="action_share_sheet">Share</string>
     <string name="msg_exported_success">Exported %1$s successfully</string>
-    <string name="msg_batch_exported_success">Exported %1$d files to folder</string>
+    <plurals name="msg_batch_exported_success">
+        <item quantity="one">Exported %1$d file to folder</item>
+        <item quantity="other">Exported %1$d files to folder</item>
+    </plurals>
     <string name="msg_batch_exporting_progress">Exporting %1$d of %2$d: %3$s</string>
-    <string name="onboarding_storage_grant_action">Grant Permission</string>
     <string name="onboarding_storage_skip_action">Continue without storage</string>
     <string name="title_processing_document">Processing Document</string>
     <string name="dialog_create_button">Create</string>
@@ -878,50 +689,31 @@
     <string name="action_open_now">Open Now</string>
     <string name="action_save_as_note">Save as Note</string>
     <string name="dialog_autoload_override_title">Startup Autoload Cleared</string>
-    <string name="dialog_autoload_override_body">Xournal++ startup autoload was cleared to preserve \'Continue where you left off\'.</string>
     <string name="action_got_it">Got it</string>
     <string name="dialog_save_recovered_title">Save Recovered Note</string>
     <string name="dialog_save_recovered_subtitle">Enter a title for this recovered session:</string>
     <!-- Action to move selected items -->
     <string name="action_move">Move</string>
-    <!-- Action to delete selected items -->
-    <string name="action_delete_selected">Delete Selected</string>
     <!-- Note context menu action: Pin note to top -->
     <string name="action_pin_note">Pin to top</string>
     <!-- Note context menu action: Unpin note -->
     <string name="action_unpin_note">Unpin note</string>
     <!-- Note context menu action: Export note to PDF -->
     <string name="action_export_pdf">Export as PDF</string>
-    <!-- Note context menu action: Rename note -->
-    <string name="action_rename_note">Rename note</string>
-    <!-- Note context menu action: Delete note -->
-    <string name="action_delete_note">Delete note</string>
     <!-- Note context menu action: Share note -->
     <string name="action_share_note">Share note</string>
-    <!-- Note context menu action: Edit in Canvas -->
-    <string name="action_open_in_canvas">Edit in Xournal++</string>
-    <!-- Note context menu action: View as PDF -->
-    <string name="action_view_as_pdf">View as PDF</string>
     <!-- Folder context menu action: Rename folder -->
     <string name="action_rename_folder">Rename folder</string>
-    <!-- Folder context menu action: Delete folder -->
-    <string name="action_delete_folder">Delete folder</string>
     <!-- Folder context menu action: Change folder color -->
     <string name="action_change_color">Change Color</string>
     <!-- Folder context menu action: Change folder emoji -->
     <string name="action_change_emoji">Change Emoji</string>
-    <!-- Folder context menu action: Map folder to cloud -->
-    <string name="action_map_to_cloud">Map to Cloud</string>
     <!-- Move single note to trash confirmation dialog title -->
     <string name="dialog_delete_note_title">Move Note to Trash?</string>
     <!-- Move single note to trash confirmation body text. %1$s is note name -->
     <string name="dialog_delete_note_body">Move \"%1$s\" to Trash? You can restore it later from Trash.</string>
     <!-- Checkbox label to suppress future confirmation dialogs -->
     <string name="dialog_do_not_ask_again">Do not ask again</string>
-    <!-- Delete single folder confirmation dialog title -->
-    <string name="dialog_delete_folder_title">Delete Folder?</string>
-    <!-- Delete single folder confirmation body text. %1$s is folder name -->
-    <string name="dialog_delete_folder_body">Are you sure you want to delete \"%1$s\" and all its contents? This action cannot be undone.</string>
     <!-- Delete multiple items confirmation dialog title -->
     <string name="dialog_delete_multi_title">Delete Selected Items?</string>
     <!-- Delete multiple items confirmation body text. %1$d is count -->
@@ -939,16 +731,8 @@
     <string name="dialog_new_note_title">Create New Note</string>
     <!-- Note name input field label -->
     <string name="dialog_note_name_hint">Note name</string>
-    <!-- Toast message when note is exported to PDF. %1$s is destination path -->
-    <string name="msg_pdf_exported">PDF exported to: %1$s</string>
-    <!-- Toast message when note deletion succeeds -->
-    <string name="msg_note_deleted">Note deleted</string>
-    <!-- Toast message when folder deletion succeeds -->
-    <string name="msg_folder_deleted">Folder deleted</string>
 
-    <!-- ======================================================================= -->
-    <!-- Note Open Action Prompt Dialog                                          -->
-    <!-- ======================================================================= -->
+    <!-- Note Open Action Prompt Dialog -->
     <!-- Title of the note opening action prompt dialog -->
     <string name="note_open_title">Open Note</string>
     <string name="note_import_title">Import &amp; Open Note</string>
@@ -965,21 +749,12 @@
     <string name="note_open_edit_canvas_title">Edit in Xournal++</string>
     <!-- Option subtitle for editing note in Xournal++ canvas -->
     <string name="note_open_edit_canvas_subtitle">Launch full canvas editor to write, draw, and modify</string>
-    <!-- Checkbox label to set selected action as default -->
-    <string name="note_open_dont_ask_again">Set as default</string>
-    <string name="note_open_dont_ask_again_xopp">Set as default for XOPP/XOJ notes</string>
-    <string name="note_open_dont_ask_again_pdf">Set as default for PDF files</string>
-    <string name="note_open_set_as_default">Set as default</string>
     <string name="note_open_set_as_default_xopp">Set as default for XOPP/XOJ notes</string>
     <string name="note_open_set_as_default_pdf">Set as default for PDF files</string>
     <!-- Default action badge label -->
     <string name="note_open_default_badge">Default</string>
-    <!-- Toast message when default action is set to View as PDF -->
-    <string name="msg_default_action_set_view">Default action set to View as PDF. You can change this in Settings.</string>
     <string name="msg_default_action_set_view_xopp">Default action for XOPP/XOJ notes set to View as PDF. You can change this in Settings.</string>
     <string name="msg_default_action_set_view_pdf">Default action for PDF files set to View as PDF. You can change this in Settings.</string>
-    <!-- Toast message when default action is set to Edit in Xournal++ -->
-    <string name="msg_default_action_set_edit">Default action set to Edit in Xournal++. You can change this in Settings.</string>
     <string name="msg_default_action_set_edit_xopp">Default action for XOPP/XOJ notes set to Edit in Xournal++. You can change this in Settings.</string>
     <string name="msg_default_action_set_edit_pdf">Default action for PDF files set to Edit in Xournal++. You can change this in Settings.</string>
 
@@ -995,13 +770,7 @@
     <string name="note_open_operation_delete">delete</string>
     <string name="note_open_operation_rename">rename</string>
 
-    <!-- ======================================================================= -->
-    <!-- Cloud Backup & Sync Subsystem                                           -->
-    <!-- ======================================================================= -->
-    <!-- Top app bar title for Cloud screen -->
-    <string name="cloud_title">Cloud Backup &amp; Sync</string>
-    <!-- Subpage tab: Overview of services and mappings -->
-    <string name="cloud_tab_overview">Overview</string>
+    <!-- Cloud Backup & Sync Subsystem -->
     <!-- Subpage tab: Live transfer queue and speed stats -->
     <string name="cloud_tab_queue">Transfer Queue</string>
     <!-- Speed dial FAB action: Add cloud service -->
@@ -1010,31 +779,17 @@
     <string name="action_add_custom_mapping">Add Custom Folder Mapping</string>
     <!-- Quick sync button tooltip / label -->
     <string name="cloud_sync_now">Sync Now</string>
-    <!-- Status badge when sync is actively executing -->
-    <string name="cloud_syncing">Syncing…</string>
     <!-- Last synced timestamp display. %1$s is formatted date/time -->
     <string name="cloud_last_synced">Last synced: %1$s</string>
     <!-- Last synced status when never synced before -->
     <string name="cloud_never_synced">Never synced</string>
-    <!-- Cloud Sync Hub Overview Card Title -->
-    <string name="cloud_sync_hub_title">Cloud Sync Hub</string>
     <!-- Button to open conflicts dialog -->
     <string name="cloud_action_resolve_conflicts">Resolve Conflicts</string>
     <string name="cloud_conflicts_button">Conflicts</string>
     <string name="title_cloud_conflicts">Cloud Sync Conflicts</string>
     <string name="action_more_options">More options</string>
-    <!-- Button to open transfer queue subpage -->
-    <string name="cloud_queue_button">Queue</string>
-    <!-- Tooltip description for mapping sets button in Cloud Sync Hub -->
-    <string name="cd_cloud_mapping_sets">Mapping Sets</string>
-    <!-- Tooltip description for check conflicts button in Cloud Sync Hub -->
-    <string name="cd_cloud_check_conflicts">Check for Conflicts</string>
-    <!-- Tooltip description for transfer queue button in Cloud Sync Hub -->
-    <string name="cd_cloud_transfer_queue">Transfer Queue</string>
     <!-- Button to trigger sync across all clouds -->
     <string name="cloud_sync_all_button">Sync All Active Cloud Services</string>
-    <!-- Sync in progress label -->
-    <string name="cloud_syncing_progress">Synchronizing Across Active Clouds…</string>
     <!-- Banner when conflicts are detected. %1$d is conflict count -->
     <plurals name="cloud_conflicts_detected">
         <item quantity="one">%1$d File Conflict Detected</item>
@@ -1052,24 +807,14 @@
     <string name="cloud_add_first_service">Add First Cloud Service</string>
     <!-- Service context menu: Edit configuration -->
     <string name="cloud_menu_edit_config">Edit Configuration</string>
-    <!-- Service context menu: Add folder mapping -->
-    <string name="cloud_menu_add_folder_mapping">Add Folder Mapping</string>
     <!-- Service context menu: Delete service -->
     <string name="cloud_menu_delete_service">Delete Service</string>
-    <!-- Chip label for complete mirror sync scope -->
-    <string name="cloud_complete_mirror_chip">Complete Mirror (~/Notes &amp; ~/.config)</string>
-    <!-- Chip label for custom mappings sync scope. %1$d is mapping count -->
-    <plurals name="cloud_custom_mappings_chip">
-        <item quantity="one">%1$d Custom Mapping</item>
-        <item quantity="other">%1$d Custom Mappings</item>
-    </plurals>
     <!-- Custom mappings count in service card. %1$d is count -->
     <plurals name="cloud_custom_mappings_count">
         <item quantity="one">%1$d mapping</item>
         <item quantity="other">%1$d mappings</item>
     </plurals>
     <!-- Restore button label -->
-    <string name="cloud_restore_button">Restore</string>
     <!-- Restore confirmation dialog title. %1$s is service name -->
     <string name="cloud_restore_dialog_title">Restore from %1$s?</string>
     <!-- Restore confirmation dialog description. %1$s is service name -->
@@ -1078,12 +823,6 @@
     <string name="cloud_restore_dialog_policy">Conflict Policy: %1$s</string>
     <!-- Restore confirmation button -->
     <string name="cloud_restore_now_button">Restore Now</string>
-    <!-- Restore conflict policy card title -->
-    <string name="cloud_policy_card_title">Restore Conflict Policy</string>
-    <!-- Restore conflict policy card description -->
-    <string name="cloud_policy_card_desc">Controls how incoming cloud files resolve collisions with existing local files.</string>
-    <!-- Exclusion filters card title -->
-    <string name="cloud_exclusion_card_title">Exclusion Filters</string>
     <!-- Exclusion filters card summary. %1$s is transient status, %2$s is formatted regex count, %3$s is formatted extension count -->
     <string name="cloud_exclusion_card_summary">%1$s%2$s • %3$s</string>
     <plurals name="cloud_exclusion_regex_patterns_count">
@@ -1102,137 +841,28 @@
         <item quantity="one">%1$d included extension</item>
         <item quantity="other">%1$d included extensions</item>
     </plurals>
-    <!-- Automation card title -->
-    <string name="cloud_automation_card_title">Automation &amp; Performance</string>
-    <!-- Check on launch title -->
-    <string name="cloud_check_launch_title">Check for Cloud Changes on Launch</string>
-    <!-- Check on launch description -->
-    <string name="cloud_check_launch_desc">Scans remote clouds on app open to notify if notes have upstream updates</string>
-    <!-- Sync frequency title -->
-    <string name="cloud_sync_freq_title">Sync Frequency</string>
-    <!-- Sync frequency description -->
-    <string name="cloud_sync_freq_desc">Automatically synchronizes notes at periodic intervals</string>
-    <!-- Sync frequency options -->
-    <string name="pref_sync_freq_manual">Manual only</string>
-    <string name="pref_sync_freq_5m">Every 5 minutes (Active App)</string>
-    <string name="pref_sync_freq_15m">Every 15 minutes</string>
-    <string name="pref_sync_freq_30m">Every 30 minutes</string>
-    <string name="pref_sync_freq_1h">Every hour</string>
-    <string name="pref_sync_freq_daily">Daily</string>
     <!-- Action skip -->
     <string name="action_skip">Skipped</string>
-    <!-- Auto backup on app exit title -->
-    <string name="cloud_auto_backup_exit_title">Auto-backup on App Exit</string>
-    <!-- Auto backup on app exit description -->
-    <string name="cloud_auto_backup_exit_desc">Automatically synchronizes changed documents when closing the app</string>
     <!-- Daily scheduled sync title -->
     <string name="cloud_daily_sync_title">Daily Scheduled Sync</string>
-    <!-- Daily scheduled sync description. %1$s is time formatted -->
-    <string name="cloud_daily_sync_desc">Runs background sync daily at %1$s</string>
-    <!-- Wi-Fi only title -->
-    <string name="cloud_wifi_only_title">Transfer on Wi-Fi Only</string>
-    <!-- Wi-Fi only description -->
-    <string name="cloud_wifi_only_desc">Prevent automated transfers over metered cellular connections</string>
-    <!-- Concurrency title -->
-    <string name="cloud_concurrency_title">Concurrent Transfer Streams</string>
-    <!-- Concurrency description -->
-    <string name="cloud_concurrency_desc">Accelerates differential uploads and downloads on high-bandwidth connections</string>
-    <!-- Concurrency workers count. %1$d is count -->
-    <plurals name="cloud_concurrency_workers_label">
-        <item quantity="one">%1$d parallel worker</item>
-        <item quantity="other">%1$d parallel workers</item>
-    </plurals>
-    <!-- Service status: Connected -->
-    <string name="cloud_service_status_connected">Connected</string>
-    <!-- Service status: Disconnected -->
-    <string name="cloud_service_status_disconnected">Disconnected</string>
-    <!-- Service status: Error -->
-    <string name="cloud_service_status_error">Connection Error</string>
-    <!-- Section header: Custom Folder Mappings -->
-    <string name="cloud_mappings_header">Custom Folder Mappings</string>
-    <!-- Empty state description for custom folder mappings -->
-    <string name="cloud_empty_mappings_desc">Map individual local folders directly to remote directories on your servers.</string>
-    <!-- Local path label in custom mapping card. %1$s is path -->
-    <string name="cloud_mapping_local_path">Local: %1$s</string>
-    <!-- Remote path label in custom mapping card. %1$s is path -->
-    <string name="cloud_mapping_remote_path">Remote: %1$s</string>
-    <!-- Section header: Synchronization Automation -->
-    <string name="cloud_automation_header">Automation &amp; Sync Triggers</string>
-    <!-- Periodic sync interval preference title -->
-    <string name="pref_sync_periodic_title">Periodic Sync Interval</string>
-    <!-- Periodic sync interval preference description -->
-    <string name="pref_sync_periodic_desc">Automatically trigger background synchronization at configured intervals.</string>
     <!-- Wi-Fi only sync preference title -->
     <string name="pref_sync_wifi_only_title">Sync on Wi-Fi Only</string>
-    <!-- Wi-Fi only sync preference description -->
-    <string name="pref_sync_wifi_only_desc">Avoid transferring notes and large PDFs over cellular data.</string>
-    <!-- Sync on app exit preference title -->
-    <string name="pref_sync_on_exit_title">Sync on App Exit</string>
-    <!-- Sync on app exit preference description -->
-    <string name="pref_sync_on_exit_desc">Queue a quick background backup whenever you leave the application.</string>
-    <!-- Sync on app launch preference title -->
-    <string name="pref_sync_on_start_title">Check Changes on Launch</string>
-    <!-- Sync on app launch preference description -->
-    <string name="pref_sync_on_start_desc">Poll remote endpoints for new changes when opening Aournal++.</string>
-    <!-- Transfer concurrency preference title -->
-    <string name="pref_sync_concurrency_title">Parallel Transfer Concurrency</string>
-    <!-- Transfer concurrency preference description. %1$d is worker count -->
-    <plurals name="pref_sync_concurrency_desc">
-        <item quantity="one">%1$d concurrent file transfer worker.</item>
-        <item quantity="other">%1$d concurrent file transfer workers.</item>
-    </plurals>
-    <!-- Service Config Dialog: Add title -->
-    <string name="dialog_add_service_title">Add Cloud Storage</string>
-    <!-- Service Config Dialog: Edit title -->
-    <string name="dialog_edit_service_title">Edit Cloud Storage</string>
-    <!-- Form field: Service Type -->
-    <string name="label_service_type">Storage Provider</string>
-    <!-- Form field: Account / Display Name -->
-    <string name="label_account_name">Account Name</string>
-    <!-- Form field: Server URL / Host -->
-    <string name="label_server_url">Server Address / Host</string>
     <!-- Form field: Port -->
     <string name="label_port">Port</string>
     <!-- Form field: Username -->
     <string name="label_username">Username</string>
-    <!-- Form field: Password / App Token -->
-    <string name="label_password">Password / Token</string>
-    <!-- Form field: Remote Base Path -->
-    <string name="label_remote_base_path">Remote Directory Root</string>
-    <!-- Form field: Use SSH Private Key Auth -->
-    <string name="label_sftp_key_auth">Use Private Key Authentication</string>
-    <!-- Form field: Private Key Text / File -->
-    <string name="label_private_key">SSH Private Key (OpenSSH/PEM)</string>
     <!-- Form field: Key Passphrase -->
     <string name="label_passphrase">Key Passphrase (Optional)</string>
-    <!-- Form field: FTP TLS Mode -->
-    <string name="label_ftp_tls_mode">Security Protocol</string>
-    <!-- Button to scan Nextcloud QR code -->
-    <string name="action_scan_nextcloud_qr">Scan Nextcloud Login QR</string>
     <!-- Button to authenticate with Google OAuth2 -->
     <string name="action_google_auth">Sign in with Google</string>
     <!-- Button to test cloud endpoint connection -->
     <string name="action_test_connection">Test Connection</string>
     <!-- Toast message when connection test succeeds -->
     <string name="msg_connection_success">Connection successful!</string>
-    <!-- Toast message when connection test fails. %1$s is error -->
-    <string name="msg_connection_failed">Connection failed: %1$s</string>
-    <!-- Exclusion Filters Dialog Title -->
-    <string name="dialog_exclusion_filters_title">Exclusion Filters</string>
-    <!-- Form field: Excluded file extensions -->
-    <string name="label_excluded_extensions">Excluded File Extensions (comma separated)</string>
-    <!-- Form field: Excluded regex filename patterns -->
-    <string name="label_excluded_regex">Filename Regex Exclusions</string>
     <!-- Form field: Excluded folder paths -->
     <string name="label_excluded_folders">Excluded Folder Paths</string>
-    <!-- Action button to reset filters to defaults -->
-    <string name="action_reset_filters">Reset to Defaults</string>
-    <!-- Toast message when filters are reset -->
-    <string name="msg_filters_reset">Filters reset to recommended defaults</string>
     <!-- Live Transfer Queue title -->
     <string name="queue_title">Active Transfers</string>
-    <!-- Live Transfer Queue empty state title -->
-    <string name="queue_empty_title">Transfer Queue Idle</string>
     <!-- Live Transfer Queue empty state description -->
     <string name="queue_empty_desc">No active or queued file uploads or downloads.</string>
     <!-- Section header: Active transfers -->
@@ -1245,12 +875,8 @@
     <string name="queue_failed_transfers">Failed</string>
     <!-- Section header: Paused transfers -->
     <string name="queue_paused_transfers">Paused</string>
-    <!-- Speed indicator label. %1$s is speed string -->
-    <string name="label_transfer_speed">%1$s/s</string>
     <!-- Action button to clear completed transfer items -->
     <string name="action_clear_completed">Clear Completed</string>
-    <!-- Action button to cancel all transfers -->
-    <string name="action_cancel_all">Cancel All</string>
     <!-- Action button to pause transfer -->
     <string name="action_pause">Pause</string>
     <!-- Action button to pause all transfers -->
@@ -1265,64 +891,22 @@
     <string name="action_dismiss">Dismiss</string>
     <!-- Filter option for all cloud services -->
     <string name="queue_filter_all_clouds">All Clouds</string>
-    <!-- QR scanner dialog title -->
-    <string name="dialog_qr_scanner_title">Scan Login QR Code</string>
-    <!-- QR scanner dialog hint -->
-    <string name="dialog_qr_scanner_hint">Point your camera at the Nextcloud App Password QR code generated on your server.</string>
     <!-- Nextcloud QR settings path navigation hint -->
     <string name="nextcloud_qr_settings_hint">Nextcloud: Settings → Security → Devices &amp; credentials</string>
     <!-- Conflict resolution dialog title -->
     <string name="dialog_conflict_title">File Sync Conflict</string>
-    <!-- Conflict resolution dialog description. %1$s is file name -->
-    <string name="dialog_conflict_desc">\"%1$s\" has been modified both locally and on the remote cloud storage. Choose how to resolve this collision:</string>
-    <!-- Action to keep local copy -->
-    <string name="action_keep_local">Keep Local Version</string>
-    <!-- Action to keep remote cloud copy -->
-    <string name="action_keep_remote">Keep Cloud Version</string>
-    <!-- Action to keep both copies by renaming local -->
-    <string name="action_keep_both">Duplicate</string>
 
-    <!-- ======================================================================= -->
-    <!-- Settings & Customization                                                -->
-    <!-- ======================================================================= -->
+    <!-- Settings & Customization -->
     <!-- Settings screen title -->
     <string name="settings_title">Settings</string>
     <!-- Settings category: General -->
     <string name="pref_cat_general">General</string>
-    <!-- Settings category: Rendering & Display -->
-    <string name="pref_cat_rendering">Rendering &amp; Display</string>
-    <!-- Settings category: Input & Stylus -->
-    <string name="pref_cat_input">Input &amp; Stylus</string>
-    <!-- Settings category: Storage & Backup -->
-    <string name="pref_cat_backup">Storage &amp; Backup</string>
-    <!-- Settings category: Advanced & Troubleshooting -->
-    <string name="pref_cat_advanced">Advanced</string>
     <!-- Settings category: About & Licenses -->
     <string name="pref_cat_about">About &amp; Licenses</string>
     <!-- Subtitle for the About settings category -->
     <string name="pref_cat_about_desc">Version, environment info &amp; open source licenses</string>
-    <!-- Preference: UI Theme / Dark Mode -->
-    <string name="pref_dark_theme">Dark Theme</string>
-    <!-- Preference: Display cutout / camera notch compensation -->
-    <string name="pref_cutout_compensation">Cutout &amp; Safe Area</string>
-    <!-- Preference: Display cutout description -->
-    <string name="pref_cutout_compensation_desc">Adjust canvas boundaries to avoid camera notches and rounded screen corners.</string>
-    <!-- Preference: Direct Touch / Low Latency Stylus -->
-    <string name="pref_direct_touch">Direct Touch Low Latency</string>
-    <!-- Preference: Direct Touch description -->
-    <string name="pref_direct_touch_desc">Bypasses X11 event queues to provide hardware-accelerated stylus response.</string>
-    <!-- Preference: Touchscreen Pressure Emulation -->
-    <string name="pref_pressure_emulation">Stylus Pressure Sensitivity</string>
-    <!-- Preference: PDF Export DPI Quality -->
-    <string name="pref_pdf_dpi">PDF Export Resolution (DPI)</string>
-    <!-- Preference: Floating Toolbar Position -->
-    <string name="pref_toolbar_position">Floating Toolbar Position</string>
-    <!-- Preference: Reset all settings to factory default -->
-    <string name="pref_reset_defaults">Reset All Settings</string>
 
-    <!-- ======================================================================= -->
-    <!-- Files & Storage Settings (Section 1)                                    -->
-    <!-- ======================================================================= -->
+    <!-- Files & Storage Settings (Section 1) -->
     <string name="pref_cat_files_storage">Files &amp; Storage</string>
     <string name="pref_cat_files_storage_desc">Notes folder, templates, open actions &amp; recovery</string>
     <string name="pref_cat_cloud_backup_sync">Cloud Backup &amp; Sync</string>
@@ -1334,7 +918,7 @@
     <string name="pref_folder_presets_title">Documents Folder Presets</string>
     <string name="pref_preset_app_data">App Data</string>
     <string name="pref_preset_notes">Notes</string>
-    <string name="pref_preset_xournal">Xournal++</string>
+    <string name="pref_preset_xournal" translatable="false">Xournal++</string>
     <string name="pref_preset_notebooks">Notebooks</string>
     <string name="action_browse_system">Browse…</string>
     <string name="action_custom_path">Custom Path…</string>
@@ -1343,12 +927,6 @@
     <string name="dialog_custom_folder_title">Custom Notes Folder</string>
     <string name="dialog_custom_folder_desc">Enter an absolute path on device storage where notes will be stored:</string>
     <string name="pref_directory_path">Directory Path</string>
-
-    <!-- Dialog: Switch Notes Directory -->
-    <string name="dialog_switch_dir_title">Switch Notes Directory?</string>
-    <string name="dialog_switch_dir_question">Do you want to switch your active notes storage location to:</string>
-    <string name="dialog_switch_dir_warning">Xournal++ will save and organize new notes in this folder. Any notes in your previous folder will remain untouched.</string>
-    <string name="action_switch_directory">Switch Directory</string>
 
     <!-- Default Note Open Action -->
     <string name="pref_default_note_action_title">Default Note Action</string>
@@ -1375,13 +953,11 @@
     <string name="template_target_export_pdf">Export PDF</string>
     <string name="template_target_share_pdf">Share PDF</string>
     <string name="template_target_share_xopp">Share XOPP</string>
-    <string name="template_live_preview_badge">Preview:</string>
     <string name="template_live_preview_sample_context">Evaluated with sample note \'Mechanics_Lecture\' ({name}) in \'Physics_101\' ({folder})</string>
     <string name="template_invalid_syntax">Invalid template syntax</string>
     <string name="template_pattern_field_label">%1$s Pattern</string>
     <string name="action_reset_pattern_desc">Reset pattern to default</string>
     <string name="msg_pattern_reset_default">Reset pattern to default</string>
-    <string name="template_insert_tokens_title">Insert Placeholder Tokens:</string>
     <string name="template_token_group_datetime">Date &amp; Time</string>
     <string name="template_token_group_context">Note Context</string>
     <string name="template_token_group_metadata">Metadata</string>
@@ -1395,9 +971,7 @@
     <string name="pref_confirm_move_to_trash_title">Confirm Before Moving to Trash</string>
     <string name="pref_confirm_move_to_trash_desc">Ask for confirmation before moving a note to Trash.</string>
 
-    <!-- ======================================================================= -->
-    <!-- Appearance & Canvas Settings                                            -->
-    <!-- ======================================================================= -->
+    <!-- Appearance & Canvas Settings -->
     <string name="pref_cat_appearance_canvas">Appearance &amp; Canvas</string>
     <string name="pref_cat_appearance_canvas_desc">App theme, GTK canvas theme, wallpaper &amp; animations</string>
     <string name="pref_app_theme_title">Android App Theme</string>
@@ -1412,13 +986,11 @@
     <string name="pref_theme_system">System</string>
     <string name="pref_theme_light">Light</string>
     <string name="pref_theme_dark">Dark</string>
-    <string name="pref_theme_system_default">System Default</string>
 
     <string name="pref_gtk_theme_title">Xournal++ GTK Canvas Theme</string>
     <string name="pref_gtk_theme_desc">Desktop interface theme for native toolbars and menus</string>
     <string name="pref_gtk_theme_adwaita_light">Adwaita Light</string>
     <string name="pref_gtk_theme_adwaita_dark">Adwaita Dark</string>
-    <string name="pref_gtk_theme_follow_system">Follow System</string>
     <string name="msg_gtk_theme_updated">Xournal++ GTK canvas theme updated to %1$s</string>
 
     <string name="pref_wallpaper_title">Canvas Backdrop &amp; Wallpaper</string>
@@ -1430,7 +1002,6 @@
     <string name="pref_wallpaper_theme_label">Theme Gradient</string>
     <string name="pref_wallpaper_select_image">Select Image…</string>
     <string name="pref_wallpaper_change_image">Change Image…</string>
-    <string name="pref_wallpaper_reset">Reset</string>
     <string name="msg_custom_wallpaper_applied">Custom wallpaper applied for Canvas</string>
     <string name="msg_wallpaper_set">Canvas backdrop set to %1$s</string>
     <string name="msg_wallpaper_reset">Reset to System Wallpaper</string>
@@ -1447,9 +1018,7 @@
     <string name="msg_reduce_animations_enabled">Reduce Animations enabled</string>
     <string name="msg_reduce_animations_disabled">Reduce Animations disabled</string>
 
-    <!-- ======================================================================= -->
-    <!-- Floating Toolbar Settings (Section 3)                                   -->
-    <!-- ======================================================================= -->
+    <!-- Floating Toolbar Settings (Section 3) -->
     <string name="pref_cat_toolbar">Floating Toolbar</string>
     <string name="pref_cat_toolbar_desc">Placement, auto-collapse &amp; toolbar controls</string>
 
@@ -1460,17 +1029,10 @@
 
     <!-- Placement & Anchors -->
     <string name="pref_toolbar_placement_title">Placement &amp; Anchors</string>
-    <string name="pref_toolbar_placement_desc">Canvas dock anchor, safe area bounds, and calibration</string>
     <string name="pref_toolbar_preset_title">Default Anchor Position</string>
     <string name="pref_toolbar_preset_desc">Position anchor: %1$s</string>
-    <string name="pref_toolbar_open_visual_editor">Visual Editor</string>
     <string name="pref_toolbar_configure">Configure</string>
-    <string name="pref_toolbar_confine_safe_area">Confine to Screen Safe Area</string>
-    <string name="pref_toolbar_confine_safe_area_desc">Align and keep the floating toolbar within calibrated display corner margins and cutout safe zones.</string>
 
-    <!-- Anchor presets -->
-    <string name="pref_toolbar_group_top_anchors">Top Dock Anchors</string>
-    <string name="pref_toolbar_group_bottom_anchors">Bottom Dock Anchors</string>
     <string name="pref_toolbar_anchor_top_left">Top Left</string>
     <string name="pref_toolbar_anchor_top_center">Top Center</string>
     <string name="pref_toolbar_anchor_top_right">Top Right</string>
@@ -1482,7 +1044,6 @@
 
     <!-- Collapse & Pin Behavior -->
     <string name="pref_toolbar_collapse_title">Startup &amp; Collapse Behavior</string>
-    <string name="pref_toolbar_collapse_desc">Startup state, inactivity timer collapse, and stylus hover expansion</string>
     <string name="pref_toolbar_start_collapsed">Start Collapsed</string>
     <string name="pref_toolbar_start_collapsed_desc">Automatically launch the canvas with the toolbar minimized into a compact pill.</string>
     <string name="pref_toolbar_always_show_filename">Always Show File Name</string>
@@ -1491,37 +1052,30 @@
     <string name="pref_toolbar_pin_mode_desc">Tap collapsed toolbar to expand. Unpinned toolbar auto-collapses after inactivity; pin button holds it open.</string>
     <string name="pref_toolbar_timeout_title">Auto-Collapse Inactivity Timeout</string>
     <string name="pref_toolbar_timeout_desc">Duration of inactivity before the unpinned toolbar collapses.</string>
-    <string name="pref_toolbar_timeout_ms_title">Exact Timeout (ms)</string>
-    <string name="pref_toolbar_timeout_ms_desc">1s = 1000ms (valid range: 500ms – 60,000ms)</string>
     <string name="pref_toolbar_timeout_reset_desc">Long-press to reset auto-collapse timeout to 5000ms</string>
     <string name="toast_long_press_to_reset">Long press to reset</string>
-    <string name="toast_pointer_speed_limit">Pointer speed must be between 1% and 300%</string>
+    <string name="toast_pointer_speed_limit" formatted="false">Pointer speed must be between 1% and 300%</string>
     <string name="toast_toolbar_timeout_limit">Timeout must be between 500ms and 60,000ms</string>
     <string name="toast_ui_scale_limit">Scale must be between 0.50x and 3.00x</string>
-    <string name="toast_display_scale_limit">Display scale must be between 30% and 300%</string>
+    <string name="toast_display_scale_limit" formatted="false">Display scale must be between 30% and 300%</string>
     <string name="pref_ui_scale_reset_desc">Long-press to reset UI scale to 1.00x</string>
-    <string name="pref_display_scale_reset_desc">Long-press to reset display scale to 100%</string>
+    <string name="pref_display_scale_reset_desc" formatted="false">Long-press to reset display scale to 100%</string>
     <string name="unit_milliseconds">ms</string>
-    <string name="unit_percent">%</string>
-    <string name="pref_toolbar_stylus_btn_left">L</string>
-    <string name="pref_toolbar_stylus_btn_middle">M</string>
-    <string name="pref_toolbar_stylus_btn_right">R</string>
+    <string name="unit_percent" formatted="false" translatable="false">%</string>
     <string name="pref_toolbar_hover_expand">Expand on Stylus Hover</string>
     <string name="pref_toolbar_hover_expand_desc">Automatically expand the collapsed toolbar when hovering over it with a stylus pen.</string>
 
     <!-- Toolbar Items & Actions -->
     <string name="pref_toolbar_items_title">Visible Elements &amp; Actions</string>
-    <string name="pref_toolbar_items_desc">Toggle toolbar action icons and customize interactive shortcut buttons.</string>
-    <string name="pref_toolbar_preview_title">Live Toolbar Preview</string>
-    <string name="pref_toolbar_preview_desc">Real-time interactive layout of enabled floating controls</string>
-    <string name="pref_toolbar_active_items_count">%1$d of %2$d items enabled</string>
+    <plurals name="pref_toolbar_active_items_count">
+        <item quantity="one">%1$d of %2$d item enabled</item>
+        <item quantity="other">%1$d of %2$d items enabled</item>
+    </plurals>
     <string name="pref_toolbar_reset_items">Reset to Defaults</string>
     <string name="pref_toolbar_enable_all">Enable All</string>
 
     <!-- Chips -->
     <string name="pref_toolbar_chip_title">Title</string>
-    <string name="pref_toolbar_chip_back">Back</string>
-    <string name="pref_toolbar_chip_close">Close</string>
     <string name="pref_toolbar_chip_switcher">Switcher</string>
     <string name="pref_toolbar_chip_snap">Snap</string>
     <string name="pref_toolbar_chip_keyboard">Keyboard</string>
@@ -1529,7 +1083,6 @@
     <string name="pref_toolbar_chip_finger_stylus">Finger Stylus</string>
     <string name="pref_toolbar_chip_stylus_click">L/M/R Click</string>
     <string name="pref_toolbar_chip_cut">Cut</string>
-    <string name="pref_toolbar_chip_copy">Copy</string>
     <string name="pref_toolbar_chip_paste">Paste</string>
     <string name="pref_toolbar_chip_image">Image</string>
     <string name="pref_toolbar_chip_sync">Sync</string>
@@ -1567,9 +1120,7 @@
     <string name="pref_toolbar_item_stylus_click_desc">Displays Left / Middle / Right click toggle buttons directly in the floating toolbar.</string>
     <string name="pref_toolbar_item_touch_stylus">Finger as Stylus Toggle</string>
     <string name="pref_toolbar_item_touch_stylus_desc">Displays a toolbar button to quickly switch between drawing with finger and standard touch navigation.</string>
-    <string name="pref_toolbar_item_disable_touch_on_hover">Turn off Touch as Stylus on Stylus Hover</string>
     <string name="pref_toolbar_item_disable_touch_on_hover_desc">Automatically disables finger drawing and restores touch navigation when a physical stylus is detected.</string>
-    <string name="pref_toolbar_item_remember_finger_state">Remember Last Toggled State</string>
     <string name="pref_toolbar_item_remember_finger_state_desc">Preserves whether Finger as Stylus was active across app launches.</string>
 
     <string name="pref_toolbar_item_cut">Cut Action (Ctrl+X)</string>
@@ -1583,14 +1134,8 @@
     <string name="pref_toolbar_item_sync">Sync Now Button</string>
     <string name="pref_toolbar_item_sync_desc">Displays a button to trigger immediate background cloud synchronization.</string>
 
-    <!-- Toolbar Content Descriptions & Accessibility -->
-    <string name="pref_toolbar_timeout_seconds">%1$ss</string>
-    <string name="pref_toolbar_timeout_seconds_decimal">%1$.1fs</string>
-    <string name="pref_toolbar_timeout_ms_placeholder">5000</string>
     <string name="toolbar_cd_back">Return to Home</string>
     <string name="toolbar_cd_close">Close Note (Ctrl+Q)</string>
-    <string name="toolbar_cd_switcher">Switch Note Window (Tap to cycle, Long press for gallery)</string>
-    <string name="toolbar_cd_snap">Snap Layouts</string>
     <string name="toolbar_cd_new_window">Open New Note Window (Tap for instant note, Long press to customize)</string>
     <string name="toolbar_cd_touch_stylus_enabled">Finger as Stylus (Enabled)</string>
     <string name="toolbar_cd_touch_stylus_disabled">Finger as Stylus (Disabled)</string>
@@ -1598,7 +1143,6 @@
     <string name="toolbar_cd_copy">Copy (Ctrl+C)</string>
     <string name="toolbar_cd_paste">Paste (Ctrl+V)</string>
     <string name="toolbar_cd_image">Insert Image (Camera, Gallery, Files)</string>
-    <string name="toolbar_cd_sync">Sync Now</string>
     <string name="toolbar_cd_keyboard_show">Show Keyboard</string>
     <string name="toolbar_cd_keyboard_hide">Hide Keyboard</string>
     <string name="toolbar_cd_pin">Pin Toolbar</string>
@@ -1607,9 +1151,7 @@
     <string name="toolbar_cd_drag_handle">Drag Toolbar</string>
     <string name="toolbar_cd_reset_position">Reset Toolbar Position</string>
 
-    <!-- ======================================================================= -->
-    <!-- Input & Stylus Settings (Section 4)                                     -->
-    <!-- ======================================================================= -->
+    <!-- Input & Stylus Settings (Section 4) -->
     <string name="pref_cat_input_stylus">Input &amp; Stylus</string>
     <string name="pref_cat_input_stylus_desc">Touch mode, finger-as-stylus, hover &amp; pen gestures</string>
     <string name="pref_cat_audio_recording">Audio Recording</string>
@@ -1654,8 +1196,7 @@
     <string name="pref_input_external_pointer_title">External Pointer</string>
     <string name="pref_input_pointer_speed_title">Pointer Speed Factor</string>
     <string name="pref_input_pointer_speed_desc">Sensitivity for captured USB or Bluetooth mice</string>
-    <string name="pref_input_pointer_speed_percent">%1$d%%</string>
-    <string name="pref_input_pointer_speed_reset_desc">Long-press to reset pointer speed to 100%</string>
+    <string name="pref_input_pointer_speed_reset_desc" formatted="false">Long-press to reset pointer speed to 100%</string>
     <string name="pref_input_pointer_rotation_title">Pointer Movement Rotation</string>
     <string name="pref_input_rotation_none">No Rotation</string>
     <string name="pref_input_rotation_cw90">Clockwise 90°</string>
@@ -1672,7 +1213,6 @@
     <string name="pref_lenovo_pen_show_detections_desc">Display transient toast messages when barrel button gestures are detected.</string>
     <string name="pref_lenovo_pen_debug_toggle_title">Show Toggle Debug Toasts</string>
     <string name="pref_lenovo_pen_debug_toggle_desc">Display state toasts when toggle mode button states change.</string>
-    <string name="pref_lenovo_pen_gestures_title">Barrel Button Gestures</string>
     <string name="pref_lenovo_pen_gesture_single">Single Press (Keycode 600)</string>
     <string name="pref_lenovo_pen_gesture_double">Double Press (Keycode 601)</string>
     <string name="pref_lenovo_pen_gesture_triple">Triple Press (Keycode 602)</string>
@@ -1688,12 +1228,9 @@
     <string name="pref_lenovo_pen_off_on_lift_title">Toggle OFF on Lift</string>
     <string name="pref_lenovo_pen_off_on_lift_desc">When toggled ON and pen lifts after contact, release the mapped button automatically.</string>
     <string name="pref_lenovo_pen_duration_title">Hold Duration (ms)</string>
-    <string name="pref_lenovo_pen_duration_desc">Applied when Toggle mode is OFF (10 - 8192 ms).</string>
-    <string name="pref_lenovo_pen_duration_preset">%1$sms</string>
+    <string name="pref_lenovo_pen_duration_desc">Applied when Toggle mode is OFF (10 – 8192 ms).</string>
 
-    <!-- ======================================================================= -->
-    <!-- Display & Keyboard Settings (Section 5)                                 -->
-    <!-- ======================================================================= -->
+    <!-- Display & Keyboard Settings (Section 5) -->
     <string name="pref_cat_display_keyboard">Display &amp; Keyboard</string>
     <string name="pref_cat_display_keyboard_desc">Canvas UI scale, resolution, safe area &amp; keyboard</string>
 
@@ -1738,13 +1275,9 @@
     <string name="pref_display_idle_fullscreen_section">Screen Idle Timeout &amp; Fullscreen</string>
     <string name="pref_display_idle_timeout_title">Screen Idle Timeout</string>
     <string name="pref_display_idle_timeout_desc">Duration of screen inactivity before the display goes to sleep while taking notes.</string>
-    <string name="pref_display_timeout_never">Never (Keep screen on)</string>
-    <string name="pref_display_timeout_1m">1 minute</string>
-    <string name="pref_display_timeout_5m">5 minutes</string>
     <string name="pref_display_timeout_10m">10 minutes</string>
     <string name="pref_display_timeout_20m">20 minutes</string>
     <string name="pref_display_timeout_1h">1 hour</string>
-    <string name="pref_display_timeout_system">System default</string>
     <string name="pref_display_fullscreen_title">Fullscreen Canvas</string>
     <string name="pref_display_fullscreen_desc">Hide status and navigation bars. Disabling allows Android\'s floating rotation button to appear.</string>
     <string name="pref_display_adjust_res_title">Adjust Resolution for Orientation</string>
@@ -1763,9 +1296,7 @@
     <string name="pref_keyboard_triple_close_title">Triple-Tap Close Force Close</string>
     <string name="pref_keyboard_triple_close_desc">Tapping the Close button on the floating toolbar or Save All &amp; Close 3 times rapidly brings up a force-close dialog if X11 becomes unresponsive.</string>
 
-    <!-- ======================================================================= -->
-    <!-- Language & Localization                                                 -->
-    <!-- ======================================================================= -->
+    <!-- Language & Localization -->
     <string name="pref_cat_language">Language &amp; Localization</string>
     <string name="pref_app_language_title">App Interface Language</string>
     <string name="pref_app_language_desc">Language used across the Android app menus and hub</string>
@@ -1777,15 +1308,10 @@
     <string name="pref_language_footnote">Xournal++ runs in an isolated Linux environment and can be localized independently from your Android device language.</string>
     <string name="msg_linux_language_updated">Xournal++ language set to %1$s. Takes effect on next editor start.</string>
 
-    <!-- ======================================================================= -->
-    <!-- System & Maintenance Settings                                           -->
-    <!-- ======================================================================= -->
+    <!-- System & Maintenance Settings -->
     <string name="pref_cat_system_maintenance">System &amp; Maintenance</string>
     <string name="pref_cat_system_maintenance_desc">Language, config backups &amp; diagnostics</string>
     <string name="pref_cat_config_backup">Configuration Backup &amp; Restore</string>
-    <string name="pref_cat_config_backup_desc">Create ZIP backups, import configuration archives, or export individual components</string>
-    <string name="pref_config_files_title">Xournal++ Configuration Files</string>
-    <string name="pref_config_files_desc">Backup and restore your tools, palettes, print presets, and core preferences across devices.</string>
     <string name="pref_btn_create_full_backup">Create Full Backup (.zip)</string>
     <string name="pref_btn_create_full_backup_desc">Packages settings.xml, toolbars, color palettes, and print profiles into a single archive</string>
     <string name="pref_btn_restore_backup">Restore from Backup</string>
@@ -1795,21 +1321,15 @@
     <string name="pref_dialog_export_specific_title">Export Specific Config File</string>
     <string name="pref_dialog_export_specific_desc">Select a specific configuration component to export individually:</string>
     <string name="pref_cat_advanced_diagnostics">Advanced Diagnostic Tools</string>
-    <string name="pref_cat_advanced_diagnostics_desc">Direct configuration inspection, native preferences, and system recovery</string>
     <string name="pref_inspect_settings_title">Configuration File Inspector</string>
     <string name="pref_inspect_settings_desc">View, inspect, and copy live XML and INI configuration files (settings.xml, toolbar.ini, etc.)</string>
-    <string name="pref_btn_inspect_settings">Inspect settings.xml</string>
     <string name="pref_cat_xournal_prefs">Xournal++ Preferences</string>
     <string name="pref_native_gtk_prefs_title">Open Xournal++ Preferences Page</string>
     <string name="pref_native_gtk_prefs_desc">Launch Xournal++ directly to access desktop GTK settings inside the display server</string>
-    <string name="pref_btn_native_gtk_prefs">Open Xournal++ Preferences Page</string>
-    <string name="pref_autoload_safeguard_title">Workspace Session Safeguard Active</string>
     <string name="pref_autoload_safeguard_desc">Xournal++\'s native \"Autoload most recent file on startup\" option in Load/Save is automatically managed by Aournal++ to ensure seamless Android workspace restoration without session conflicts.</string>
     <string name="msg_autoload_override_cleared">Xournal++ startup autoload was cleared to preserve \'Continue where you left off\'.</string>
 
-    <!-- ======================================================================= -->
-    <!-- Log Manager & Crash Collector                                           -->
-    <!-- ======================================================================= -->
+    <!-- Log Manager & Crash Collector -->
     <string name="pref_log_manager_title">Logs &amp; Crash Reports</string>
     <string name="pref_log_manager_desc">Inspect live application logs, review recorded crashes, and export diagnostics</string>
     <string name="log_manager_badge_healthy">Healthy</string>
@@ -1820,19 +1340,11 @@
     <string name="log_manager_clear_all_crashes">Clear All Crash Reports</string>
     <string name="log_manager_clear_dialog_title">Clear All Crash Reports?</string>
     <string name="log_manager_clear_dialog_desc">This will permanently remove all stored crash logs from your device.</string>
-    <string name="log_manager_delete_crash">Delete</string>
     <string name="log_manager_view_details">View Details</string>
-    <string name="log_manager_copy_report">Copy</string>
     <string name="log_manager_share_report">Share Report</string>
     <string name="log_manager_copied_toast">Crash report copied to clipboard</string>
     <string name="log_manager_logs_copied_toast">Logs copied to clipboard</string>
     <string name="log_manager_search_hint">Search logs or tags…</string>
-    <string name="log_manager_filter_all">All</string>
-    <string name="log_manager_filter_debug">Debug</string>
-    <string name="log_manager_filter_info">Info</string>
-    <string name="log_manager_filter_warn">Warn</string>
-    <string name="log_manager_filter_error">Error</string>
-    <string name="log_manager_refresh">Refresh</string>
     <string name="log_manager_copy_all">Copy All</string>
     <string name="log_manager_share_all">Share Logs</string>
     <string name="log_manager_no_logs">No log entries match your filter or search query.</string>
@@ -1840,21 +1352,14 @@
     <string name="log_manager_section_environment">Device &amp; Environment</string>
     <string name="log_manager_section_stacktrace">Stack Trace &amp; Diagnostic Output</string>
     <string name="log_manager_section_logcat_tail">Recent Context Logcat Tail</string>
-    <string name="cd_clear_search">Clear search query</string>
-    <string name="cd_log_level">Log level indicator</string>
     <string name="cd_scroll_to_bottom">Scroll to bottom</string>
     <string name="cd_pause_auto_refresh">Pause auto-refresh</string>
     <string name="cd_resume_auto_refresh">Resume auto-refresh</string>
     <string name="log_manager_clear_logs">Clear logs</string>
-    <string name="log_manager_logs_cleared">Application logs cleared</string>
 
-    <!-- ======================================================================= -->
-    <!-- Open Source Licenses & Credits                                          -->
-    <!-- ======================================================================= -->
+    <!-- Open Source Licenses & Credits -->
     <!-- Licenses screen title -->
     <string name="licenses_title">Open Source Licenses</string>
-    <!-- Licenses screen description -->
-    <string name="licenses_desc">Aournal++ is built with free and open-source software. We gratefully acknowledge the following upstream projects and libraries:</string>
     <!-- Licenses Screen Compliance Banner -->
     <string name="licenses_compliance_banner">Aournal++ is built on top of incredible open-source projects. In compliance with free software licensing, all component licenses and sources are provided below.</string>
     <!-- Button to open source repository in browser -->
@@ -1863,52 +1368,9 @@
     <string name="licenses_view_license">View License</string>
     <!-- License dialog title. %1$s is library name -->
     <string name="licenses_dialog_title">%1$s License</string>
-    <!-- License type tag. %1$s is license name -->
-    <string name="license_type_label">License: %1$s</string>
-    <!-- Button to view full license text -->
-    <string name="action_view_license">View Full License</string>
-    <!-- Button to open GitHub repository -->
-    <string name="action_open_repo">Source Repository</string>
 
-    <!-- ======================================================================= -->
-    <!-- Accessibility (a11y) & TalkBack Semantic Strings                        -->
-    <!-- ======================================================================= -->
-    <!-- Accessibility content description: Exit current note canvas -->
-    <string name="cd_exit_note">Exit Note</string>
     <!-- Accessibility content description: Expand floating toolbar -->
     <string name="cd_expand_toolbar">Expand Toolbar</string>
-    <!-- Accessibility content description: Collapse floating toolbar -->
-    <string name="cd_collapse_toolbar">Collapse Toolbar</string>
-    <!-- Accessibility content description: Pin floating toolbar -->
-    <string name="cd_pin_toolbar">Pin Toolbar</string>
-    <!-- Accessibility content description: Unpin floating toolbar -->
-    <string name="cd_unpin_toolbar">Unpin Toolbar</string>
-    <!-- Accessibility content description: Drag floating toolbar handle -->
-    <string name="cd_drag_toolbar_handle">Drag to Move Toolbar</string>
-    <!-- Accessibility content description: Reset floating toolbar position -->
-    <string name="cd_reset_toolbar_position">Reset Toolbar Position</string>
-    <!-- Accessibility content description: Finger as stylus enabled -->
-    <string name="cd_finger_as_stylus_enabled">Finger as Stylus (Enabled)</string>
-    <!-- Accessibility content description: Finger as stylus disabled -->
-    <string name="cd_finger_as_stylus_disabled">Finger as Stylus (Disabled)</string>
-    <!-- Accessibility content description: Cut shortcut button -->
-    <string name="cd_shortcut_cut">Cut (Ctrl+X)</string>
-    <!-- Accessibility content description: Copy shortcut button -->
-    <string name="cd_shortcut_copy">Copy (Ctrl+C)</string>
-    <!-- Accessibility content description: Paste shortcut button -->
-    <string name="cd_shortcut_paste">Paste (Ctrl+V)</string>
-    <!-- Accessibility content description: Insert image shortcut button -->
-    <string name="cd_insert_image">Insert Image (Camera, Gallery, Files)</string>
-    <!-- Accessibility content description: Show virtual keyboard -->
-    <string name="cd_toggle_keyboard_show">Show Keyboard</string>
-    <!-- Accessibility content description: Hide virtual keyboard -->
-    <string name="cd_toggle_keyboard_hide">Hide Keyboard</string>
-    <!-- Accessibility content description: Stylus click override left button -->
-    <string name="cd_stylus_mode_left">Stylus Primary Click</string>
-    <!-- Accessibility content description: Stylus click override middle button -->
-    <string name="cd_stylus_mode_middle">Stylus Middle Click</string>
-    <!-- Accessibility content description: Stylus click override right button -->
-    <string name="cd_stylus_mode_right">Stylus Secondary Click</string>
 
     <!-- Accessibility content description: Clear text input -->
     <string name="cd_clear_text">Clear text</string>
@@ -1938,10 +1400,6 @@
     <string name="cd_browse_remote_folder">Browse Remote Folder</string>
     <!-- Accessibility content description: Toggle password text visibility -->
     <string name="cd_toggle_password_visibility">Toggle password visibility</string>
-    <!-- Accessibility content description: Clear completed queue transfers -->
-    <string name="cd_clear_completed_transfers">Clear completed transfers</string>
-    <!-- Accessibility content description: Cancel file transfer -->
-    <string name="cd_cancel_transfer">Cancel transfer</string>
     <!-- Accessibility content description: Drag left safe area handle -->
     <string name="cd_drag_left_handle">Drag Left Handle</string>
     <!-- Accessibility content description: Drag right safe area handle -->
@@ -1956,14 +1414,7 @@
     <string name="cd_increase">Increase</string>
     <!-- Accessibility content description: Select destination folder -->
     <string name="cd_select_folder">Select Folder</string>
-    <!-- Accessibility content description: Emergency saves folder indicator -->
-    <string name="cd_folder_emergency">Emergency Saves Folder</string>
-    <!-- Accessibility content description: Imported folder indicator -->
-    <string name="cd_folder_imported">Imported Folder</string>
-    <!-- Accessibility content description: Audio folder indicator -->
-    <string name="cd_folder_audio">Audio Folder</string>
     <!-- Audio recording settings section title -->
-    <string name="pref_audio_section_title">Audio Recording</string>
     <string name="pref_audio_enabled_title">Enable Audio</string>
     <string name="pref_audio_enabled_desc">Enable or disable Xournal++\'s audio recording and playback subsystem (synced with disableAudio in settings.xml; restart required)</string>
     <string name="pref_audio_disabled_mic_still_granted">Microphone permission is still granted to Aournal++. Disabling audio here does not revoke it; you can manage it anytime in Android App Settings.</string>
@@ -1984,11 +1435,20 @@
     <!-- Note context menu: share note together with its .ogg recordings as a ZIP -->
     <string name="action_share_note_with_audio">Share Note + Audio (.zip)</string>
     <!-- TalkBack description for note audio badge -->
-    <string name="cd_note_has_audio">%1$d audio recording(s)</string>
+    <plurals name="cd_note_has_audio">
+        <item quantity="one">%1$d audio recording</item>
+        <item quantity="other">%1$d audio recordings</item>
+    </plurals>
     <!-- TalkBack description for missing audio warning badge -->
-    <string name="cd_note_missing_audio">%1$d audio recording(s), %2$d missing</string>
+    <plurals name="cd_note_missing_audio">
+        <item quantity="one">%1$d audio recording, %2$d missing</item>
+        <item quantity="other">%1$d audio recordings, %2$d missing</item>
+    </plurals>
     <!-- Snackbar shown after sharing a ZIP bundle when some referenced audio files were missing -->
-    <string name="msg_share_zip_missing_audio">Shared ZIP, but %1$d linked audio file(s) were missing</string>
+    <plurals name="msg_share_zip_missing_audio">
+        <item quantity="one">Shared ZIP, but %1$d linked audio file was missing</item>
+        <item quantity="other">Shared ZIP, but %1$d linked audio files were missing</item>
+    </plurals>
     <!-- Search bar hint inside the designated Audio folder -->
     <string name="audio_search_hint">Filter by note or filename…</string>
     <!-- View cycle tooltip: switch to grouped view in Audio folder -->
@@ -2004,13 +1464,18 @@
     <!-- Double confirmation step 1 title -->
     <string name="audio_cleanup_confirm_title_1">Clean up untagged recordings?</string>
     <!-- Double confirmation step 1 body -->
-    <string name="audio_cleanup_confirm_body_1">This will select %1$d untagged recording(s) (%2$s) that are not linked to any note.</string>
+    <plurals name="audio_cleanup_confirm_body_1">
+        <item quantity="one">This will select %1$d untagged recording (%2$s) that is not linked to any note.</item>
+        <item quantity="other">This will select %1$d untagged recordings (%2$s) that are not linked to any note.</item>
+    </plurals>
     <!-- Double confirmation step 2 title -->
     <string name="audio_cleanup_confirm_title_2">Permanently delete recordings?</string>
     <!-- Double confirmation step 2 body -->
-    <string name="audio_cleanup_confirm_body_2">Delete %1$d audio file(s) (%2$s) permanently? This cannot be undone.</string>
+    <plurals name="audio_cleanup_confirm_body_2">
+        <item quantity="one">Delete %1$d audio file (%2$s) permanently? This cannot be undone.</item>
+        <item quantity="other">Delete %1$d audio files (%2$s) permanently? This cannot be undone.</item>
+    </plurals>
     <!-- Button to continue to second confirmation -->
-    <string name="audio_cleanup_continue">Continue</string>
     <!-- Snackbar when target note file is missing on disk -->
     <string name="audio_note_not_found">Note not found on device: %1$s</string>
     <!-- Button/action to share only the .ogg file -->
@@ -2026,8 +1491,6 @@
     <string name="cd_close_audio_player">Close audio player</string>
     <!-- Content description for expanding audio player drawer -->
     <string name="cd_expand_audio_player">Expand audio player</string>
-    <!-- Content description for collapsing audio player drawer -->
-    <string name="cd_collapse_audio_player">Collapse audio player</string>
     <!-- Label to minimize expanded audio player drawer -->
     <string name="audio_player_minimize">Minimize</string>
     <!-- Queue toggle pill label in audio player drawer -->
@@ -2055,8 +1518,6 @@
     <string name="cd_audio_player_seek">Playback position</string>
     <string name="cd_audio_player_toggle_queue">Toggle clip queue</string>
     <!-- Audio player channel labels -->
-    <string name="audio_player_mono">Mono</string>
-    <string name="audio_player_stereo">Stereo</string>
     <string name="audio_player_untagged_artist">Untagged recording</string>
     <string name="audio_player_default_album">Audio recordings</string>
     <string name="notification_channel_audio_playback_name">Audio Playback</string>
@@ -2075,13 +1536,11 @@
     <string name="audio_permission_settings_desc">Microphone access is disabled for Aournal++. Open Android App Settings to allow microphone recording in Xournal++.</string>
     <string name="audio_permission_missing_banner_title">Microphone Access Needed</string>
     <string name="audio_permission_missing_banner_desc">Grant microphone permission to record audio inside Xournal++.</string>
-    <string name="onboarding_audio_title">Audio Recording</string>
     <string name="onboarding_audio_desc">Opt in to record voice notes linked to your strokes. More configuration (mic source, channels, sample rate, gain, seek time) is available in Settings → Input &amp; Stylus.</string>
     <string name="onboarding_audio_granted_desc">Microphone permission granted. More audio options are available in Settings → Input &amp; Stylus.</string>
     <string name="onboarding_audio_permission_needed">Microphone permission not granted yet. Tap to grant or open settings.</string>
     <string name="action_grant_mic_permission">Grant Mic Permission</string>
     <string name="pref_audio_device_title">Microphone Source</string>
-    <string name="pref_audio_device_desc">Choose whether to prefer wired/wireless headset microphones or always use the built-in device microphone. Output routing is managed by Android.</string>
     <string name="pref_audio_device_headset">Headset Preferred</string>
     <string name="pref_audio_device_builtin">Device Mic Only</string>
     <string name="pref_audio_active_device">Active mic: %1$s</string>
@@ -2095,41 +1554,21 @@
     <string name="pref_audio_seek_time_title">Default Seek Time</string>
     <string name="pref_audio_seek_time_desc">How many seconds Xournal++ jumps when seeking backward or forward during audio playback (1–90 s). Synced with Xournal++.</string>
     <string name="pref_audio_seek_time_error">Enter a whole number between 1 and 90 seconds</string>
-    <string name="pref_audio_folder_label">Audio storage folder: %1$s</string>
     <string name="pref_audio_folder_title">Audio Storage Folder</string>
     <string name="pref_audio_folder_change_action">Change</string>
     <string name="pref_audio_folder_invalid">Selected folder is not accessible on device storage.</string>
-    <string name="pref_audio_folder_move_title">Move Existing Audio Files?</string>
-    <string name="pref_audio_folder_move_desc">Found %1$d audio file(s) in the current folder. Would you like to move them to %2$s?</string>
-    <string name="pref_audio_folder_move_empty_desc">Switch audio storage folder to %1$s?</string>
-    <string name="pref_audio_folder_move_confirm">Move Files</string>
-    <string name="pref_audio_folder_switch_only">Switch Only</string>
-    <string name="pref_audio_folder_moved_summary">Moved %1$d audio file(s) to %2$s</string>
-    <string name="pref_audio_folder_moved_partial">Moved %1$d, skipped %2$d existing, failed %3$d</string>
     <string name="pref_audio_bitrate_limit">Bitrate must be between 64 and 256 kbps</string>
     <string name="pref_audio_bitrate_title">Bitrate (Ogg Vorbis VBR)</string>
     <string name="pref_audio_bitrate_desc">Target nominal bitrate for new recordings (64–256 kbps, stereo reference). Mono voice notes typically use less.</string>
-    <string name="pref_audio_bitrate_note">Uses Ogg Vorbis variable bitrate via libsndfile (q0–q8). Applied by Aournal++ on new recordings without needing to restart Xournal++.</string>
     <string name="pref_audio_sync_note">Sample rate, gain, and seek time sync automatically with Xournal++ settings.xml. Changes apply to newly launched sessions.</string>
-    <string name="pref_audio_reset_default">Reset to default</string>
-    <!-- Accessibility content description: Pinned folder indicator -->
-    <string name="cd_folder_pinned">Pinned Folder</string>
-    <!-- Accessibility content description: Folder excluded from recents indicator -->
-    <string name="cd_folder_excluded_recents">Excluded from Recents</string>
     <!-- Accessibility content description: Pinned note badge -->
     <string name="cd_note_pinned">Pinned Note</string>
-    <!-- Accessibility content description: Selected note checkbox badge -->
-    <string name="cd_note_selected">Selected Note</string>
     <!-- Accessibility content description: Expand cloud speed dial actions -->
     <string name="cd_expand_cloud_actions">Expand Cloud Actions</string>
     <!-- Accessibility content description: Expand document speed dial actions -->
     <string name="cd_expand_doc_actions">Expand Document Actions</string>
-    <!-- Accessibility content description: Reset pattern button -->
-    <string name="cd_reset_pattern">Reset pattern</string>
     <!-- Accessibility content description: Quick sync trigger -->
     <string name="cd_quick_sync">Quick Sync</string>
-    <!-- Accessibility content description: Syncing in progress -->
-    <string name="cd_syncing">Syncing…</string>
     <!-- Accessibility content description: Open active transfers in Cloud -->
     <string name="cd_view_active_transfers">View active transfers</string>
     <!-- Accessibility content description: Switch folder at the same directory level -->
@@ -2146,10 +1585,6 @@
     <string name="action_unpin_folder">Unpin Folder</string>
     <!-- Semantic action: Customize folder appearance -->
     <string name="action_customize_folder">Customize Folder</string>
-    <!-- Semantic action: Toggle pinned state -->
-    <string name="action_toggle_pin">Toggle Pin</string>
-    <!-- Semantic action: Duplicate note -->
-    <string name="action_duplicate_note">Duplicate Note</string>
     <!-- Semantic action: Restore note from autosave or trash -->
     <string name="action_restore_note">Restore Note</string>
     <!-- Semantic action: Select all most recent conflict copies -->
@@ -2176,10 +1611,6 @@
     <string name="state_linked">Linked</string>
     <!-- Semantic state: Individual in safe area editor -->
     <string name="state_individual">Individual</string>
-    <!-- Semantic state: Expanded -->
-    <string name="state_expanded">Expanded</string>
-    <!-- Semantic state: Collapsed -->
-    <string name="state_collapsed">Collapsed</string>
 
     <!-- Plural string for subfolders section header. %1$d is folder count -->
     <plurals name="hub_section_folders_count">
@@ -2192,15 +1623,6 @@
         <item quantity="other">%1$d Documents</item>
     </plurals>
 
-    <!-- Plural strings for file movement snackbars -->
-    <plurals name="msg_moved_notes_to_folder">
-        <item quantity="one">Moved %1$d note to \"%2$s\"</item>
-        <item quantity="other">Moved %1$d notes to \"%2$s\"</item>
-    </plurals>
-    <plurals name="msg_moved_notes_to_root">
-        <item quantity="one">Moved %1$d note to Notes Root</item>
-        <item quantity="other">Moved %1$d notes to Notes Root</item>
-    </plurals>
     <plurals name="msg_moved_notes_to_trash">
         <item quantity="one">Moved %1$d note to Trash</item>
         <item quantity="other">Moved %1$d notes to Trash</item>
@@ -2212,10 +1634,6 @@
     <plurals name="msg_restored_items_from_trash">
         <item quantity="one">Restored %1$d item from Trash</item>
         <item quantity="other">Restored %1$d items from Trash</item>
-    </plurals>
-    <plurals name="msg_rendering_pdfs">
-        <item quantity="one">Rendering %1$d PDF…</item>
-        <item quantity="other">Rendering %1$d PDFs…</item>
     </plurals>
 
     <!-- Plural strings for cloud custom mappings actions -->
@@ -2285,10 +1703,6 @@
         <item quantity="one">Successfully uploaded %1$d file</item>
         <item quantity="other">Successfully uploaded %1$d files</item>
     </plurals>
-    <plurals name="backup_worker_uploaded_files">
-        <item quantity="one">Uploaded %1$d file</item>
-        <item quantity="other">Uploaded %1$d files</item>
-    </plurals>
 
     <!-- Informational note for Google Drive in custom mapping dialog -->
     <string name="note_google_drive_scope_custom_mapping">Google Drive Note: Aournal++ uses the secure \'drive.file\' scope. It can create new remote folders and sync notes uploaded by this app, but cannot access pre-existing files created outside Aournal++.</string>
@@ -2298,8 +1712,6 @@
     <!-- Cloud service deletion confirmation prompt -->
     <string name="dialog_delete_cloud_title">Delete Cloud Service?</string>
     <string name="dialog_delete_cloud_message">Are you sure you want to delete \"%1$s\"? Your already uploaded data and notes on the cloud server will NOT be deleted. Only the connection and local sync configuration will be removed.</string>
-    <string name="action_delete_cloud_confirm">Delete</string>
-    <string name="action_restore_cloud">Restore</string>
     <string name="label_cloud_pending_deletion">Marked for deletion</string>
     <string name="desc_cloud_pending_deletion">Will be permanently deleted when the app is restarted</string>
 

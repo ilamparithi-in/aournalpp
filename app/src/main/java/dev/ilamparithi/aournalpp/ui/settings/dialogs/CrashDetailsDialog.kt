@@ -313,13 +313,13 @@ fun CrashDetailsDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = stringResource(R.string.log_manager_delete_crash),
+                            contentDescription = stringResource(R.string.action_delete),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.log_manager_delete_crash),
+                            text = stringResource(R.string.action_delete),
                             color = MaterialTheme.colorScheme.error
                         )
                     }
@@ -345,7 +345,7 @@ fun CrashDetailsDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.log_manager_copy_report))
+                            Text(stringResource(R.string.folder_migration_action_copy))
                         }
 
                         Button(

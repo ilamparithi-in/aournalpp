@@ -290,7 +290,7 @@ fun DocumentHubTopBar(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = stringResource(R.string.title_notes_home),
+                                    text = stringResource(R.string.hub_root_folder_name),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(end = 16.dp)
@@ -306,7 +306,7 @@ fun DocumentHubTopBar(
                             }
                         } else {
                             Text(
-                                text = stringResource(R.string.title_notes_home),
+                                text = stringResource(R.string.hub_root_folder_name),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )

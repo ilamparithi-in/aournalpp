@@ -69,7 +69,7 @@ fun OnboardingCloudBackupPage(
         Text(
             text = androidx.compose.ui.res.stringResource(
                 if (emphasizeBackup) R.string.title_onboarding_cloud_app_data
-                else R.string.title_onboarding_cloud_step
+                else R.string.pref_cat_cloud_backup_sync
             ),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
@@ -235,7 +235,7 @@ fun OnboardingCloudBackupPage(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.title_onboarding_cloud_step),
+                        text = androidx.compose.ui.res.stringResource(R.string.pref_cat_cloud_backup_sync),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
