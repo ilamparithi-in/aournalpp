@@ -44,6 +44,37 @@ object LogShareHelper {
         }
     }
 
+    fun shareFile(
+        context: Context,
+        file: File,
+        mimeType: String,
+        subject: String,
+        chooserTitle: String
+    ) {
+        try {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(subject, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
+            val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
+        } catch (e: Exception) {
+            dev.ilamparithi.aournalpp.ui.common.AppToastController.show("Unable to share file: ${e.localizedMessage ?: "Unknown error"}")
+        }
+    }
+
     fun copyToClipboard(
         context: Context,
         label: String,

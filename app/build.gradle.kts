@@ -88,6 +88,15 @@ val betaKeyPassword = System.getenv("BETA_KEY_PASSWORD")
     ?: betaStorePassword
 val isBetaSigningConfigured = betaKeystoreFile != null && betaKeystoreFile.exists() && !betaStorePassword.isNullOrBlank() && !betaKeyAlias.isNullOrBlank()
 
+// Optional self-hosted GlitchTip / Sentry DSN for opt-in crash reporting (default empty = local-only)
+val diagnosticsSentryDsnRaw = System.getenv("DIAGNOSTICS_SENTRY_DSN")
+    ?: (project.findProperty("DIAGNOSTICS_SENTRY_DSN") as? String)
+    ?: localProperties.getProperty("diagnostics.sentry.dsn")
+    ?: ""
+val diagnosticsSentryDsnEscaped = diagnosticsSentryDsnRaw
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 android {
     namespace = "dev.ilamparithi.aournalpp"
     compileSdk {
@@ -161,6 +170,8 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isPseudoLocalesEnabled = true
+            buildConfigField("String", "DIAGNOSTICS_SENTRY_DSN", "\"$diagnosticsSentryDsnEscaped\"")
+            buildConfigField("String", "DIAGNOSTICS_DEFAULT_ENVIRONMENT", "\"debug\"")
         }
         create("beta") {
             initWith(getByName("release"))
@@ -170,6 +181,8 @@ android {
             if (isBetaSigningConfigured) {
                 signingConfig = signingConfigs.getByName("beta")
             }
+            buildConfigField("String", "DIAGNOSTICS_SENTRY_DSN", "\"$diagnosticsSentryDsnEscaped\"")
+            buildConfigField("String", "DIAGNOSTICS_DEFAULT_ENVIRONMENT", "\"beta\"")
         }
         release {
             isMinifyEnabled = true
@@ -181,6 +194,8 @@ android {
             if (isReleaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            buildConfigField("String", "DIAGNOSTICS_SENTRY_DSN", "\"$diagnosticsSentryDsnEscaped\"")
+            buildConfigField("String", "DIAGNOSTICS_DEFAULT_ENVIRONMENT", "\"production\"")
         }
     }
 
@@ -200,6 +215,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         jniLibs {

@@ -26,7 +26,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -58,6 +61,7 @@ import dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.logging.CrashReport
 import dev.ilamparithi.aournalpp.logging.CrashType
+import dev.ilamparithi.aournalpp.logging.GitHubIssueHelper
 import dev.ilamparithi.aournalpp.ui.settings.components.SettingsIconBadge
 import dev.ilamparithi.aournalpp.utils.a11yHeading
 import dev.ilamparithi.aournalpp.utils.minTouchTarget
@@ -69,6 +73,7 @@ import dev.ilamparithi.aournalpp.utils.minTouchTarget
  * Designed to gracefully handle any length of text across compact phones,
  * large tablets, portrait, and landscape orientations.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CrashDetailsDialog(
     report: CrashReport,
@@ -247,7 +252,50 @@ fun CrashDetailsDialog(
                         }
                     }
 
-                    // Section 3: Context Logcat Tail (if available)
+                    // Section 3: Breadcrumbs (if available)
+                    if (report.breadcrumbs.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.log_manager_section_breadcrumbs),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    shape = RoundedCornerShape(12.dp)
+                                ),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 60.dp, max = 200.dp)
+                                    .horizontalScroll(rememberScrollState())
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(12.dp)
+                            ) {
+                                androidx.compose.foundation.text.selection.SelectionContainer {
+                                    Text(
+                                        text = report.breadcrumbs.joinToString("\n"),
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Section 4: Context Logcat Tail (if available)
                     if (report.recentLogs.isNotEmpty()) {
                         Text(
                             text = stringResource(R.string.log_manager_section_logcat_tail),
@@ -296,11 +344,11 @@ fun CrashDetailsDialog(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
 
-                // Actions Row (Adaptive for wrap on small screens)
-                Row(
+                // Actions Row (Adaptive FlowRow for compact screens)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
                         onClick = {
@@ -324,50 +372,60 @@ fun CrashDetailsDialog(
                         )
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    OutlinedButton(
+                        onClick = {
+                            GitHubIssueHelper.openIssueInBrowser(context = context, crashReport = report)
+                        },
+                        modifier = Modifier.minTouchTarget()
                     ) {
-                        FilledTonalButton(
-                            onClick = {
-                                LogShareHelper.copyToClipboard(
-                                    context = context,
-                                    label = "Crash Report",
-                                    text = report.toMarkdown(),
-                                    toastMessage = copiedToastMsg
-                                )
-                            },
-                            modifier = Modifier.minTouchTarget()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.folder_migration_action_copy))
-                        }
+                        Icon(
+                            imageVector = Icons.Default.BugReport,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.log_manager_report_github))
+                    }
 
-                        Button(
-                            onClick = {
-                                LogShareHelper.shareTextFile(
-                                    context = context,
-                                    fileName = "crash_${report.id}.md",
-                                    content = report.toMarkdown(),
-                                    subject = "Aournal++ Crash Report - ${report.id}",
-                                    chooserTitle = shareChooserTitle
-                                )
-                            },
-                            modifier = Modifier.minTouchTarget()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                    FilledTonalButton(
+                        onClick = {
+                            LogShareHelper.copyToClipboard(
+                                context = context,
+                                label = "Crash Report",
+                                text = report.toMarkdown(),
+                                toastMessage = copiedToastMsg
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.log_manager_share_report))
-                        }
+                        },
+                        modifier = Modifier.minTouchTarget()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.folder_migration_action_copy))
+                    }
+
+                    Button(
+                        onClick = {
+                            LogShareHelper.shareTextFile(
+                                context = context,
+                                fileName = "crash_${report.id}.md",
+                                content = report.toMarkdown(),
+                                subject = "Aournal++ Crash Report - ${report.id}",
+                                chooserTitle = shareChooserTitle
+                            )
+                        },
+                        modifier = Modifier.minTouchTarget()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.log_manager_share_report))
                     }
                 }
             }

@@ -33,6 +33,13 @@ class CrashHandler private constructor(
             try {
                 val report = buildJvmCrashReport(thread, throwable)
                 storage.saveCrashReport(report)
+                BreadcrumbRecorder.record(
+                    context = context,
+                    category = "crash",
+                    message = "JVM crash: ${throwable.javaClass.simpleName}",
+                    level = "error"
+                )
+                CrashUploadWorker.scheduleImmediate(context)
                 Log.e(TAG, "Uncaught exception safely captured to crash log: ${report.id}", throwable)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to capture crash report", e)
@@ -51,9 +58,14 @@ class CrashHandler private constructor(
         val reportId = "crash_${timeFormatted}_${processSuffix}"
 
         val deviceMetadata = extractDeviceMetadata(context)
-        val stackTrace = getStackTraceString(throwable)
+        val stackTrace = DiagnosticRedactor.redactText(getStackTraceString(throwable))
         val recentLogs = try {
-            LogcatReader.readLogcat(120).map { it.raw }
+            DiagnosticRedactor.redactLines(LogcatReader.readLogcat(120).map { it.raw })
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val breadcrumbs = try {
+            BreadcrumbRecorder.readTail(context, 40).map { it.toDisplayLine() }
         } catch (_: Exception) {
             emptyList()
         }
@@ -65,11 +77,12 @@ class CrashHandler private constructor(
             processName = processName,
             threadName = thread.name,
             errorClass = throwable.javaClass.name,
-            errorMessage = throwable.message ?: "No error message provided",
+            errorMessage = DiagnosticRedactor.redactText(throwable.message ?: "No error message provided"),
             stackTrace = stackTrace,
             deviceMetadata = deviceMetadata,
             recentLogs = recentLogs,
-            exitCode = null
+            exitCode = null,
+            breadcrumbs = breadcrumbs
         )
     }
 
@@ -112,15 +125,21 @@ class CrashHandler private constructor(
                 val deviceMetadata = extractDeviceMetadata(context)
 
                 val recentLogcat = try {
-                    LogcatReader.readLogcat(100).map { it.raw }
+                    DiagnosticRedactor.redactLines(LogcatReader.readLogcat(100).map { it.raw })
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val redactedTail = DiagnosticRedactor.redactLines(stdoutStderrTail)
+                val breadcrumbs = try {
+                    BreadcrumbRecorder.readTail(context, 40).map { it.toDisplayLine() }
                 } catch (_: Exception) {
                     emptyList()
                 }
 
-                val combinedLogs = if (stdoutStderrTail.isNotEmpty()) {
+                val combinedLogs = if (redactedTail.isNotEmpty()) {
                     buildList {
                         add("--- Native Process ($binaryName) Output ---")
-                        addAll(stdoutStderrTail)
+                        addAll(redactedTail)
                         add("--- System Logcat Tail ---")
                         addAll(recentLogcat)
                     }
@@ -136,14 +155,22 @@ class CrashHandler private constructor(
                     threadName = null,
                     errorClass = "NativeProcessCrash ($binaryName)",
                     errorMessage = "Native binary '$binaryName' terminated abnormally with exit code $exitCode",
-                    stackTrace = stdoutStderrTail.joinToString("\n").ifBlank { "Exit code $exitCode" },
+                    stackTrace = redactedTail.joinToString("\n").ifBlank { "Exit code $exitCode" },
                     deviceMetadata = deviceMetadata,
                     recentLogs = combinedLogs,
-                    exitCode = exitCode
+                    exitCode = exitCode,
+                    breadcrumbs = breadcrumbs
                 )
 
                 val storage = CrashLogStorage(context)
                 storage.saveCrashReport(report)
+                BreadcrumbRecorder.record(
+                    context = context,
+                    category = "native_crash",
+                    message = "$binaryName exited with code $exitCode",
+                    level = "error"
+                )
+                CrashUploadWorker.scheduleImmediate(context)
                 Log.w(TAG, "Recorded native crash report for $binaryName (exitCode=$exitCode): $reportId")
                 report
             } catch (e: Exception) {

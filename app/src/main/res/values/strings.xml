@@ -1356,6 +1356,35 @@
     <string name="cd_pause_auto_refresh">Pause auto-refresh</string>
     <string name="cd_resume_auto_refresh">Resume auto-refresh</string>
     <string name="log_manager_clear_logs">Clear logs</string>
+    <string name="log_manager_section_breadcrumbs">Breadcrumbs</string>
+    <string name="log_manager_report_github">Report on GitHub</string>
+    <string name="log_manager_export_bundle_title">Diagnostics &amp; Bug Reporting</string>
+    <string name="log_manager_export_bundle_desc">Share a redacted ZIP bundle with crashes, exit reasons, breadcrumbs, logcat, and config snapshot (no credentials or note contents).</string>
+    <string name="log_manager_share_bundle">Share ZIP</string>
+    <string name="log_manager_save_bundle">Save ZIP</string>
+    <string name="log_manager_bundle_saved">Diagnostic bundle saved</string>
+    <string name="log_manager_bundle_failed">Failed to export diagnostic bundle: %1$s</string>
+    <string name="log_manager_share_bundle_title">Share Diagnostic Bundle</string>
+    <string name="log_manager_crash_reporting_title">Automatic Crash Reporting (Opt-in)</string>
+    <string name="log_manager_crash_reporting_desc">Off by default. Sends redacted crash reports and exit reasons to a GlitchTip/Sentry endpoint. Zero usage metrics or note contents.</string>
+    <string name="log_manager_crash_reporting_status_off">Off — all reports stay strictly on this device</string>
+    <string name="log_manager_crash_reporting_status_no_dsn">Enabled, but no GlitchTip/Sentry DSN is configured</string>
+    <string name="log_manager_crash_reporting_status_ready">Enabled (%1$s DSN) — %2$d pending</string>
+    <string name="log_manager_dsn_configure">Configure Endpoint</string>
+    <string name="log_manager_dsn_dialog_title">GlitchTip / Sentry DSN</string>
+    <string name="log_manager_dsn_dialog_desc">Optional self-hosted DSN used when automatic crash reporting is enabled. Leave blank to use the build default (if any).</string>
+    <string name="log_manager_dsn_hint">https://publickey@glitchtip.example.com/1</string>
+    <string name="log_manager_dsn_invalid">Invalid DSN format</string>
+    <string name="log_manager_dsn_source_custom">custom</string>
+    <string name="log_manager_dsn_source_default">default</string>
+    <string name="log_manager_send_pending">Send Pending</string>
+    <string name="log_manager_upload_status_uploaded">Uploaded</string>
+    <string name="log_manager_upload_status_failed">Upload failed</string>
+    <string name="log_manager_upload_status_pending">Pending upload</string>
+    <string name="log_manager_crash_type_jvm">JVM Exception</string>
+    <string name="log_manager_crash_type_native">Native X11/Xournal++ Crash</string>
+    <string name="log_manager_crash_type_anr">Application Not Responding (ANR)</string>
+    <string name="log_manager_crash_type_exit">Abnormal Process Exit</string>
 
     <!-- Open Source Licenses & Credits -->
     <!-- Licenses screen title -->

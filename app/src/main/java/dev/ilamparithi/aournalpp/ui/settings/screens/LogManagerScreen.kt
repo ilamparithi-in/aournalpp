@@ -1,6 +1,8 @@
 package dev.ilamparithi.aournalpp.ui.settings.screens
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -39,16 +43,21 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
 import dev.ilamparithi.aournalpp.ui.common.AppAlertDialog
@@ -68,6 +77,7 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import dev.ilamparithi.aournalpp.ui.settings.components.ConnectedButtonItem
 import dev.ilamparithi.aournalpp.ui.settings.components.MultiSelectConnectedButtonGroup
@@ -110,6 +120,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.ilamparithi.aournalpp.R
 import dev.ilamparithi.aournalpp.logging.CrashReport
 import dev.ilamparithi.aournalpp.logging.CrashType
+import dev.ilamparithi.aournalpp.logging.CrashUploadStatus
+import dev.ilamparithi.aournalpp.logging.DiagnosticBundleExporter
+import dev.ilamparithi.aournalpp.logging.DsnSource
+import dev.ilamparithi.aournalpp.logging.GitHubIssueHelper
 import dev.ilamparithi.aournalpp.logging.LogEntry
 import dev.ilamparithi.aournalpp.logging.LogLevel
 import dev.ilamparithi.aournalpp.logging.LogShareHelper
@@ -137,13 +151,43 @@ fun LogManagerScreen(
     viewModel: LogManagerViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showClearConfirmationDialog by remember { mutableStateOf(false) }
+    var showDsnDialog by remember { mutableStateOf(false) }
+
+    val bundleSavedMsg = stringResource(R.string.log_manager_bundle_saved)
+    val shareBundleTitle = stringResource(R.string.log_manager_share_bundle_title)
+
+    val saveBundleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportDiagnosticBundleToUri(
+                uri = uri,
+                successMessage = bundleSavedMsg,
+                errorMessageProvider = { err -> context.getString(R.string.log_manager_bundle_failed, err) }
+            )
+        }
+    }
 
     LaunchedEffect(uiState.feedbackMessage) {
         uiState.feedbackMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
+            viewModel.clearFeedbackMessage()
         }
+    }
+
+    if (showDsnDialog) {
+        GlitchTipDsnDialog(
+            initialDsn = uiState.customDsn,
+            onDismiss = { showDsnDialog = false },
+            onSave = { dsn ->
+                val ok = viewModel.setCustomDsn(dsn)
+                if (ok) showDsnDialog = false
+                ok
+            }
+        )
     }
 
     if (showClearConfirmationDialog) {
@@ -300,7 +344,40 @@ fun LogManagerScreen(
                             uiState = uiState,
                             onSelectReport = { viewModel.selectCrashReport(it) },
                             onDeleteReport = { viewModel.deleteCrashReport(it) },
-                            onClearAll = { showClearConfirmationDialog = true }
+                            onClearAll = { showClearConfirmationDialog = true },
+                            onShareBundle = {
+                                viewModel.exportDiagnosticBundleToCache(
+                                    onReady = { file ->
+                                        LogShareHelper.shareFile(
+                                            context = context,
+                                            file = file,
+                                            mimeType = "application/zip",
+                                            subject = "Aournal++ Diagnostic Bundle",
+                                            chooserTitle = shareBundleTitle
+                                        )
+                                    },
+                                    onError = { err ->
+                                        dev.ilamparithi.aournalpp.ui.common.AppToastController.show(
+                                            context.getString(
+                                                R.string.log_manager_bundle_failed,
+                                                err.localizedMessage ?: "Unknown error"
+                                            )
+                                        )
+                                    }
+                                )
+                            },
+                            onSaveBundle = {
+                                saveBundleLauncher.launch(DiagnosticBundleExporter.generateBundleFileName())
+                            },
+                            onReportGitHub = {
+                                GitHubIssueHelper.openIssueInBrowser(
+                                    context = context,
+                                    crashReport = uiState.crashReports.firstOrNull()
+                                )
+                            },
+                            onToggleCrashReporting = { viewModel.setCrashReportingEnabled(it) },
+                            onConfigureDsn = { showDsnDialog = true },
+                            onSendPending = { viewModel.triggerPendingUploads() }
                         )
                     }
                     LogTab.LIVE_LOGS -> {
@@ -317,12 +394,19 @@ fun LogManagerScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CrashReportsTabContent(
     uiState: LogManagerUiState,
     onSelectReport: (CrashReport) -> Unit,
     onDeleteReport: (String) -> Unit,
-    onClearAll: () -> Unit
+    onClearAll: () -> Unit,
+    onShareBundle: () -> Unit,
+    onSaveBundle: () -> Unit,
+    onReportGitHub: () -> Unit,
+    onToggleCrashReporting: (Boolean) -> Unit,
+    onConfigureDsn: () -> Unit,
+    onSendPending: () -> Unit
 ) {
     val context = LocalContext.current
     val copiedToastMsg = stringResource(R.string.log_manager_copied_toast)
@@ -330,60 +414,73 @@ private fun CrashReportsTabContent(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    if (uiState.crashReports.isEmpty()) {
-        Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp)),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Column(
-                    modifier = Modifier.padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(56.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = stringResource(R.string.log_manager_no_crashes_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.log_manager_no_crashes_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                }
+            item(key = "diagnostics_controls") {
+                DiagnosticsAndReportingCard(
+                    uiState = uiState,
+                    onShareBundle = onShareBundle,
+                    onSaveBundle = onSaveBundle,
+                    onReportGitHub = onReportGitHub,
+                    onToggleCrashReporting = onToggleCrashReporting,
+                    onConfigureDsn = onConfigureDsn,
+                    onSendPending = onSendPending
+                )
             }
-        }
-    } else {
-        Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+
+            if (uiState.crashReports.isEmpty()) {
+                item(key = "empty_crashes") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp)),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(56.dp)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = stringResource(R.string.log_manager_no_crashes_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.log_manager_no_crashes_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
                 items(uiState.crashReports, key = { it.id }) { report ->
+                    val uploadStatus = if (uiState.isCrashReportingEnabled) {
+                        uiState.uploadStates[report.id]?.status ?: CrashUploadStatus.PENDING
+                    } else {
+                        null
+                    }
                     CrashReportCard(
                         report = report,
+                        uploadStatus = uploadStatus,
                         onViewDetails = { onSelectReport(report) },
                         onDelete = { onDeleteReport(report.id) },
                         onCopy = {
@@ -429,7 +526,9 @@ private fun CrashReportsTabContent(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }
+        }
 
+        if (uiState.crashReports.isNotEmpty()) {
             // Draggable Scroll Handle with 48dp touch target
             LazyListScrollHandle(
                 listState = listState,
@@ -461,7 +560,7 @@ private fun CrashReportsTabContent(
                 SmallFloatingActionButton(
                     onClick = {
                         scope.launch {
-                            listState.animateScrollToItem(uiState.crashReports.lastIndex)
+                            listState.animateScrollToItem(uiState.crashReports.lastIndex + 1)
                         }
                     },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -478,9 +577,258 @@ private fun CrashReportsTabContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DiagnosticsAndReportingCard(
+    uiState: LogManagerUiState,
+    onShareBundle: () -> Unit,
+    onSaveBundle: () -> Unit,
+    onReportGitHub: () -> Unit,
+    onToggleCrashReporting: (Boolean) -> Unit,
+    onConfigureDsn: () -> Unit,
+    onSendPending: () -> Unit
+) {
+    val dsnSourceLabel = when (uiState.dsnSource) {
+        DsnSource.CUSTOM -> stringResource(R.string.log_manager_dsn_source_custom)
+        DsnSource.DEFAULT -> stringResource(R.string.log_manager_dsn_source_default)
+        DsnSource.NONE -> ""
+    }
+    val statusText = when {
+        !uiState.isCrashReportingEnabled -> stringResource(R.string.log_manager_crash_reporting_status_off)
+        uiState.dsnSource == DsnSource.NONE -> stringResource(R.string.log_manager_crash_reporting_status_no_dsn)
+        else -> stringResource(R.string.log_manager_crash_reporting_status_ready, dsnSourceLabel, uiState.pendingUploadCount)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsIconBadge(icon = Icons.Default.Archive)
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.log_manager_export_bundle_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.log_manager_export_bundle_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onShareBundle,
+                    enabled = !uiState.isExportingBundle,
+                    modifier = Modifier.minTouchTarget()
+                ) {
+                    if (uiState.isExportingBundle) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.log_manager_share_bundle))
+                }
+
+                OutlinedButton(
+                    onClick = onSaveBundle,
+                    enabled = !uiState.isExportingBundle,
+                    modifier = Modifier.minTouchTarget()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FileDownload,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.log_manager_save_bundle))
+                }
+
+                OutlinedButton(
+                    onClick = onReportGitHub,
+                    modifier = Modifier.minTouchTarget()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.OpenInBrowser,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.log_manager_report_github))
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.log_manager_crash_reporting_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.log_manager_crash_reporting_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = uiState.isCrashReportingEnabled,
+                            onCheckedChange = onToggleCrashReporting
+                        )
+                    }
+
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (uiState.isCrashReportingEnabled && uiState.dsnSource != DsnSource.NONE) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TextButton(
+                            onClick = onConfigureDsn,
+                            modifier = Modifier.minTouchTarget()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.log_manager_dsn_configure))
+                        }
+
+                        if (uiState.isCrashReportingEnabled && uiState.dsnSource != DsnSource.NONE && uiState.pendingUploadCount > 0) {
+                            TextButton(
+                                onClick = onSendPending,
+                                modifier = Modifier.minTouchTarget()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudUpload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.log_manager_send_pending))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlitchTipDsnDialog(
+    initialDsn: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Boolean
+) {
+    var dsnText by remember(initialDsn) { mutableStateOf(initialDsn) }
+    var isError by remember { mutableStateOf(false) }
+
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.log_manager_dsn_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.log_manager_dsn_dialog_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = dsnText,
+                    onValueChange = {
+                        dsnText = it
+                        isError = false
+                    },
+                    placeholder = { Text(stringResource(R.string.log_manager_dsn_hint)) },
+                    isError = isError,
+                    supportingText = if (isError) {
+                        { Text(stringResource(R.string.log_manager_dsn_invalid)) }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+            Button(
+                onClick = {
+                    val saved = onSave(dsnText)
+                    if (saved) {
+                        dismissDialog { onDismiss() }
+                    } else {
+                        isError = true
+                    }
+                }
+            ) {
+                Text(stringResource(android.R.string.ok))
+            }
+        },
+        dismissButton = {
+            val dismissDialog = dev.ilamparithi.aournalpp.ui.common.LocalDialogDismiss.current
+            TextButton(onClick = { dismissDialog { onDismiss() } }) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    )
+}
+
 @Composable
 private fun CrashReportCard(
     report: CrashReport,
+    uploadStatus: CrashUploadStatus? = null,
     onViewDetails: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit,
@@ -492,8 +840,10 @@ private fun CrashReportCard(
     }
 
     val typeLabel = when (report.type) {
-        CrashType.JVM_EXCEPTION -> "JVM Exception"
-        CrashType.NATIVE_PROCESS -> "Native X11/Xournal++ Crash"
+        CrashType.JVM_EXCEPTION -> stringResource(R.string.log_manager_crash_type_jvm)
+        CrashType.NATIVE_PROCESS -> stringResource(R.string.log_manager_crash_type_native)
+        CrashType.ANR -> stringResource(R.string.log_manager_crash_type_anr)
+        CrashType.PROCESS_EXIT -> stringResource(R.string.log_manager_crash_type_exit)
     }
 
     Surface(
@@ -535,17 +885,47 @@ private fun CrashReportCard(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.errorContainer
-                ) {
-                    Text(
-                        text = report.processName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = report.processName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (uploadStatus != null) {
+                        val badgeLabel = when (uploadStatus) {
+                            CrashUploadStatus.UPLOADED -> stringResource(R.string.log_manager_upload_status_uploaded)
+                            CrashUploadStatus.FAILED -> stringResource(R.string.log_manager_upload_status_failed)
+                            CrashUploadStatus.PENDING -> stringResource(R.string.log_manager_upload_status_pending)
+                        }
+                        val badgeBg = when (uploadStatus) {
+                            CrashUploadStatus.UPLOADED -> MaterialTheme.colorScheme.primaryContainer
+                            CrashUploadStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
+                            CrashUploadStatus.PENDING -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        }
+                        val badgeFg = when (uploadStatus) {
+                            CrashUploadStatus.UPLOADED -> MaterialTheme.colorScheme.onPrimaryContainer
+                            CrashUploadStatus.FAILED -> MaterialTheme.colorScheme.onErrorContainer
+                            CrashUploadStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = badgeBg
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeFg,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
             }
 

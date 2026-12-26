@@ -32,8 +32,23 @@ class AournalppApplication : Application() {
             java.io.File(cacheDir, "sync_active.flag").delete()
         } catch (_: Exception) {}
 
-        // Pre-warm encrypted credential vault and execute pending service purges on IO
+        // Pre-warm encrypted credential vault, collect historical exit reasons, and run opt-in uploads on IO
         applicationScope.launch {
+            val processName = dev.ilamparithi.aournalpp.logging.CrashHandler.getProcessName(this@AournalppApplication)
+            dev.ilamparithi.aournalpp.logging.BreadcrumbRecorder.record(
+                context = this@AournalppApplication,
+                category = "lifecycle",
+                message = "Process started ($processName)"
+            )
+            if (!processName.contains(":")) {
+                dev.ilamparithi.aournalpp.logging.ProcessExitReasonCollector.collectNewExitReasons(
+                    this@AournalppApplication
+                )
+                dev.ilamparithi.aournalpp.logging.CrashUploadWorker.scheduleImmediate(
+                    this@AournalppApplication
+                )
+            }
+
             val vault = CredentialsVault.getInstance(this@AournalppApplication)
             vault.getAllServices()
             vault.getPendingDeletedServiceIds()

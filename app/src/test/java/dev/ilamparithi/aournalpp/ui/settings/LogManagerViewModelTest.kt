@@ -4,8 +4,10 @@ import android.app.Application
 import android.util.Log
 import dev.ilamparithi.aournalpp.logging.CrashLogStorage
 import dev.ilamparithi.aournalpp.logging.CrashReport
+import dev.ilamparithi.aournalpp.logging.CrashReportUploadQueue
 import dev.ilamparithi.aournalpp.logging.CrashType
 import dev.ilamparithi.aournalpp.logging.DeviceMetadata
+import dev.ilamparithi.aournalpp.logging.DsnSource
 import dev.ilamparithi.aournalpp.logging.LogEntry
 import dev.ilamparithi.aournalpp.logging.LogLevel
 import dev.ilamparithi.aournalpp.ui.settings.viewmodel.LogManagerViewModel
@@ -37,6 +39,10 @@ class LogManagerViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var app: Application
     private lateinit var storage: CrashLogStorage
+    private lateinit var uploadQueue: CrashReportUploadQueue
+    private var reportingEnabledState = false
+    private var customDsnState = ""
+    private var uploadScheduleCount = 0
 
     private val dummyMetadata = DeviceMetadata(
         manufacturer = "TestBrand",
@@ -93,7 +99,12 @@ class LogManagerViewModelTest {
 
         app = mockk<Application>(relaxed = true)
         storage = mockk<CrashLogStorage>(relaxed = true)
+        uploadQueue = mockk<CrashReportUploadQueue>(relaxed = true)
+        reportingEnabledState = false
+        customDsnState = ""
+        uploadScheduleCount = 0
         every { storage.getAllCrashReports() } returns testCrashes
+        every { uploadQueue.getAllStates() } returns emptyMap()
     }
 
     @After
@@ -108,7 +119,13 @@ class LogManagerViewModelTest {
             storage = storage,
             ioDispatcher = testDispatcher,
             defaultDispatcher = testDispatcher,
-            logReader = { testLogs }
+            logReader = { testLogs },
+            uploadQueue = uploadQueue,
+            crashReportingEnabledReader = { reportingEnabledState },
+            crashReportingEnabledWriter = { reportingEnabledState = it },
+            customDsnReader = { customDsnState },
+            customDsnWriter = { customDsnState = it },
+            uploadScheduler = { uploadScheduleCount++ }
         )
     }
 
@@ -260,7 +277,13 @@ class LogManagerViewModelTest {
             ioDispatcher = testDispatcher,
             defaultDispatcher = testDispatcher,
             logReader = { testLogs },
-            logClearer = { clearCalled = true }
+            logClearer = { clearCalled = true },
+            uploadQueue = uploadQueue,
+            crashReportingEnabledReader = { reportingEnabledState },
+            crashReportingEnabledWriter = { reportingEnabledState = it },
+            customDsnReader = { customDsnState },
+            customDsnWriter = { customDsnState = it },
+            uploadScheduler = { uploadScheduleCount++ }
         )
         advanceUntilIdle()
 
@@ -273,5 +296,33 @@ class LogManagerViewModelTest {
         assertTrue(clearCalled)
         assertTrue(vm.uiState.value.liveLogs.isEmpty())
         assertTrue(vm.uiState.value.filteredLogs.isEmpty())
+    }
+
+    @Test
+    fun testOptInCrashReportingAndCustomDsnValidation() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isCrashReportingEnabled)
+        assertEquals(0, uploadScheduleCount)
+
+        // Invalid DSN is rejected
+        assertFalse(vm.setCustomDsn("not-a-valid-dsn"))
+        assertEquals("", customDsnState)
+
+        // Valid self-hosted GlitchTip DSN is accepted
+        assertTrue(vm.setCustomDsn("https://pub123@glitchtip.example.com/5"))
+        assertEquals(DsnSource.CUSTOM, vm.uiState.value.dsnSource)
+        // Still off -> no upload scheduled
+        assertEquals(0, uploadScheduleCount)
+
+        // Enabling opt-in schedules upload when DSN is configured
+        vm.setCrashReportingEnabled(true)
+        assertTrue(vm.uiState.value.isCrashReportingEnabled)
+        assertTrue(reportingEnabledState)
+        assertEquals(1, uploadScheduleCount)
+
+        vm.triggerPendingUploads()
+        assertEquals(2, uploadScheduleCount)
     }
 }

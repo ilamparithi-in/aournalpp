@@ -27,6 +27,8 @@ object AppPreferences {
     const val DEFAULT_FOLDER_ACCENT_THEMING = true
     const val PREF_FOLDER_PALETTE_STYLE = "pref_folder_palette_style"
     const val DEFAULT_FOLDER_PALETTE_STYLE = "expressive"
+    const val PREF_CRASH_REPORTING_ENABLED = "pref_crash_reporting_enabled"
+    const val PREF_CUSTOM_GLITCHTIP_DSN = "pref_custom_glitchtip_dsn"
     val DEFAULT_FILE_TYPES = setOf("xopp", "pdf", "xoj")
     val ALL_NOTE_FILE_TYPES = setOf(NoteFileType.XOPP, NoteFileType.XOJ, NoteFileType.PDF)
 
@@ -54,6 +56,28 @@ object AppPreferences {
 
     fun getFolderPaletteStyleKey(context: Context): String =
         getFolderPaletteStyleKey(getGeneral(context))
+
+    fun isCrashReportingEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(PREF_CRASH_REPORTING_ENABLED, false)
+
+    fun isCrashReportingEnabled(context: Context): Boolean =
+        isCrashReportingEnabled(getGeneral(context))
+
+    fun setCrashReportingEnabled(context: Context, enabled: Boolean) {
+        getGeneral(context).edit().putBoolean(PREF_CRASH_REPORTING_ENABLED, enabled).apply()
+        notifyChanged(context, PREF_CRASH_REPORTING_ENABLED)
+    }
+
+    fun getCustomGlitchTipDsn(prefs: SharedPreferences): String =
+        prefs.getString(PREF_CUSTOM_GLITCHTIP_DSN, "")?.trim().orEmpty()
+
+    fun getCustomGlitchTipDsn(context: Context): String =
+        getCustomGlitchTipDsn(getGeneral(context))
+
+    fun setCustomGlitchTipDsn(context: Context, dsn: String) {
+        getGeneral(context).edit().putString(PREF_CUSTOM_GLITCHTIP_DSN, dsn.trim()).apply()
+        notifyChanged(context, PREF_CUSTOM_GLITCHTIP_DSN)
+    }
 
     @Composable
     fun rememberFolderPaletteStyleKey(context: Context = LocalContext.current): String {

@@ -29,6 +29,7 @@ class ProcessSupervisor(val env: LinuxEnvironment) : WindowManagerGateway {
     private val recentOutputTail = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
     var onNativeProcessCrashListener: ((binaryName: String, exitCode: Int, outputTail: List<String>) -> Unit)? = null
+    var onOutputLineListener: ((tag: String, line: String) -> Unit)? = null
 
     fun startKioskWindowManager(): Process? {
         val openboxFile = env.resolveExecutable("openbox")
@@ -1040,6 +1041,7 @@ class ProcessSupervisor(val env: LinuxEnvironment) : WindowManagerGateway {
                     var line: String? = reader.readLine()
                     while (line != null) {
                         Log.d(tag, line)
+                        onOutputLineListener?.invoke(tag, line)
                         recentOutputTail.add("[$tag] $line")
                         while (recentOutputTail.size > MAX_OUTPUT_TAIL_SIZE) {
                             recentOutputTail.poll()

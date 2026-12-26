@@ -11,7 +11,9 @@ import java.util.Locale
  */
 enum class CrashType {
     JVM_EXCEPTION,
-    NATIVE_PROCESS
+    NATIVE_PROCESS,
+    ANR,
+    PROCESS_EXIT
 }
 
 /**
@@ -82,7 +84,8 @@ data class CrashReport(
     val stackTrace: String,
     val deviceMetadata: DeviceMetadata,
     val recentLogs: List<String> = emptyList(),
-    val exitCode: Int? = null
+    val exitCode: Int? = null,
+    val breadcrumbs: List<String> = emptyList()
 ) {
     val formattedTimestamp: String
         get() = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
@@ -98,6 +101,9 @@ data class CrashReport(
         put("stackTrace", stackTrace)
         put("deviceMetadata", deviceMetadata.toJson())
         put("recentLogs", JSONArray(recentLogs))
+        if (breadcrumbs.isNotEmpty()) {
+            put("breadcrumbs", JSONArray(breadcrumbs))
+        }
         if (exitCode != null) {
             put("exitCode", exitCode)
         }
@@ -136,6 +142,15 @@ data class CrashReport(
         sb.appendLine("```")
         sb.appendLine(stackTrace.ifBlank { "(No stack trace available)" })
         sb.appendLine("```")
+        if (breadcrumbs.isNotEmpty()) {
+            sb.appendLine()
+            sb.appendLine("## Breadcrumbs")
+            sb.appendLine("```")
+            for (line in breadcrumbs) {
+                sb.appendLine(line)
+            }
+            sb.appendLine("```")
+        }
         if (recentLogs.isNotEmpty()) {
             sb.appendLine()
             sb.appendLine("## Contextual Logcat Tail")
@@ -157,6 +172,13 @@ data class CrashReport(
                     logs.add(logsArray.optString(i))
                 }
             }
+            val breadcrumbs = mutableListOf<String>()
+            val bcArray = json.optJSONArray("breadcrumbs")
+            if (bcArray != null) {
+                for (i in 0 until bcArray.length()) {
+                    breadcrumbs.add(bcArray.optString(i))
+                }
+            }
             val metaObj = json.optJSONObject("deviceMetadata") ?: JSONObject()
             val typeStr = json.optString("type", CrashType.JVM_EXCEPTION.name)
             val crashType = try {
@@ -176,7 +198,8 @@ data class CrashReport(
                 stackTrace = json.optString("stackTrace", ""),
                 deviceMetadata = DeviceMetadata.fromJson(metaObj),
                 recentLogs = logs,
-                exitCode = if (json.has("exitCode")) json.optInt("exitCode") else null
+                exitCode = if (json.has("exitCode")) json.optInt("exitCode") else null,
+                breadcrumbs = breadcrumbs
             )
         }
     }

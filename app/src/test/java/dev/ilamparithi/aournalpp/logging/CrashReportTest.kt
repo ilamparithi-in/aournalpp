@@ -62,7 +62,8 @@ class CrashReportTest {
             stackTrace = "java.lang.NullPointerException: Attempt to read from null object\n\tat com.example.Foo.bar(Foo.kt:42)",
             deviceMetadata = metadata,
             recentLogs = listOf("Line 1", "Line 2"),
-            exitCode = null
+            exitCode = null,
+            breadcrumbs = listOf("[12:00:00.000][main][info][lifecycle] Process started")
         )
 
         val json = report.toJson()
@@ -79,6 +80,7 @@ class CrashReportTest {
         assertEquals(2, deserialized.recentLogs.size)
         assertEquals("Line 1", deserialized.recentLogs[0])
         assertEquals("Line 2", deserialized.recentLogs[1])
+        assertEquals(1, deserialized.breadcrumbs.size)
         assertNull(deserialized.exitCode)
     }
 

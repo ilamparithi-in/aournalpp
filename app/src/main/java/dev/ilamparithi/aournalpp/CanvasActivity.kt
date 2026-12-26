@@ -489,7 +489,15 @@ class CanvasActivity : ComponentActivity() {
         env = LinuxEnvironment(this)
         env.checkAndQuarantineEmergencySave()
         supervisor = ProcessSupervisor(env).apply {
+            onOutputLineListener = { tag, line ->
+                dev.ilamparithi.aournalpp.logging.NativeLogTailStore.append(
+                    this@CanvasActivity,
+                    tag,
+                    line
+                )
+            }
             onNativeProcessCrashListener = { binaryName, exitCode, outputTail ->
+                dev.ilamparithi.aournalpp.logging.NativeLogTailStore.flush(this@CanvasActivity)
                 dev.ilamparithi.aournalpp.logging.CrashHandler.recordNativeCrash(
                     this@CanvasActivity,
                     binaryName,
@@ -498,6 +506,11 @@ class CanvasActivity : ComponentActivity() {
                 )
             }
         }
+        dev.ilamparithi.aournalpp.logging.BreadcrumbRecorder.record(
+            context = this,
+            category = "canvas",
+            message = "CanvasActivity initialized"
+        )
         sessionManager = CanvasSessionManager(
             context = this,
             env = env,
@@ -1358,6 +1371,12 @@ class CanvasActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        dev.ilamparithi.aournalpp.logging.NativeLogTailStore.flush(this)
+        dev.ilamparithi.aournalpp.logging.BreadcrumbRecorder.record(
+            context = this,
+            category = "canvas",
+            message = "CanvasActivity destroyed (finishing=$isFinishing)"
+        )
         unbindMainProcessBridge()
         CanvasSessionService.stopSession(this)
         if (instance == this) {
