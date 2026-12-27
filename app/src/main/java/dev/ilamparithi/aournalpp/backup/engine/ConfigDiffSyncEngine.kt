@@ -2,6 +2,7 @@ package dev.ilamparithi.aournalpp.backup.engine
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.security.MessageDigest
 
@@ -81,18 +82,17 @@ object ConfigDiffSyncEngine {
      */
     fun isAllowedConfigRelativePath(pathOrName: String): Boolean {
         val clean = pathOrName.replace('\\', '/').trim('/')
-        val configRel = when {
-            clean.startsWith(".config/") -> clean.removePrefix(".config/")
-            clean.contains("/.config/") -> clean.substringAfter("/.config/")
-            else -> return false
-        }
-        if (configRel.isEmpty() || configRel.contains("..")) return false
-
-        if (!configRel.contains('/')) {
-            return configRel.lowercase() in ALLOWED_CONFIG_ROOT_FILES
-        }
+        if (!clean.startsWith(".config/")) return false
+        val configRel = clean.removePrefix(".config/")
+        if (configRel.isEmpty()) return false
 
         val parts = configRel.split('/')
+        if (parts.any { it.isEmpty() || it == ".." }) return false
+
+        if (parts.size == 1) {
+            return parts[0].lowercase() in ALLOWED_CONFIG_ROOT_FILES
+        }
+
         return when (parts[0]) {
             "xournalpp" -> when (parts.size) {
                 2 -> File(parts[1]).extension.lowercase() in ALLOWED_XOURNALPP_EXTENSIONS
@@ -134,6 +134,7 @@ object ConfigDiffSyncEngine {
      */
     fun hasContentChanges(f1: File, f2: File): Boolean {
         if (!f1.exists() || !f2.exists()) return true
+        if (f1.length() == 0L && f2.length() == 0L) return false
         val hash1 = calculateFileHash(f1)
         val hash2 = calculateFileHash(f2)
         if (hash1.isNotEmpty() && hash1 == hash2) {
@@ -165,16 +166,29 @@ object ConfigDiffSyncEngine {
      * Compares two JSON files for structural and value equality.
      */
     fun areJsonFilesEqual(f1: File, f2: File): Boolean {
-        val s1 = f1.readText(Charsets.UTF_8).trim()
-        val s2 = f2.readText(Charsets.UTF_8).trim()
-        if (s1 == s2) return true
-        if (s1.startsWith("{") && s2.startsWith("{")) {
-            return areJsonObjectsEqual(JSONObject(s1), JSONObject(s2))
+        return areJsonStringsEqual(f1.readText(Charsets.UTF_8), f2.readText(Charsets.UTF_8))
+    }
+
+    /**
+     * Parses and compares two raw JSON strings (objects, arrays, or top-level primitives)
+     * for structural and strict-type value equality. Throws [org.json.JSONException] on invalid JSON.
+     */
+    fun areJsonStringsEqual(left: String, right: String): Boolean {
+        val v1 = parseStrictJsonValue(left)
+        val v2 = parseStrictJsonValue(right)
+        return areJsonValuesEqual(v1, v2)
+    }
+
+    private fun parseStrictJsonValue(raw: String): Any? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) throw org.json.JSONException("Empty JSON input")
+        val tokener = JSONTokener(trimmed)
+        val value = tokener.nextValue()
+        val trailing = tokener.nextClean()
+        if (trailing.code != 0) {
+            throw org.json.JSONException("Unexpected trailing character '$trailing' in JSON input")
         }
-        if (s1.startsWith("[") && s2.startsWith("[")) {
-            return areJsonArraysEqual(JSONArray(s1), JSONArray(s2))
-        }
-        return false
+        return value
     }
 
     /**
@@ -205,16 +219,19 @@ object ConfigDiffSyncEngine {
     }
 
     /**
-     * Evaluates equality between two JSON node values.
+     * Evaluates strict-type equality between two JSON node values.
      */
     fun areJsonValuesEqual(v1: Any?, v2: Any?): Boolean {
-        if (v1 == null && v2 == null) return true
-        if (v1 == null || v2 == null) return false
-        if (v1 is JSONObject && v2 is JSONObject) return areJsonObjectsEqual(v1, v2)
-        if (v1 is JSONArray && v2 is JSONArray) return areJsonArraysEqual(v1, v2)
-        if (v1 is Number && v2 is Number) return v1.toDouble() == v2.toDouble()
-        if (v1 is Boolean && v2 is Boolean) return v1 == v2
-        return v1.toString() == v2.toString()
+        val n1 = if (v1 == null || v1 === JSONObject.NULL) null else v1
+        val n2 = if (v2 == null || v2 === JSONObject.NULL) null else v2
+        if (n1 == null && n2 == null) return true
+        if (n1 == null || n2 == null) return false
+        if (n1 is JSONObject && n2 is JSONObject) return areJsonObjectsEqual(n1, n2)
+        if (n1 is JSONArray && n2 is JSONArray) return areJsonArraysEqual(n1, n2)
+        if (n1 is Number && n2 is Number) return n1.toDouble() == n2.toDouble()
+        if (n1 is Boolean && n2 is Boolean) return n1 == n2
+        if (n1 is String && n2 is String) return n1 == n2
+        return false
     }
 
     /**

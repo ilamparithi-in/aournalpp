@@ -150,7 +150,7 @@ class BackupScanner(
         val files = rootDir.walkTopDown()
             .onEnter { dir ->
                 (skipSubdirName == null || dir.name != skipSubdirName) &&
-                (exclusionFilter.syncTrash || dir.name != ".Trash")
+                (exclusionFilter.syncTrash || !dir.name.equals(".Trash", ignoreCase = true))
             }
             .filter { it.isFile }
             .toList()
@@ -159,16 +159,21 @@ class BackupScanner(
                 continue
             }
 
-            val isMetadataFile = file.name == ".aoppfolder"
-            val extension = file.extension.lowercase()
-            if (!isMetadataFile && allowedExtensions != null && extension !in allowedExtensions) {
-                continue
-            }
-
             val relFromRoot = file.relativeTo(rootDir).path.replace('\\', '/')
             val relativePath = if (prefix.isNotEmpty()) "$prefix/$relFromRoot" else relFromRoot
             if (scope == BackupScope.CONFIG.id &&
                 !dev.ilamparithi.aournalpp.backup.engine.ConfigDiffSyncEngine.isAllowedConfigRelativePath(relativePath)
+            ) {
+                continue
+            }
+
+            val isMetadataFile = file.name == ".aoppfolder"
+            val isBookmarksFile = scope == BackupScope.CONFIG.id && relativePath == ".config/gtk-3.0/bookmarks"
+            val extension = file.extension.lowercase()
+            if (!isMetadataFile &&
+                !(isBookmarksFile && exclusionFilter.includedExtensions == null) &&
+                allowedExtensions != null &&
+                extension !in allowedExtensions
             ) {
                 continue
             }
@@ -211,21 +216,23 @@ class BackupScanner(
 
         // 1. Transient and lock files (always excluded to protect data integrity)
         if (exclusionFilter.skipDefaultTransient) {
-            if (name.endsWith(".autosave.xopp") || name.endsWith(".xopp~") || name.endsWith(".tmp") || name.endsWith(".swp") || name.endsWith(".sock")) {
+            val lowerName = name.lowercase()
+            if (lowerName.endsWith(".autosave.xopp") || lowerName.endsWith(".xopp~") || lowerName.endsWith(".tmp") || lowerName.endsWith(".swp") || lowerName.endsWith(".sock")) {
                 return true
             }
-            if (name == ".X0-lock" || name == ".X11-unix" || name == "bootstrap_installed.ver" || name.startsWith("quarantined_emergencysave.xopp")) {
+            if (name == ".X0-lock" || name == ".X11-unix" || name == "bootstrap_installed.ver" || lowerName.startsWith("quarantined_emergencysave.xopp")) {
                 return true
             }
-            // Skip hidden dot-files in notes unless explicit
-            if (name.startsWith(".") && !name.startsWith(".aoppfolder")) {
+            // Skip hidden dot-files in notes unless exact .aoppfolder
+            if (name.startsWith(".") && name != ".aoppfolder") {
                 return true
             }
         }
 
         // 2. Trash directory exclusion if syncTrash is disabled
         if (!exclusionFilter.syncTrash) {
-            if (path.contains("/.Trash/") || path.endsWith("/.Trash") || file.parentFile?.name == ".Trash") {
+            val segments = path.replace('\\', '/').split('/')
+            if (segments.any { it.equals(".Trash", ignoreCase = true) }) {
                 return true
             }
         }

@@ -138,19 +138,8 @@ class BackupEngine(
          * Resolves and bounds-checks a subpath strictly within the designated base directory.
          * Throws SecurityException on canonical path traversal attempts (SEC-03).
          */
-        fun resolveSafeChild(baseDir: File, subPath: String): File {
-            val cleanSubPath = subPath.trim().trim('/')
-            if (cleanSubPath.isEmpty()) {
-                throw SecurityException("Empty subpath provided")
-            }
-            val canonicalBase = baseDir.canonicalFile
-            val targetFile = File(baseDir, cleanSubPath)
-            val canonicalTarget = targetFile.canonicalFile
-            if (!canonicalTarget.toPath().startsWith(canonicalBase.toPath())) {
-                throw SecurityException("Path traversal detected: subpath '$subPath' escapes base directory '${baseDir.path}'")
-            }
-            return canonicalTarget
-        }
+        fun resolveSafeChild(baseDir: File, subPath: String): File =
+            dev.ilamparithi.aournalpp.data.TrashRepository.resolveSafeChild(baseDir, subPath)
 
         /**
          * Resolves a sync relative path to its local destination within [notesDir],

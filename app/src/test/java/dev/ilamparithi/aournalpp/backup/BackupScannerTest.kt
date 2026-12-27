@@ -318,5 +318,23 @@ class BackupScannerTest {
         org.junit.Assert.assertFalse(scannedPaths.contains(".config/xournalpp/xournalpp/settings.xml"))
         org.junit.Assert.assertFalse(scannedPaths.contains(".config/xournalpp/xournalpp/random.xml"))
     }
+
+    @Test
+    fun testCompleteBackup_includesExtensionlessGtkBookmarks() {
+        val notesDir = File(rootDir, "NotesHome").apply { mkdirs() }
+        val gtkDir = File(notesDir, ".config/gtk-3.0").apply { mkdirs() }
+        File(gtkDir, "bookmarks").writeText("file:///home/user/Notes Notes\n")
+        File(gtkDir, "other").writeText("ignored")
+
+        val mockEnv = io.mockk.mockk<dev.ilamparithi.aournalpp.runtime.LinuxEnvironment>()
+        io.mockk.every { mockEnv.getNotesDirectory() } returns notesDir
+        io.mockk.every { mockEnv.xournalConfigDir } returns File(rootDir, "non_existent_config")
+
+        val scanner = BackupScanner(env = mockEnv, exclusionFilter = ExclusionFilterConfig.DEFAULT)
+        val scannedPaths = scanner.scanCompleteBackup().map { it.relativePath }
+
+        assertTrue(scannedPaths.contains(".config/gtk-3.0/bookmarks"))
+        assertFalse(scannedPaths.contains(".config/gtk-3.0/other"))
+    }
 }
 

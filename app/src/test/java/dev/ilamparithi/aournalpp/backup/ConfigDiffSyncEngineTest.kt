@@ -97,4 +97,14 @@ class ConfigDiffSyncEngineTest {
         assertFalse(ConfigDiffSyncEngine.hasContentChanges(f1, f2))
         assertTrue(ConfigDiffSyncEngine.hasContentChanges(f1, f3))
     }
+
+    @Test
+    fun testEmptyBinaryFilesReportNoChanges() {
+        val f1 = tempFolder.newFile("empty1.bin")
+        val f2 = tempFolder.newFile("empty2.bin")
+        val f3 = tempFolder.newFile("nonempty.bin").apply { writeBytes(byteArrayOf(1)) }
+
+        assertFalse(ConfigDiffSyncEngine.hasContentChanges(f1, f2))
+        assertTrue(ConfigDiffSyncEngine.hasContentChanges(f1, f3))
+    }
 }

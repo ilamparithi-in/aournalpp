@@ -35,16 +35,34 @@ class TrashRepository(
         val TRASH_AUDIO_EXTENSIONS = setOf("ogg")
         private val manifestLock = Any()
 
+        private val WINDOWS_DRIVE_PREFIX_REGEX = Regex("^[a-zA-Z]:(/|$)")
+
         /**
          * Canonical bounds check ensuring [subPath] stays strictly inside [baseDir] (ADR 0019 SEC-03).
+         * Rejects empty/whitespace paths, null bytes, leading slashes, Windows drive-letter
+         * absolute paths, `.`, `..` traversal, and escaping symlinks.
          */
         fun resolveSafeChild(baseDir: File, subPath: String): File {
-            val cleaned = subPath.trim().replace('\\', '/').trim('/')
+            if (subPath.contains('\u0000')) {
+                throw SecurityException("Null byte detected in subpath")
+            }
+            val normalized = subPath.trim().replace('\\', '/')
+            if (normalized.isEmpty()) {
+                throw SecurityException("Empty subpath provided")
+            }
+            if (normalized.startsWith("/") || WINDOWS_DRIVE_PREFIX_REGEX.containsMatchIn(normalized)) {
+                throw SecurityException("Absolute path rejected: $subPath")
+            }
+            val cleaned = normalized.trimEnd('/')
             if (cleaned.isEmpty()) {
                 throw SecurityException("Empty subpath provided")
             }
             val canonicalBase = baseDir.canonicalFile
-            val candidate = File(canonicalBase, cleaned).canonicalFile
+            val candidate = try {
+                File(canonicalBase, cleaned).canonicalFile
+            } catch (e: java.io.IOException) {
+                throw SecurityException("Invalid subpath: $subPath", e)
+            }
             val basePrefix = canonicalBase.path.trimEnd(File.separatorChar) + File.separatorChar
             if (!candidate.path.startsWith(basePrefix)) {
                 throw SecurityException("Path traversal detected: $subPath escapes ${canonicalBase.path}")
