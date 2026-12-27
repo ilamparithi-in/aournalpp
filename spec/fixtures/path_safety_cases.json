@@ -1,0 +1,23 @@
+{
+  "specVersion": "1.0.0",
+  "description": "Golden vectors for canonical path confinement (resolveSafeChild). Backslashes MUST be normalized to '/' before checking. Symlink escape cases require real filesystem symlinks in client test suites.",
+  "baseRoot": "/workspace/Notes",
+  "cases": [
+    { "subPath": "Biology/Lecture1.xopp", "expectedAllowed": true },
+    { "subPath": "Biology\\Lecture1.xopp", "expectedAllowed": true, "note": "Normalize '\\' to '/' before confinement check." },
+    { "subPath": "Biology//Lecture1.xopp", "expectedAllowed": true, "note": "Repeated separators collapse cleanly inside root." },
+    { "subPath": "Biology/Lecture1.xopp/", "expectedAllowed": true, "note": "Trailing slash trimmed inside root." },
+    { "subPath": "", "expectedAllowed": false },
+    { "subPath": "   ", "expectedAllowed": false },
+    { "subPath": ".", "expectedAllowed": false },
+    { "subPath": "/", "expectedAllowed": false },
+    { "subPath": "/etc/passwd", "expectedAllowed": false },
+    { "subPath": "C:\\Windows\\win.ini", "expectedAllowed": false, "note": "Windows drive-letter absolute path." },
+    { "subPath": "C:/Windows/win.ini", "expectedAllowed": false, "note": "Windows drive-letter absolute path with forward slashes." },
+    { "subPath": "note.xopp\u0000.txt", "expectedAllowed": false, "note": "Embedded null byte MUST be rejected." },
+    { "subPath": "../secret.txt", "expectedAllowed": false },
+    { "subPath": "../Notes2/secret.xopp", "expectedAllowed": false },
+    { "subPath": "Biology/../../etc/passwd", "expectedAllowed": false },
+    { "subPath": "..\\..\\Windows\\System32\\config", "expectedAllowed": false }
+  ]
+}

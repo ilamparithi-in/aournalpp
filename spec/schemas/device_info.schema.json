@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aournalpp.org/spec/1.0.0/device_info.schema.json",
+  "title": "Aournal++ Device Info (device_info.json)",
+  "type": "object",
+  "required": ["deviceId"],
+  "properties": {
+    "deviceId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "deviceName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable display name. Required for new writers; optional on read to tolerate legacy migration records."
+    },
+    "manufacturer": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "osVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Legacy numeric OS version; non-numeric OSes may set 0."
+    },
+    "appVersion": {
+      "type": "string"
+    },
+    "lastSyncedAtEpochMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "platform": {
+      "type": "string",
+      "description": "Additive platform identifier (e.g., android, linux, macos, windows)."
+    },
+    "osVersionString": {
+      "type": "string",
+      "description": "Additive human-readable OS version string."
+    },
+    "client": {
+      "type": "string"
+    },
+    "migratedAtEpochMs": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aournalpp.org/spec/1.0.0/exclusion_filter.schema.json",
+  "title": "Aournal++ Exclusion Filter Config",
+  "type": "object",
+  "properties": {
+    "isWhitelistMode": {
+      "type": "boolean",
+      "default": false
+    },
+    "syncTrash": {
+      "type": "boolean",
+      "default": false
+    },
+    "regexPatterns": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [
+        "^\\..*\\.autosave\\.xopp$",
+        "^\\..*\\.xopp~$",
+        "^\\.X0-lock$",
+        "^\\.X11-unix$",
+        "^bootstrap_installed\\.ver$"
+      ],
+      "description": "Default patterns for newly created configs. When reading partial JSON missing this key, the reference deserializer treats it as []."
+    },
+    "excludedExtensions": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true,
+      "default": ["sock", "swp", "tmp", "cache", "log"],
+      "description": "Extensions matched by the exclusion filter (excluded in blacklist mode; see sync.md for legacy whitelist-mode caveat). When reading partial JSON missing this key, the reference deserializer treats it as []."
+    },
+    "includedExtensions": {
+      "type": ["array", "null"],
+      "items": { "type": "string" },
+      "uniqueItems": true,
+      "default": null,
+      "description": "Optional outer extension allowlist override; null uses the scope default extensions."
+    },
+    "excludedFolderPaths": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true,
+      "default": []
+    },
+    "skipDefaultTransient": {
+      "type": "boolean",
+      "default": true
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aournalpp.org/spec/1.0.0/sync_mappings.schema.json",
+  "title": "Aournal++ Custom Folder Mappings",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "services": {
+      "type": "object",
+      "description": "Map of client-local serviceId to that service's configured custom folder mappings. When syncing across devices, serviceId is local to the originating installation unless remapped.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["id", "serviceId", "localFolderPath", "remoteFolderPath"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "serviceId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "SHOULD match the enclosing services map key; readers use the enclosing key as authoritative if they differ."
+            },
+            "name": { "type": "string", "default": "" },
+            "localFolderPath": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Local folder path. Current clients store absolute OS paths (not portable across devices/OSes)."
+            },
+            "remoteFolderPath": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Remote directory path resolved relative to the provider root (not <RemoteRoot>)."
+            },
+            "isEnabled": { "type": "boolean", "default": true }
+          },
+          "additionalProperties": true
+        }
+      }
+    },
+    "mappingSets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "items"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "default": "" },
+          "createdAtEpochMs": { "type": "integer", "minimum": 0 },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "localFolderPath", "remoteFolderPath"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "name": { "type": "string", "default": "" },
+                "localFolderPath": { "type": "string", "minLength": 1 },
+                "remoteFolderPath": { "type": "string", "minLength": 1 },
+                "isEnabled": { "type": "boolean", "default": true }
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

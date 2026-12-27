@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aournalpp.org/spec/1.0.0/trash_manifest.schema.json",
+  "title": "Aournal++ Trash Manifest (.trash_manifest.json)",
+  "type": "object",
+  "additionalProperties": {
+    "oneOf": [
+      {
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Original path prior to trashing. MUST be validated to stay within the notes root before restore."
+          },
+          "lastModified": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Original file modification time in Unix epoch milliseconds."
+          }
+        },
+        "additionalProperties": true
+      },
+      {
+        "type": "string",
+        "minLength": 1,
+        "deprecated": true,
+        "description": "Legacy plain-string original path accepted on read; writers MUST emit the object form."
+      }
+    ]
+  }
+}

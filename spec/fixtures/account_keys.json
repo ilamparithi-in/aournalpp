@@ -1,0 +1,61 @@
+{
+  "specVersion": "1.0.0",
+  "description": "Golden vectors for deterministic account key normalization (Section 3.1 of sync.md).",
+  "cases": [
+    {
+      "providerType": "GOOGLE_DRIVE",
+      "accountIdentifier": "Alice@Example.COM",
+      "username": "",
+      "name": "Personal Drive",
+      "expected": "gdrive::alice@example.com"
+    },
+    {
+      "providerType": "GOOGLE_DRIVE",
+      "accountIdentifier": "",
+      "username": "FallbackUser@Example.com",
+      "name": "Ignored Name",
+      "expected": "gdrive::fallbackuser@example.com"
+    },
+    {
+      "providerType": "GOOGLE_DRIVE",
+      "accountIdentifier": "",
+      "username": "",
+      "name": "School Drive",
+      "expected": "gdrive::school drive"
+    },
+    {
+      "providerType": "NEXTCLOUD",
+      "serverUrl": "  https://Cloud.Example.org/nextcloud///  ",
+      "username": "  Alice  ",
+      "expected": "nextcloud::https://cloud.example.org/nextcloud::alice"
+    },
+    {
+      "providerType": "WEBDAV",
+      "serverUrl": "https://DAV.Example.org/",
+      "username": "Bob",
+      "expected": "webdav::https://dav.example.org::bob"
+    },
+    {
+      "providerType": "SFTP",
+      "host": "NAS.Local",
+      "port": 2222,
+      "username": "Ilam",
+      "expected": "sftp::nas.local:2222::ilam"
+    },
+    {
+      "providerType": "FTP",
+      "host": "Files.Example.net",
+      "port": 21,
+      "username": "User1",
+      "expected": "ftp::files.example.net:21::user1"
+    },
+    {
+      "providerType": "SMB3",
+      "host": "Server.Local",
+      "port": 445,
+      "shareName": "Notes",
+      "username": "Work",
+      "expected": "smb3::server.local:445/notes::work"
+    }
+  ]
+}

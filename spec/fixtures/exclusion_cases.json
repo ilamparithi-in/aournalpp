@@ -1,0 +1,70 @@
+{
+  "specVersion": "1.0.0",
+  "description": "Golden vectors for default exclusion filtering rules (Section 4 of sync.md).",
+  "cases": [
+    { "path": "Notes/Lecture1.xopp", "expectedExcluded": false },
+    { "path": "Notes/.Lecture1.autosave.xopp", "expectedExcluded": true },
+    { "path": "Notes/Lecture1.autosave.xopp", "expectedExcluded": true, "note": "Un-dotted autosave suffix." },
+    { "path": "Notes/.Lecture1.xopp~", "expectedExcluded": true },
+    { "path": "Notes/Lecture1.xopp~", "expectedExcluded": true, "note": "Un-dotted backup suffix." },
+    { "path": "Notes/quarantined_emergencysave.xopp", "expectedExcluded": true },
+    { "path": "Notes/quarantined_emergencysave.xopp.1", "expectedExcluded": true },
+    { "path": "Notes/.hidden.xopp", "expectedExcluded": true, "note": "Hidden dot-files excluded except exact .aoppfolder." },
+    { "path": "Notes/Biology/.aoppfolder.bak", "expectedExcluded": true, "note": "Only exact basename '.aoppfolder' is exempt." },
+    { "path": "Notes/NOTE.TMP", "expectedExcluded": true, "note": "Transient suffix matching is case-insensitive." },
+    { "path": ".X0-lock", "expectedExcluded": true },
+    { "path": ".X11-unix", "expectedExcluded": true },
+    { "path": "bootstrap_installed.ver", "expectedExcluded": true },
+    { "path": "Notes/temp.swp", "expectedExcluded": true },
+    { "path": "Notes/debug.log", "expectedExcluded": true },
+    { "path": "Notes/ipc.sock", "expectedExcluded": true },
+    { "path": "Notes/upload.tmp", "expectedExcluded": true },
+    { "path": "Notes/thumb.cache", "expectedExcluded": true },
+    { "path": "Notes/.Trash/1766820000000_Old.xopp", "expectedExcluded": true },
+    { "path": "Notes/.trash/2026-12-27_120000/Old.xopp", "expectedExcluded": true, "note": "Lowercase remote quarantine directory." },
+    { "path": "Notes/Biology/.aoppfolder", "expectedExcluded": false }
+  ],
+  "folderExclusionCases": [
+    {
+      "description": "Custom excludedFolderPaths prefix match (blacklist mode).",
+      "excludedFolderPaths": ["/workspace/Notes/Private"],
+      "path": "/workspace/Notes/Private/Secret.xopp",
+      "expectedExcluded": true
+    },
+    {
+      "description": "Unexcluded sibling folder remains included.",
+      "excludedFolderPaths": ["/workspace/Notes/Private"],
+      "path": "/workspace/Notes/Public/Lecture1.xopp",
+      "expectedExcluded": false
+    }
+  ],
+  "whitelistCases": [
+    {
+      "description": "Legacy whitelist mode with empty filter lists allows non-transient files.",
+      "isWhitelistMode": true,
+      "excludedExtensions": [],
+      "excludedFolderPaths": [],
+      "regexPatterns": [],
+      "path": "Notes/Lecture1.xopp",
+      "expectedExcluded": false
+    },
+    {
+      "description": "Legacy whitelist mode matches excludedExtensions as allowed extensions.",
+      "isWhitelistMode": true,
+      "excludedExtensions": ["pdf"],
+      "excludedFolderPaths": [],
+      "regexPatterns": [],
+      "path": "Notes/Lecture1.xopp",
+      "expectedExcluded": true
+    },
+    {
+      "description": "Legacy whitelist mode allows matching extension.",
+      "isWhitelistMode": true,
+      "excludedExtensions": ["pdf"],
+      "excludedFolderPaths": [],
+      "regexPatterns": [],
+      "path": "Notes/Slides.pdf",
+      "expectedExcluded": false
+    }
+  ]
+}

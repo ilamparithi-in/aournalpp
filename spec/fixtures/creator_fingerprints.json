@@ -1,0 +1,31 @@
+{
+  "specVersion": "1.0.0",
+  "description": "Golden vectors for .xopp creator attribute fingerprint parsing (Section 4.2 of file-formats.md).",
+  "cases": [
+    {
+      "input": "Xournal++ 1.3.8 (Starlite 5)",
+      "expectedApp": "Xournal++ 1.3.8",
+      "expectedDevice": "Starlite 5"
+    },
+    {
+      "input": "Xournal++ 1.2.5 (Device: Lenovo Tab P12)",
+      "expectedApp": "Xournal++ 1.2.5",
+      "expectedDevice": "Lenovo Tab P12"
+    },
+    {
+      "input": "xournalpp 1.3.8",
+      "expectedApp": "Desktop Xournal++ 1.3.8",
+      "expectedDevice": "Desktop PC"
+    },
+    {
+      "input": "xournalpp",
+      "expectedApp": "Desktop Xournal++",
+      "expectedDevice": "Desktop PC"
+    },
+    {
+      "input": "  Aournal++ 1.0.0 (Samsung Galaxy Tab S9)  ",
+      "expectedApp": "Aournal++ 1.0.0",
+      "expectedDevice": "Samsung Galaxy Tab S9"
+    }
+  ]
+}

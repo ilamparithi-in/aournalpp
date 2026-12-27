@@ -1,0 +1,119 @@
+{
+  "specVersion": "1.0.0",
+  "description": "Golden vectors for .config/ allowlist validation and semantic JSON equality.",
+  "allowlistCases": [
+    { "path": ".config/app_settings.json", "allowed": true },
+    { "path": ".config/x11_prefs.json", "allowed": true },
+    { "path": ".config/backup_prefs.json", "allowed": true },
+    { "path": ".config/document_hub_prefs.json", "allowed": true },
+    { "path": ".config/exclusion_filter.json", "allowed": true },
+    { "path": ".config/sync_mappings.json", "allowed": true },
+    { "path": ".config/palette.gpl", "allowed": true },
+    { "path": ".config/xournalpp/settings.xml", "allowed": true },
+    { "path": ".config/xournalpp/palettes/custom.gpl", "allowed": true },
+    { "path": ".config/xournalpp/plugins/helper.lua", "allowed": true },
+    { "path": ".config/xournalpp/plugins/myplugin/main.lua", "allowed": true },
+    { "path": ".config/openbox/rc.xml", "allowed": true },
+    { "path": ".config/openbox/menu.xml", "allowed": true },
+    { "path": ".config/openbox/sub/rc.xml", "allowed": false },
+    { "path": ".config/gtk-3.0/settings.ini", "allowed": true },
+    { "path": ".config/gtk-3.0/bookmarks", "allowed": true },
+    { "path": ".config/gtk-3.0/other.ini", "allowed": false },
+    { "path": ".config/xournalpp/settings.ini", "allowed": true },
+    { "path": ".config/xournalpp/palette.gpl", "allowed": true },
+    { "path": ".config/xournalpp/helper.lua", "allowed": true },
+    { "path": ".config/APP_SETTINGS.JSON", "allowed": true, "note": "Root-level config filenames are case-insensitive." },
+    { "path": ".config/Xournalpp/settings.xml", "allowed": false, "note": "Subdirectory names under .config/ are case-sensitive." },
+    { "path": ".config/xournalpp/my..file.xml", "allowed": true, "note": "Two dots inside a filename are not a '..' traversal segment." },
+    { "path": ".config/xournalpp/plugins/my..plugin/main.lua", "allowed": true, "note": "Two dots inside a directory name are not a '..' traversal segment." },
+    { "path": "foo/.config/app_settings.json", "allowed": false, "note": "Paths MUST be anchored at leading '.config/'." },
+    { "path": "Notes/Biology/.aoppfolder", "allowed": false, "note": "Folder metadata is a config file but not under '.config/' allowlist." },
+    { "path": ".config/random_file.txt", "allowed": false },
+    { "path": ".config/xournalpp/cache.bin", "allowed": false },
+    { "path": ".config/xournalpp/plugins/a/b/c.lua", "allowed": false },
+    { "path": ".config/../Notes/a.xopp", "allowed": false }
+  ],
+  "semanticJsonCases": [
+    {
+      "id": "reordered_keys_and_whitespace",
+      "left": "{\"b\": 2, \"a\": {\"y\": true, \"x\": 1}}",
+      "right": "{\n  \"a\": {\n    \"x\": 1,\n    \"y\": true\n  },\n  \"b\": 2\n}",
+      "expectedEqual": true
+    },
+    {
+      "id": "array_order_differs",
+      "left": "{\"items\": [1, 2]}",
+      "right": "{\"items\": [2, 1]}",
+      "expectedEqual": false
+    },
+    {
+      "id": "value_differs",
+      "left": "{\"color\": \"#E06C75\"}",
+      "right": "{\"color\": \"#61AFEF\"}",
+      "expectedEqual": false
+    },
+    {
+      "id": "null_vs_string_null",
+      "left": "{\"a\": null}",
+      "right": "{\"a\": \"null\"}",
+      "expectedEqual": false
+    },
+    {
+      "id": "boolean_vs_string_boolean",
+      "left": "{\"a\": true}",
+      "right": "{\"a\": \"true\"}",
+      "expectedEqual": false
+    },
+    {
+      "id": "number_vs_string_number",
+      "left": "{\"a\": 1}",
+      "right": "{\"a\": \"1\"}",
+      "expectedEqual": false
+    },
+    {
+      "id": "int_vs_float_equal",
+      "left": "{\"a\": 1}",
+      "right": "{\"a\": 1.0}",
+      "expectedEqual": true
+    },
+    {
+      "id": "top_level_array_equal",
+      "left": "[1, {\"b\": 2, \"a\": 3}]",
+      "right": "[1.0, {\"a\": 3, \"b\": 2}]",
+      "expectedEqual": true
+    },
+    {
+      "id": "top_level_primitive_equal",
+      "left": "1",
+      "right": "1.0",
+      "expectedEqual": true
+    },
+    {
+      "id": "aoppfolder_reordered_keys",
+      "path": "Notes/Biology/.aoppfolder",
+      "left": "{\"pinned\": true, \"color\": \"#E06C75\"}",
+      "right": "{\"color\": \"#E06C75\", \"pinned\": true}",
+      "expectedEqual": true
+    },
+    {
+      "id": "invalid_json_falls_back_to_text_diff",
+      "left": "line1\r\n\r\n  line2  \r\n",
+      "right": "line1\nline2\n",
+      "expectedEqual": true
+    }
+  ],
+  "semanticTextCases": [
+    {
+      "id": "crlf_trailing_spaces_and_blank_lines_ignored",
+      "left": "<xournal>\r\n\r\n  <page />  \r\n</xournal>",
+      "right": "<xournal>\n<page />\n</xournal>\n",
+      "expectedEqual": true
+    },
+    {
+      "id": "content_differs",
+      "left": "zoom=1.0\n",
+      "right": "zoom=1.5\n",
+      "expectedEqual": false
+    }
+  ]
+}

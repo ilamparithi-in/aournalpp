@@ -1,0 +1,232 @@
+{
+  "specVersion": "1.0.0",
+  "description": "Golden vectors for deterministic 3-way reconciliation classification (local, base, remote).",
+  "timestampDriftToleranceMs": 2000,
+  "cases": [
+    {
+      "id": "state_01_in_sync",
+      "relativePath": "Notes/Lecture1.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 10000, "sha256": "aaa" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "etag-1", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 10000, "hash": "etag-1" },
+      "expected": "IN_SYNC"
+    },
+    {
+      "id": "state_02_clean_local_mod",
+      "relativePath": "Notes/Lecture1.xopp",
+      "local": { "sizeBytes": 120, "lastModifiedMs": 20000, "sha256": "bbb" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "etag-1", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 10000, "hash": "etag-1" },
+      "expected": "CLEAN_LOCAL_MOD"
+    },
+    {
+      "id": "state_03_clean_remote_mod",
+      "relativePath": "Notes/Lecture1.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 10000, "sha256": "aaa" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "etag-1", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 140, "lastModifiedMs": 20000, "hash": "etag-2" },
+      "expected": "CLEAN_REMOTE_MOD"
+    },
+    {
+      "id": "state_04_local_deletion_tombstone",
+      "relativePath": "Notes/Old.xopp",
+      "local": null,
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": null, "remoteHash": "etag-1", "isDeletedLocally": true, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 10000, "hash": "etag-1" },
+      "expected": "LOCAL_DELETION"
+    },
+    {
+      "id": "state_05_remote_deletion_note",
+      "relativePath": "Notes/Old.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 10000, "sha256": "aaa" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": null, "isDeletedLocally": false, "isDeletedRemotely": true },
+      "remote": null,
+      "expected": "REMOTE_DELETION"
+    },
+    {
+      "id": "state_05_remote_deletion_config_reupload",
+      "relativePath": "Notes/Biology/.aoppfolder",
+      "isConfigFile": true,
+      "local": { "sizeBytes": 42, "lastModifiedMs": 10000, "sha256": "cfg1" },
+      "base": { "sizeBytes": 42, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "cfg1", "remoteHash": null, "isDeletedLocally": false, "isDeletedRemotely": true },
+      "remote": null,
+      "expectedRaw": "REMOTE_DELETION",
+      "expected": "CLEAN_LOCAL_MOD"
+    },
+    {
+      "id": "state_06_new_local_file",
+      "relativePath": "Notes/BrandNew.xopp",
+      "local": { "sizeBytes": 80, "lastModifiedMs": 15000, "sha256": "new1" },
+      "base": null,
+      "remote": null,
+      "expected": "NEW_LOCAL_FILE"
+    },
+    {
+      "id": "state_07_new_remote_file",
+      "relativePath": "Notes/FromOther.xopp",
+      "local": null,
+      "base": null,
+      "remote": { "sizeBytes": 80, "lastModifiedMs": 15000, "hash": "etag-new" },
+      "expected": "NEW_REMOTE_FILE"
+    },
+    {
+      "id": "state_08_true_conflict",
+      "relativePath": "Notes/Diverged.xopp",
+      "local": { "sizeBytes": 120, "lastModifiedMs": 20000, "sha256": "local2" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "etag-1", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 130, "lastModifiedMs": 21000, "hash": "etag-2" },
+      "expected": "TRUE_CONFLICT"
+    },
+    {
+      "id": "state_09_delete_mod_conflict",
+      "relativePath": "Notes/EditedAfterDelete.xopp",
+      "local": null,
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": null, "remoteHash": "etag-1", "isDeletedLocally": true, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 150, "lastModifiedMs": 25000, "hash": "etag-2" },
+      "expected": "DELETE_MOD_CONFLICT"
+    },
+    {
+      "id": "state_10_mod_delete_conflict_note",
+      "relativePath": "Notes/EditedAfterRemoteDelete.xopp",
+      "local": { "sizeBytes": 150, "lastModifiedMs": 25000, "sha256": "local2" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": null, "isDeletedLocally": false, "isDeletedRemotely": true },
+      "remote": null,
+      "expected": "MOD_DELETE_CONFLICT"
+    },
+    {
+      "id": "state_10_mod_delete_config_reupload",
+      "relativePath": ".config/xournalpp/settings.xml",
+      "isConfigFile": true,
+      "local": { "sizeBytes": 500, "lastModifiedMs": 25000, "sha256": "xml2" },
+      "base": { "sizeBytes": 400, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "xml1", "remoteHash": null, "isDeletedLocally": false, "isDeletedRemotely": true },
+      "remote": null,
+      "expectedRaw": "MOD_DELETE_CONFLICT",
+      "expected": "CLEAN_LOCAL_MOD"
+    },
+    {
+      "id": "state_11_dual_deletion",
+      "relativePath": "Notes/Gone.xopp",
+      "local": null,
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": null, "remoteHash": null, "isDeletedLocally": true, "isDeletedRemotely": true },
+      "remote": null,
+      "expected": "DUAL_DELETION"
+    },
+    {
+      "id": "state_12_initial_collision",
+      "relativePath": "Notes/BothNew.xopp",
+      "local": { "sizeBytes": 110, "lastModifiedMs": 15000, "sha256": "l1" },
+      "base": null,
+      "remote": { "sizeBytes": 120, "lastModifiedMs": 16000, "hash": "r1" },
+      "expected": "INITIAL_COLLISION"
+    },
+    {
+      "id": "state_04_local_deletion_no_tombstone",
+      "relativePath": "Notes/DeletedLocally.xopp",
+      "local": null,
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "etag-1", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 10000, "hash": "etag-1" },
+      "expected": "LOCAL_DELETION"
+    },
+    {
+      "id": "state_05_remote_deletion_no_tombstone",
+      "relativePath": "Notes/DeletedRemotely.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 10000, "sha256": "aaa" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "etag-1", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": null,
+      "expected": "REMOTE_DELETION"
+    },
+    {
+      "id": "state_09_delete_mod_no_tombstone",
+      "relativePath": "Notes/DeletedLocalEditedRemote.xopp",
+      "local": null,
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "etag-1", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 150, "lastModifiedMs": 20000, "hash": "etag-2" },
+      "expected": "DELETE_MOD_CONFLICT"
+    },
+    {
+      "id": "state_10_mod_delete_no_tombstone",
+      "relativePath": "Notes/EditedLocalDeletedRemote.xopp",
+      "local": { "sizeBytes": 150, "lastModifiedMs": 20000, "sha256": "bbb" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "etag-1", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": null,
+      "expected": "MOD_DELETE_CONFLICT"
+    },
+    {
+      "id": "drift_boundary_exact_2000ms_in_sync",
+      "relativePath": "Notes/Drift2000.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 12000, "sha256": null },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": null, "remoteHash": null, "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 12000, "hash": null },
+      "expected": "IN_SYNC"
+    },
+    {
+      "id": "drift_boundary_2001ms_local_mod",
+      "relativePath": "Notes/Drift2001.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 12001, "sha256": null },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": null, "remoteHash": null, "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 10000, "hash": null },
+      "expected": "CLEAN_LOCAL_MOD"
+    },
+    {
+      "id": "remote_etag_quotes_and_case_insensitive",
+      "relativePath": "Notes/QuotedEtag.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 10000, "sha256": "aaa" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "\"ABCDEF\"", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 25000, "hash": "abcdef" },
+      "expected": "IN_SYNC"
+    },
+    {
+      "id": "remote_hash_length_mismatch_falls_back_to_mtime_size",
+      "relativePath": "Notes/HashLenMismatch.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 10000, "sha256": "aaa" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "d41d8cd98f00b204e9800998ecf8427e", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 10500, "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" },
+      "expected": "IN_SYNC"
+    },
+    {
+      "id": "legacy_remote_last_modified_zero_unchanged",
+      "relativePath": "Notes/LegacyUnchanged.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 10000, "sha256": "aaa" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 0, "lastSyncedAtMs": 20000, "localSha256": "aaa", "remoteHash": null, "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 21500, "hash": null },
+      "expected": "IN_SYNC"
+    },
+    {
+      "id": "legacy_remote_last_modified_zero_modified",
+      "relativePath": "Notes/LegacyModified.xopp",
+      "local": { "sizeBytes": 100, "lastModifiedMs": 10000, "sha256": "aaa" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 0, "lastSyncedAtMs": 20000, "localSha256": "aaa", "remoteHash": null, "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 22500, "hash": null },
+      "expected": "CLEAN_REMOTE_MOD"
+    },
+    {
+      "id": "state_08_convergent_equal_hash",
+      "relativePath": "Notes/Converged.xopp",
+      "local": { "sizeBytes": 120, "lastModifiedMs": 20000, "sha256": "abcdef" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": "aaa", "remoteHash": "etag-1", "isDeletedLocally": false, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 120, "lastModifiedMs": 30000, "hash": "\"ABCDEF\"" },
+      "expectedRaw": "TRUE_CONFLICT",
+      "expected": "IN_SYNC",
+      "note": "Content identical via quote-trimmed case-insensitive hash comparison; converge without conflict."
+    },
+    {
+      "id": "state_12_convergent_size_and_mtime_window",
+      "relativePath": "Notes/SameInitial.xopp",
+      "local": { "sizeBytes": 200, "lastModifiedMs": 15000, "sha256": "local-sha" },
+      "base": null,
+      "remote": { "sizeBytes": 200, "lastModifiedMs": 16500, "hash": "md5-remote" },
+      "expectedRaw": "INITIAL_COLLISION",
+      "expected": "IN_SYNC",
+      "note": "Non-comparable hash lengths fall back to equal sizeBytes > 0 within ±2000 ms."
+    },
+    {
+      "id": "tombstone_local_reappeared_edge_case",
+      "relativePath": "Notes/Recreated.xopp",
+      "local": { "sizeBytes": 140, "lastModifiedMs": 30000, "sha256": "new-local" },
+      "base": { "sizeBytes": 100, "localLastModifiedMs": 10000, "remoteLastModifiedMs": 10000, "localSha256": null, "remoteHash": "etag-1", "isDeletedLocally": true, "isDeletedRemotely": false },
+      "remote": { "sizeBytes": 100, "lastModifiedMs": 10000, "hash": "etag-1" },
+      "expected": "CLEAN_LOCAL_MOD",
+      "note": "Target behavior when a file reappears at a locally tombstoned path (current reference impl ignores hasLocal and returns LOCAL_DELETION)."
+    }
+  ]
+}

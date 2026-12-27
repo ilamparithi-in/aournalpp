@@ -2,7 +2,7 @@
 
 Welcome to **Aournal++** (`xopp-android`)! This document serves as the primary technical specification, architectural reference, and operational playbook for autonomous AI coding agents and human engineers working on this repository.
 
-Always read and adhere to the guidelines, architectural invariants, and security mandates established here and in [`docs/ADRs/`](docs/ADRs/).
+Always read and adhere to the guidelines, architectural invariants, and security mandates established here, in [`docs/ADRs/`](docs/ADRs/), and in the cross-platform interoperability contract under [`spec/`](spec/).
 
 ---
 
@@ -39,7 +39,8 @@ xopp-android/
 │   └── termux-x11/       # Git submodule tracking customized Termux-X11 display server
 ├── patches/              # Standalone reproducible patch archives for submodules
 ├── scripts/              # Bootstrap rootfs packaging and native build utilities
-├── docs/ADRs/            # Architectural Decision Records (ADR 0001 through ADR 0019+)
+├── spec/                 # Platform-agnostic interoperability spec (v1.0.0), JSON Schemas, and golden fixtures
+├── docs/ADRs/            # Architectural Decision Records (ADR 0001 through ADR 0026+)
 ├── libs/                 # Local prebuilt binaries (e.g., x11-core-release.aar)
 └── gradle/               # Version catalog (libs.versions.toml) and Gradle wrapper
 ```
@@ -51,6 +52,7 @@ xopp-android/
 | **`:app`** | Houses the user-facing Jetpack Compose application.<br>• `MainActivity.kt`: Gatekeeper for intent routing, Document Hub, note browser, search, and settings.<br>• `CanvasActivity.kt`: Hosts the native X11 rendering surface, floating toolbars, stylus input gestures, and IME integration.<br>• `backup/`: Modular cloud sync engines (`WebDavStorageProvider`, `GoogleDriveStorageProvider`, `BackupEngine`, `CredentialsVault`).<br>• `data/`: Room database, note metadata entities, DAOs, and document caches. |
 | **`:runtime-manager`** | Completely decoupled runtime orchestration layer.<br>• `LinuxEnvironment.kt`: Bootstraps userland paths, environment variables (`DISPLAY=:0`, `LD_PRELOAD`, `PULSE_SERVER`), and socket binding.<br>• `ProcessSupervisor.kt`: Spawns, tracks, and supervises Openbox, Xournal++, and companion background daemons.<br>• `BootstrapInstaller.kt`: Extracts compressed userland rootfs with Tar Slip validation and symlink confinement.<br>• `DesktopConfigGenerator.kt` & `XournalConfigManager.kt`: Generates compliant XDG, Openbox, and Xournal++ configuration files. |
 | **`:x11-core`** | Wraps the native C/C++ Termux-X11 server. Builds `libXlorie.so` with 16 KB page-alignment (`-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`). Can be substituted by `libs/x11-core-release.aar` to accelerate builds. |
+| **`spec/`** | Platform- and language-agnostic interoperability contract (`v1.0.0`) shared across all Aournal++ clients.<br>• `workspace.md`, `file-formats.md`, `sync.md`, `config-sync.md`: Normative rules for workspace layout, metadata, 3-way sync, and `.config/` backup.<br>• `schemas/`: Formal JSON Schemas (Draft 2020-12) for `.aoppfolder`, `.trash_manifest.json`, `device_info.json`, `exclusion_filter.json`, `sync_mappings.json`, and preference bundles.<br>• `fixtures/`: Pure input/expected-output golden test vectors executable by any client test suite.<br>• `VERSION` & `CHANGELOG.md`: Semantic versioning and contract history. |
 | **`scripts/`** | Python and shell automation tools (`build_bootstrap.py`, `build_x11_core_aar.sh`, `bootstrap.lock.json`). |
 
 ---
@@ -95,6 +97,22 @@ All modifications must adhere to the Architectural Decision Records located in [
   * All XML pull parsers must disable DTD processing and external entity expansion (`features.html#process-docdecl = false`).
 * **Unix Domain Sockets**:
   * X11 and PulseAudio domain sockets (`/tmp/.X11-unix/X0`) must be created with strict permissions (`0700`) within private internal app storage.
+
+### 3.3. Cross-Platform Interoperability Specification ([`spec/`](spec/))
+
+Platform-agnostic behavioral contracts live in [`spec/`](spec/) (currently **v1.0.0**), separate from Android-specific implementation details in [`docs/ADRs/`](docs/ADRs/):
+
+* **Scope Boundary**: Normative on-disk/remote formats, reconciliation semantics, JSON Schemas, and golden vectors belong in `spec/`; UI toolkits, Android APIs, IPC transports, and schedulers stay in app/ADR docs.
+* **Core Documents**:
+  * [`spec/workspace.md`](spec/workspace.md): Workspace root, special folder roles, color inheritance, local `.Trash/` lifecycle, and file-name template syntax.
+  * [`spec/file-formats.md`](spec/file-formats.md): `.aoppfolder`, `.trash_manifest.json`, `device_info.json`, `.xopp` creator fingerprints, and `.ogg` Vorbis comment tags.
+  * [`spec/sync.md`](spec/sync.md): Remote topology, provider IDs and account key normalization, exclusion filter rules, 3-way reconciliation state matrix, tombstones, deletion policies, mass-deletion circuit breaker, and custom folder mappings.
+  * [`spec/config-sync.md`](spec/config-sync.md): Device-isolated `.devices/<uuid>/` layout, structured `.config/` allowlist, semantic diff verification, and local-authoritative deletion guard.
+* **Compatibility Rules**:
+  * **Preserve unknown JSON fields** when reading and rewriting specified documents (`.aoppfolder`, `device_info.json`, `sync_mappings.json`, etc.).
+  * **Preserve unknown platform-scoped config files** under `.config/` rather than deleting entries owned by other platforms.
+  * **Canonical path confinement & hardened XML parsing** apply across all manifest, archive, remote listing, `.xopp`, `.xml`, and WebDAV inputs.
+* **Versioning & Fixtures**: Changes to normative formats, layouts, or reconciliation rules must update [`spec/VERSION`](spec/VERSION) (SemVer), [`spec/CHANGELOG.md`](spec/CHANGELOG.md), affected schemas under [`spec/schemas/`](spec/schemas/), and golden vectors under [`spec/fixtures/`](spec/fixtures/).
 
 ---
 
@@ -229,6 +247,7 @@ Before submitting code, creating a pull request, or concluding an engineering se
 - [ ] **No Shadow Implementations**: Confirm new tests exercise production code paths without duplicated algorithms.
 - [ ] **Dependency Injection**: Ensure any new or modified ViewModels use `@JvmOverloads constructor(...)` with injectable dispatchers and repositories.
 - [ ] **Security Checks**: Ensure no unvalidated file paths or unexported activity vulnerabilities were introduced.
+- [ ] **Spec Alignment**: If modifying workspace layouts, metadata formats, `.config/` allowlists, or sync reconciliation/exclusion rules, verify conformance with [`spec/`](spec/) and update `spec/VERSION`, `spec/CHANGELOG.md`, schemas, and fixtures as needed.
 - [ ] **Host Unit Tests Pass**:
   ```bash
   ./gradlew testArm64DebugUnitTest :runtime-manager:testDebugUnitTest

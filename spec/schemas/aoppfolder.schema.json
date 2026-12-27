@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aournalpp.org/spec/1.0.0/aoppfolder.schema.json",
+  "title": "Aournal++ Folder Metadata (.aoppfolder)",
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": ["string", "null"],
+      "description": "Semantic folder role (e.g., emergency, import (legacy alias: imported), audio)."
+    },
+    "color": {
+      "type": ["string", "null"],
+      "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+      "description": "Display hex color. Writers SHOULD emit #RRGGBB; 8-digit hex MUST be interpreted as Android alpha-first #AARRGGBB (not CSS #RRGGBBAA)."
+    },
+    "emoji": {
+      "type": ["string", "null"],
+      "description": "Optional emoji icon; takes precedence over icon when set."
+    },
+    "icon": {
+      "type": ["string", "null"],
+      "description": "Optional symbolic icon identifier."
+    },
+    "excludeFromRecents": {
+      "type": "boolean",
+      "default": false
+    },
+    "exclude_from_recents": {
+      "type": "boolean",
+      "deprecated": true,
+      "description": "Legacy alias for excludeFromRecents."
+    },
+    "pinned": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": true
+}

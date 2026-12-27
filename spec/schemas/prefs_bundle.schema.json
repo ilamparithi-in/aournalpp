@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aournalpp.org/spec/1.0.0/prefs_bundle.schema.json",
+  "title": "Aournal++ Preferences Bundle (app_settings.json, x11_prefs.json, backup_prefs.json, document_hub_prefs.json)",
+  "description": "Flat key-value preference store serialized under .config/ with optional __meta_types hints to preserve numeric and set types across JSON round-trips.",
+  "type": "object",
+  "properties": {
+    "__meta_types": {
+      "type": "object",
+      "description": "Optional map of preference key to its original primitive/collection type.",
+      "additionalProperties": {
+        "type": "string",
+        "enum": ["BOOLEAN", "INT", "LONG", "FLOAT", "STRING", "STRING_SET"]
+      }
+    }
+  },
+  "additionalProperties": {
+    "oneOf": [
+      { "type": "boolean" },
+      { "type": "number" },
+      { "type": "string" },
+      {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    ]
+  }
+}
